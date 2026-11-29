@@ -42,12 +42,19 @@ Go 不需要手動安裝，建置腳本會自動下載到 `runtime/go`。
 .\scripts\doctor.ps1                 # 檢查硬體與工具
 .\scripts\setup.ps1                  # 建立 ComfyUI 生成環境
 .\scripts\setup.ps1 -Trainer         # 建立 LoRA 訓練環境（選用）
-.\scripts\download-models.ps1        # 下載 Anima 模型、官方 LoRA 與標註器，並驗證 SHA-256
 .\scripts\build-studio.ps1           # 建置後端與網頁版
 .\desktop\build.ps1                  # 建置桌面版到 Windows版/
 ```
 
-首次安裝需要網路，下載量為數 GB 的 Python 套件加上數 GB 的模型。Krea 2 Turbo 與 MOSS 模型組另以 `runtime\comfy-env\Scripts\python.exe scripts/install-generation-model.py <bundle>` 安裝。下載模型前，請先閱讀各模型的授權。
+接著至少安裝一組生成模型，三組可以只裝需要的：
+
+| 模型組 | 安裝指令 | 大小 | 說明 |
+| --- | --- | --- | --- |
+| Anima Base v1.0 | `.\scripts\download-models.ps1` | 約 5.3 GB 起 | 支援參考圖、圖生圖、遮罩重繪；LoRA 訓練與 WD14 標註都需要這組 |
+| Krea 2 Turbo | `.\runtime\comfy-env\Scripts\python.exe scripts/install-generation-model.py krea2-turbo` | 約 17.4 GB | 文生圖、K2 LoRA、第二階段精修 |
+| MOSS Image Heal | `.\runtime\comfy-env\Scripts\python.exe scripts/install-generation-model.py moss-heal` | 約 14.4 GB | 文生圖，不支援 LoRA |
+
+首次安裝需要網路，Python 套件的下載量為數 GB。下載模型前，請先閱讀各模型的授權。
 
 ### 下載 Windows 版
 
@@ -67,6 +74,12 @@ Go 不需要手動安裝，建置腳本會自動下載到 `runtime/go`。
 - [在另一台電腦重建工作站](wiki/06-operations/migration.md)：換電腦時的安裝順序，以及要從舊電腦搬移的資料。
 - [AI 協作助手](wiki/03-generation/assistants.md)：助手連線方式與金鑰的設定位置。
 - `docs/`：專案初期的安裝、架構與驗證紀錄，內容可能已經過時，請以 wiki 為準。
+
+## 授權
+
+本專案的程式碼與文件以 [GNU General Public License v3.0](LICENSE) 釋出。
+
+授權不包含模型權重。工作站不附帶任何模型，各模型與 LoRA 依其作者的授權使用，例如 Anima 為非商業授權。生成結果的用途也受所用模型授權的限制。ComfyUI、kohya-ss/sd-scripts 等第三方元件由安裝腳本另外下載，各自依原授權使用。
 
 ## 版本庫不包含的內容
 

@@ -29,9 +29,11 @@ keywords: [快速開始, 安裝, 第一次使用, 新手, 開源]
 
 | 模型組 | 主要檔案合計 |
 | --- | --- |
-| Anima Base v1.0（必要） | 約 5.3 GB（擴散模型 3.9 GB、文字編碼器 1.1 GB、VAE 0.2 GB），另加參考 adapter 與官方 LoRA |
-| Krea 2 Turbo（選用） | 約 17.4 GB |
-| MOSS Image Heal（選用） | 約 14.4 GB |
+| Anima Base v1.0 | 約 5.3 GB（擴散模型 3.9 GB、文字編碼器 1.1 GB、VAE 0.2 GB），另加參考 adapter、官方 LoRA 與 WD14 標註器 |
+| Krea 2 Turbo | 約 17.4 GB |
+| MOSS Image Heal | 約 14.4 GB |
+
+三組模型可以只裝需要的，見下方「選擇要安裝的模型」。
 
 生成的圖片、資料集與訓練產物會隨使用累積在 `workspace/`。
 
@@ -44,7 +46,6 @@ git clone https://github.com/cacich/AICharacterStudio.git
 cd AICharacterStudio
 .\scripts\doctor.ps1
 .\scripts\setup.ps1
-.\scripts\download-models.ps1
 .\scripts\build-studio.ps1
 ```
 
@@ -52,8 +53,25 @@ cd AICharacterStudio
 | --- | --- |
 | `doctor.ps1` | 列出記憶體、磁碟、GPU、工具與 Python／Torch 狀態，先確認缺什麼。 |
 | `setup.ps1` | 自動下載固定版本的 ComfyUI 與 AnimaRef 節點到 `runtime/`，建立 `comfy-env` 並安裝 PyTorch 與相依套件。不需要另外安裝 ComfyUI；已裝在別處的 ComfyUI 也不會被使用。 |
-| `download-models.ps1` | 下載 Anima 基本模型、官方 LoRA 與 WD14 標註器到 `shared_models/`，逐一驗證 SHA-256。下載中斷時保留 `.partial`，重跑可續傳。 |
 | `build-studio.ps1` | 下載 Go，建置後端 `runtime/studio.exe` 與網頁版。 |
+
+### 選擇要安裝的模型
+
+至少要裝一組生成模型。三組各自獨立，可以只裝一組，之後再補裝其他組。所有下載都會驗證 SHA-256；中斷時留下 `.partial`，重跑同一個指令即可續傳。
+
+| 模型組 | 安裝指令 | 可用的功能 |
+| --- | --- | --- |
+| Anima Base v1.0 | `.\scripts\download-models.ps1` | 文生圖、參考圖、圖生圖、遮罩重繪、AniFrame。也包含 WD14 標註器。**LoRA 訓練只支援 Anima**，要訓練就必須安裝這組。 |
+| Krea 2 Turbo | `.\runtime\comfy-env\Scripts\python.exe scripts/install-generation-model.py krea2-turbo` | 文生圖、K2 LoRA、可選的第二階段精修。 |
+| MOSS Image Heal | `.\runtime\comfy-env\Scripts\python.exe scripts/install-generation-model.py moss-heal` | 文生圖，不支援 LoRA。 |
+
+**只用 Krea 2 Turbo**：跳過 `download-models.ps1`，只執行上表的 `krea2-turbo` 指令，下載量約 17.4 GB。生成時選 Krea 2 Turbo。下列功能只有 Anima 能用，只裝 Krea 時無法使用：
+
+- 參考圖、圖生圖與遮罩重繪模式
+- LoRA 訓練
+- WD14 自動標註（標註器包含在 `download-models.ps1` 中）
+
+K2 LoRA 不在安裝腳本內，可以從「參考資源」安裝，或自行放到 `shared_models/loras/K2/`。
 
 接著準備桌面版，兩種方式擇一：
 
@@ -66,11 +84,12 @@ cd AICharacterStudio
 
 | 想要的功能 | 另外執行 |
 | --- | --- |
-| 訓練 LoRA | `.\scripts\setup.ps1 -Trainer`，建立訓練環境並下載 kohya-ss/sd-scripts。 |
-| Krea 2 Turbo 或 MOSS Image Heal | `.\runtime\comfy-env\Scripts\python.exe scripts/install-generation-model.py krea2-turbo`（或 `moss-heal`）。 |
+| 訓練 LoRA | `.\scripts\setup.ps1 -Trainer`，建立訓練環境並下載 kohya-ss/sd-scripts。另外需要 Anima 模型組。 |
 | AniFrame 工作流 | AniFrame 需登入 Civitai 手動下載，把 `ANIFR_V1.1.safetensors` 放到 `shared_models/loras/` 後重跑 `download-models.ps1` 驗證。沒有這個檔案時，下載腳本只會警告，不影響其他功能。 |
 
 ### 授權
+
+工作站的程式碼以 GPL-3.0 授權釋出，全文見專案根目錄的 `LICENSE`。授權只涵蓋本專案的程式與文件，不包含模型權重。
 
 本工作站不附帶任何模型權重。各模型的授權由原作者訂定，例如 Anima 為 CircleStone Labs 的非商業授權，Krea 2 附有社群授權（`configs/licenses/`）。下載與使用前請自行閱讀並遵守，生成結果的用途也受這些授權限制。
 
