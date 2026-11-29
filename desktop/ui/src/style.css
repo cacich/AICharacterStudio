@@ -1,0 +1,658 @@
+@import "../../../frontend/src/scrollbars.css";
+
+/* ---------- 設計變數 ---------- */
+:root {
+  --font-sans: 'Noto Sans TC', 'Microsoft JhengHei UI', 'PingFang TC', system-ui, sans-serif;
+  --font-display: 'Chakra Petch', 'Noto Sans TC', 'Microsoft JhengHei UI', sans-serif;
+
+  /* 轉場的 --ease-out、--ease-io 與 --dur-fast／base／slide／move 由 composables/motion.ts 寫入 */
+
+  --gutter: clamp(20px, 4.4vw, 64px);
+  --bar-h: 76px;
+  --studio-slant: -10deg;
+
+  /* 右上角固定的圓鈕（首頁、重新整理、設定）：尺寸、間距與目前顯示的數量 */
+  --app-tool-w: 48px;
+  --app-tool-gap: 9px;
+  --app-tools: 1;
+
+  /* 由 useSettings 依主色調與明暗模式覆寫 */
+  --accent: #ff5b35;
+  --on-accent: #140805;
+
+  /* 故障特效的色偏 */
+  --glitch-a: #00e5ff;
+  --glitch-b: #ff2e6c;
+}
+
+/* 簡體中文改以簡體字型優先，避免同一行混到繁體字形 */
+:root:lang(zh-Hans) {
+  --font-sans: 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans TC', system-ui, sans-serif;
+  --font-display: 'Chakra Petch', 'Noto Sans SC', 'Microsoft YaHei UI', sans-serif;
+}
+
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #09090b;
+  --bg-raise: #0f0f12;
+  --card: #131316;
+  --card-hover: #1b1b20;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.22);
+  --text: #f3f2ee;
+  --text-2: #a6a5a1;
+  --text-3: #6b6a68;
+  --grid: rgba(255, 255, 255, 0.035);
+  --mute-filter: grayscale(1) brightness(0.36) contrast(1.05);
+  --ok: #3ecf8e;
+  --warn: #f2b84b;
+  --bad: #ff6b6b;
+  --lift: 0 34px 60px -28px rgba(0, 0, 0, 0.85);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #eceae4;
+  --bg-raise: #f3f1ec;
+  --card: #f7f6f2;
+  --card-hover: #ffffff;
+  --line: rgba(18, 18, 22, 0.13);
+  --line-strong: rgba(18, 18, 22, 0.34);
+  --text: #131315;
+  --text-2: #56565b;
+  --text-3: #8b8a87;
+  --grid: rgba(18, 18, 22, 0.05);
+  --mute-filter: grayscale(1) brightness(0.6) contrast(1.05);
+  --ok: #1f8f5c;
+  --warn: #a96b00;
+  --bad: #d23a3a;
+  --lift: 0 34px 60px -30px rgba(50, 44, 30, 0.45);
+}
+
+/* ---------- 基礎 ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.4s, color 0.4s;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* 小標：英文代號＋分隔線 */
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  color: var(--text-3);
+}
+
+.eyebrow i {
+  width: 22px;
+  height: 1px;
+  background: var(--accent);
+}
+
+/* 精簡動態：關掉裝飾性動畫，保留狀態變化 */
+:root[data-motion='reduced'] *,
+:root[data-motion='reduced'] *::before,
+:root[data-motion='reduced'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* ---------- 共用小元件 ---------- */
+
+/* 斜向按鈕：文字包在 span 裡反向擺正 */
+.btn {
+  height: 34px;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  font-size: 13px;
+  color: var(--text);
+  transform: skewX(-10deg);
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s,
+    opacity 0.2s;
+}
+
+.btn span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  transform: skewX(10deg);
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.btn--solid {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.btn--solid:hover:not(:disabled) {
+  color: var(--on-accent);
+  filter: brightness(1.1);
+}
+
+.btn--danger:hover:not(:disabled) {
+  border-color: var(--bad);
+  background: var(--bad);
+  color: #fff;
+}
+
+/* 標籤：LoRA、篩選條件等 */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+}
+
+button.chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.chip em {
+  font-family: var(--font-display);
+  font-style: normal;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.chip small {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.chip--more {
+  border-style: dashed;
+}
+
+.chip--on {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* 狀態徽章 */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 9px;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.badge i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.badge.is-done {
+  color: var(--ok);
+}
+
+.badge.is-failed {
+  color: var(--bad);
+}
+
+.badge.is-queued {
+  color: var(--warn);
+}
+
+.badge.is-running {
+  color: var(--accent);
+}
+
+.badge.is-running i {
+  animation: badge-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes badge-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* 篩選用的斜向切換按鈕：可帶狀態圓點與數量 */
+.tchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tchip {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  font-size: 12.5px;
+  color: var(--text-2);
+  transform: skewX(-10deg);
+  transition:
+    border-color 0.2s,
+    color 0.2s,
+    background-color 0.2s,
+    opacity 0.2s;
+}
+
+.tchip span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transform: skewX(10deg);
+}
+
+.tchip i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.tchip em {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.tchip.is-done i {
+  background: var(--ok);
+}
+
+.tchip.is-failed i {
+  background: var(--bad);
+}
+
+.tchip:hover {
+  border-color: var(--text-2);
+  color: var(--text);
+}
+
+/* 目前條件下沒有任何結果的選項 */
+.tchip.is-zero:not(.is-on) {
+  opacity: 0.45;
+}
+
+.tchip.is-on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.tchip.is-on i {
+  background: currentColor;
+}
+
+/* 搜尋框 */
+.rsearch {
+  flex: 1 1 280px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 640px;
+  height: 40px;
+  padding: 0 8px 0 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--card-hover);
+  color: var(--text-3);
+  transform: skewX(-10deg);
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.rsearch > * {
+  transform: skewX(10deg);
+}
+
+.rsearch:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+}
+
+.rsearch input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.rsearch input::placeholder {
+  color: var(--text-3);
+}
+
+.rsearch input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.rsearch button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: var(--text-2);
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.rsearch button:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* 分段切換 */
+.rseg {
+  display: flex;
+  align-items: center;
+}
+
+.rseg em {
+  margin-right: 8px;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--text-3);
+}
+
+.rseg button {
+  height: 30px;
+  margin-left: -1px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  font-size: 12.5px;
+  color: var(--text-2);
+  transform: skewX(-10deg);
+  transition:
+    background-color 0.2s,
+    color 0.2s,
+    border-color 0.2s;
+}
+
+.rseg button span {
+  display: grid;
+  place-items: center;
+  white-space: nowrap;
+  transform: skewX(10deg);
+}
+
+.rseg--icons button {
+  padding: 0 9px;
+}
+
+.rseg button:hover {
+  color: var(--text);
+}
+
+.rseg button.is-on {
+  position: relative;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+/* ---------- 回饋訊息 ---------- */
+.rtoast {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  z-index: 9;
+  padding: 9px 20px;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--on-accent);
+  background: var(--accent);
+  box-shadow: var(--lift);
+  transform: translateX(-50%) skewX(-10deg);
+  pointer-events: none;
+}
+
+.rtoast span {
+  display: block;
+  transform: skewX(10deg);
+}
+
+.rtoast-enter-active,
+.rtoast-leave-active {
+  transition:
+    opacity var(--dur-base),
+    translate var(--dur-base) var(--ease-out);
+}
+
+.rtoast-enter-from,
+.rtoast-leave-to {
+  opacity: 0;
+  translate: 0 12px;
+}
+
+/* ---------- 清單 ↔ 詳情的封面放大（View Transitions，見 motion.ts 的 viewMorph） ---------- */
+/* 其餘畫面：舊的先淡出、新的再淡入，兩者不重疊，才不會出現新舊文字疊在一起的殘影。
+   各頁只另外指定自己封面、標題的放大節奏。 */
+::view-transition-old(root) {
+  animation: vt-fade-out var(--dur-fast) linear both;
+}
+
+::view-transition-new(root) {
+  animation: vt-fade-in var(--dur-base) 100ms var(--ease-out) both;
+}
+
+html.vt-back::view-transition-new(root) {
+  animation-delay: 0ms;
+}
+
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- 分頁 ---------- */
+.rtabs {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  margin-top: 14px;
+  padding: 0 22px 0 26px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.rtabs button {
+  position: relative;
+  height: 36px;
+  padding: 0 15px;
+  font-size: 13.5px;
+  color: var(--text-2);
+  transform: skewX(-10deg);
+  transition:
+    color 0.2s,
+    background-color 0.2s;
+}
+
+.rtabs span {
+  display: block;
+  transform: skewX(10deg);
+}
+
+.rtabs button:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.rtabs button.is-on {
+  font-weight: 700;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+/* 立繪圖層：選定的位置（--fx、--fy，0–1）擺在容器中央，圖仍蓋滿容器、不露出空白。
+   父層要有 container-type: size，--ar 是圖的寬高比。樣式由 characters/shared.ts 的 portraitFit 提供。 */
+.pfit {
+  --dw: max(100cqw, 100cqh * var(--ar, 1));
+  --dh: max(100cqh, 100cqw / var(--ar, 1));
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  background-size: var(--dw) var(--dh);
+  background-position:
+    clamp(100cqw - var(--dw), 50cqw - var(--fx, 0.5) * var(--dw), 0px)
+    clamp(100cqh - var(--dh), 50cqh - var(--fy, 0.5) * var(--dh), 0px);
+}
+
+/* ---------- 彈窗開關：先出現一個點，往左右延伸成一條主色線，再上下張開成視窗 ----------
+   只套用 showModal() 打開的彈窗；嵌在頁面裡的 <dialog open> 不受影響。
+   關閉時上下收回成一條線再消失。精簡動態時由上方的全域規則縮短成直接開關。 */
+dialog:modal {
+  clip-path: inset(0);
+  animation: dlg-reveal calc(var(--dur-move) * 1.3) backwards;
+}
+
+dialog:modal > * {
+  animation: dlg-content calc(var(--dur-move) * 1.3) linear backwards;
+}
+
+dialog:modal::backdrop {
+  animation: dlg-backdrop var(--dur-base) linear backwards;
+}
+
+@keyframes dlg-reveal {
+  0% {
+    clip-path: inset(calc(50% - 1px) calc(50% - 1px));
+    background-color: var(--accent);
+    opacity: 0;
+    animation-timing-function: linear;
+  }
+  12% {
+    clip-path: inset(calc(50% - 2px) calc(50% - 2px));
+    background-color: var(--accent);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  48% {
+    clip-path: inset(calc(50% - 1px) 0);
+    background-color: var(--accent);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.76, 0, 0.24, 1);
+  }
+  100% {
+    clip-path: inset(0);
+    opacity: 1;
+  }
+}
+
+/* 視窗張開到一半以後內容才浮現，線條階段只看得到主色 */
+@keyframes dlg-content {
+  0%,
+  62% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes dlg-backdrop {
+  from {
+    opacity: 0;
+  }
+}

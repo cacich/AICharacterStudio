@@ -1,0 +1,305 @@
+"""Read embedded generation records from an image passed on stdin."""
+
+import json
+import re
+import sys
+import warnings
+
+from PIL import Image, ImageOps
+
+
+def parsed(value):
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except (ValueError, RecursionError):
+            pass
+    return value
+
+
+def exif_text(value):
+    if isinstance(value, bytes):
+        if value.startswith(b"UNICODE\0"):
+            data = value[8:]
+            if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+                return data.decode("utf-16", "replace").strip("\0")
+            encoding = "utf-16-le" if data[1::2].count(0) > data[::2].count(0) else "utf-16-be"
+            return data.decode(encoding, "replace").strip("\0")
+        return value.removeprefix(b"ASCII\0\0\0").decode("utf8", "replace").strip("\0")
+    return value if isinstance(value, str) else ""
+
+
+def add(result, key, value):
+    if value and value not in result[key]:
+        result[key].append(value)
+
+
+def read_resources(result, value):
+    items = parsed(value)
+    if not isinstance(items, list):
+        return
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name") or item.get("modelName")
+        if not name and item.get("modelVersionId"):
+            name = f"Civitai #{item['modelVersionId']}"
+        if not name:
+            continue
+        kind = str(item.get("type", "")).lower()
+        if kind in ("lora", "lycoris", "locon"):
+            add(result, "loras", {"name": name, "model": item.get("weight")})
+            resource_type = "lora"
+        elif kind in ("model", "checkpoint"):
+            add(result, "models", name)
+            resource_type = "model"
+        else:
+            continue
+        version = str(item.get("modelVersionId", ""))
+        model = str(item.get("modelId", ""))
+        if isinstance(name, str) and re.fullmatch(r"[1-9][0-9]*", version):
+            link = (f"https://civitai.com/models/{model}?modelVersionId={version}"
+                    if re.fullmatch(r"[1-9][0-9]*", model) else f"https://civitai.com/api/download/models/{version}")
+            result.setdefault("resourceSources", {}).setdefault(resource_type, {})[name] = link
+
+
+def record_parameters(result, value):
+    if not isinstance(value, str) or not value.strip():
+        return
+    pieces = re.split(r"(?m)^\s*(?=Steps:\s*\d)", value.strip(), maxsplit=1)
+    prompts = re.split(r"(?m)^Negative prompt:\s*", pieces[0], maxsplit=1)
+    add(result, "positive", prompts[0].strip())
+    if len(prompts) > 1:
+        add(result, "negative", prompts[1].strip())
+    if len(pieces) > 1:
+        fields = re.split(r",\s*(?=[\w /.-]+:\s)", pieces[1].strip())
+        for field in fields:
+            name, sep, setting = field.partition(":")
+            if sep:
+                result["settings"][name.strip()] = setting.strip()
+        add(result, "models", result["settings"].get("Model"))
+        for k,v in result["settings"].items():
+            if k.lower().replace(" ", "") in ("resources", "civitairesources"):
+                read_resources(result, v)
+    for name, weight in re.findall(r"<(?:lora|lyco):([^:<>]+):([+-]?[\d.]+)>", pieces[0], re.I):
+        add(result, "loras", {"name": name, "model": weight})
+
+
+# Widget order is used only for common canvas nodes when no API prompt was embedded.
+CANVAS_WIDGETS = {
+    "KSampler": ("seed", "_", "steps", "cfg", "sampler_name", "scheduler", "denoise"),
+    "KSamplerAdvanced": ("add_noise", "noise_seed", "_", "steps", "cfg", "sampler_name", "scheduler", "start_at_step", "end_at_step"),
+    "CLIPTextEncode": ("text",),
+    "LoraLoader": ("lora_name", "strength_model", "strength_clip"),
+    "LoraLoaderModelOnly": ("lora_name", "strength_model"),
+    "CheckpointLoaderSimple": ("ckpt_name",),
+    "UNETLoader": ("unet_name",),
+    "VAELoader": ("vae_name",),
+}
+
+
+def canvas_graph(workflow):
+    links = {l[0]: [str(l[1]), l[2]] for l in workflow.get("links", []) if isinstance(l, list) and len(l) >= 3}
+    graph = {}
+    for node in workflow.get("nodes", []):
+        if not isinstance(node, dict) or "id" not in node:
+            continue
+        kind = node.get("type", "")
+        widgets = node.get("widgets_values")
+        fields = dict(zip(CANVAS_WIDGETS.get(kind, ()), widgets)) if isinstance(widgets, list) else {}
+        # rgthree Power Lora Loader：每一列 LoRA 是一個 {on, lora, strength} 物件
+        if isinstance(widgets, list) and "Power Lora Loader" in kind:
+            fields.update({f"lora_{i}": w for i, w in enumerate(widgets) if isinstance(w, dict) and "lora" in w})
+        for port in node.get("inputs") or []:
+            if isinstance(port, dict) and port.get("link") in links:
+                fields[port["name"]] = links[port["link"]]
+        graph[str(node["id"])] = {"class_type": kind, "inputs": fields}
+    return graph
+
+
+def read_graph(result, graph, k2ed_prompt=None):
+    nodes = {str(k): v for k, v in graph.items() if isinstance(v, dict) and isinstance(v.get("inputs"), dict)}
+    # The image-level copy has no node ID. Only a single builder can claim it.
+    if k2ed_prompt and sum(n.get("class_type") == "K2EditorialBuilder" for n in nodes.values()) != 1:
+        k2ed_prompt = None
+
+    def parent(link):
+        if isinstance(link, list) and len(link) == 2 and isinstance(link[0], (int, str)) and str(link[0]) in nodes:
+            return str(link[0])
+
+    def upstream(start):
+        pending, seen = list(start), set()
+        while pending:
+            key = pending.pop()
+            if key in seen or key not in nodes:
+                continue
+            seen.add(key)
+            yield key
+            pending.extend(p for v in nodes[key]["inputs"].values() if (p := parent(v)))
+
+    def texts(fields):
+        return [v for k,v in fields.items() if k in ("text","text_g","text_l","prompt","string","value") and isinstance(v,str) and v.strip()]
+
+    outputs = [k for k,n in nodes.items() if n.get("class_type") == "SaveImage"]
+    active = set(upstream(outputs)) if outputs else set(nodes)
+    for key, node in nodes.items():
+        if key not in active:
+            continue
+        fields, kind = node["inputs"], node.get("class_type", "")
+        for role in ("positive", "negative"):
+            link = fields.get(role)
+            if parent(link):
+                # Follow conditioning/text inputs only. A CLIP loader can itself have other linked inputs.
+                pending, seen = [link], set()
+                while pending:
+                    edge = pending.pop()
+                    src = parent(edge)
+                    if src is None or src in seen:
+                        continue
+                    source_kind = nodes[src].get("class_type", "")
+                    args = nodes[src]["inputs"]
+                    if source_kind == "K2EditorialBuilder":
+                        # Only output 0 carries the rendered prompt. The other outputs are diagnostics.
+                        if edge[1] == 0:
+                            rendered = args.get("k2ed_提示词")
+                            if not isinstance(rendered, str) or not rendered.strip():
+                                rendered = k2ed_prompt
+                            if isinstance(rendered, str) and rendered.strip():
+                                add(result, role, rendered)
+                        continue
+                    seen.add(src)
+                    if source_kind == "ConditioningZeroOut" or "LoraManager" in source_kind:
+                        continue
+                    for text in texts(args):
+                        add(result, role, text)
+                    if isinstance(args.get(role), str):
+                        add(result, role, args[role])
+                    pending.extend(v for k,v in args.items() if k not in ("opt_clip","clip","model","vae","image","control_net") and isinstance(v, list))
+        for k in ("ckpt_name","unet_name","model_name"):
+            if isinstance(fields.get(k), str):
+                add(result, "models", fields[k])
+        for k in ("clip_name", "clip_name1", "clip_name2", "vae_name", "upscale_model"):
+            if isinstance(fields.get(k), str):
+                result["settings"][f"{k} · #{key}"] = fields[k]
+        if isinstance(fields.get("lora_name"), str):
+            add(result, "loras", {"name": fields["lora_name"], "model": fields.get("strength_model"), "clip": fields.get("strength_clip")})
+        # rgthree Power Lora Loader 等：欄位 lora_1、lora_2… 各是 {on, lora, strength, strengthTwo}，關閉的略過
+        for value in fields.values():
+            if isinstance(value, dict) and isinstance(value.get("lora"), str) and value["lora"].strip().lower() not in ("", "none") and value.get("on", True) is not False:
+                clip = value.get("strengthTwo")
+                add(result, "loras", {"name": value["lora"], "model": value.get("strength"), "clip": value.get("strength") if clip is None else clip})
+        if isinstance(fields.get("loras"),list):
+            for item in fields["loras"]:
+                if isinstance(item,dict) and item.get("name") and item.get("active",True):
+                    result["loras"].append({"name":item["name"],"model":item.get("strength"),"clip":item.get("clipStrength")})
+        if isinstance(fields.get("toggle_trigger_words"),dict):
+            for item in fields["toggle_trigger_words"].get("__value__",[]):
+                if isinstance(item,dict) and item.get("active",True) and item.get("text"):
+                    add(result,"triggers",item["text"])
+        if kind in ("KSampler","KSamplerAdvanced","KSamplerSelect","BasicScheduler","RandomNoise","CFGGuider","FluxGuidance"):
+            for k in ("seed","noise_seed","steps","cfg","guidance","sampler_name","scheduler","denoise","start_at_step","end_at_step"):
+                if isinstance(fields.get(k), (int,float,str)):
+                    result["settings"][f"{k} · #{key}"] = fields[k]
+        if kind in ("EmptyLatentImage", "EmptySD3LatentImage", "LatentPixelScale", "ResolutionMasterSimplify"):
+            for k, v in fields.items():
+                if isinstance(v, (int, float, str)):
+                    result["settings"][f"{k} · #{key}"] = v
+    for key in active:
+        node = nodes[key]
+        if "TextEncode" in node.get("class_type", ""):
+            for t in texts(node["inputs"]):
+                if t not in result["positive"] and t not in result["negative"]:
+                    add(result, "otherText", t)
+
+
+EMBEDDED_IMAGE = re.compile(r"data:image/|(?:iVBORw0KGgo|/9j/[A-Za-z0-9+/]|R0lGOD[lh]|UklGR[A-Za-z0-9+/]{6}V0VCUA|Qk[0-9A-Za-z+/]{2})[A-Za-z0-9+/=]{48,}", re.I)
+
+
+def omit_embedded_images(value, omitted):
+    if isinstance(value, str) and EMBEDDED_IMAGE.search(value):
+        omitted.append(True)
+        return "[已略過內嵌影像]"
+    if isinstance(value, dict):
+        return {k: omit_embedded_images(v, omitted) for k, v in value.items()}
+    if isinstance(value, list):
+        return [omit_embedded_images(v, omitted) for v in value]
+    return value
+
+
+def inspect(im):
+    info = dict(im.text if im.format == "PNG" else im.info)
+    exif = im.getexif()
+    comment = exif_text(exif.get_ifd(34665).get(37510) or exif.get(37510))
+    if comment:
+        info.setdefault("parameters", comment)
+    raw = {k: parsed(v) for k,v in info.items() if isinstance(v,str) and k.lower() in (
+        "parameters","prompt","workflow","comment","description","software","generation_data","civitairesources","resources","model","seed","negativeprompt","k2ed_prompt"
+    )}
+    omitted_keys = set()
+    for k, v in raw.items():
+        omitted = []
+        raw[k] = omit_embedded_images(v, omitted)
+        if omitted:
+            omitted_keys.add(k)
+    result = dict(width=im.width,height=im.height,format=im.format,positive=[],negative=[],otherText=[],models=[],loras=[],triggers=[],settings={})
+    graph, workflow = raw.get("prompt"), raw.get("workflow")
+    exports = {}
+    if isinstance(workflow, dict) and isinstance(workflow.get("nodes"), list):
+        exports["workflow"] = workflow
+    if isinstance(graph, dict) and any(isinstance(n, dict) and n.get("class_type") and isinstance(n.get("inputs"), dict) for n in graph.values()):
+        exports["prompt"] = graph
+    # Keep JSON as text through the browser. JavaScript numbers round 64-bit seeds.
+    result["exports"] = {k: json.dumps(v, ensure_ascii=False, indent=2) for k, v in exports.items() if k not in omitted_keys}
+    result["omittedExports"] = sorted(exports.keys() & omitted_keys)
+    k2ed_prompt = raw.get("k2ed_prompt")
+    if not isinstance(k2ed_prompt, str) or not k2ed_prompt.strip() or "k2ed_prompt" in omitted_keys:
+        k2ed_prompt = None
+    if "prompt" in exports:
+        read_graph(result, graph, k2ed_prompt)
+    elif isinstance(workflow,dict) and isinstance(workflow.get("nodes"),list):
+        read_graph(result, canvas_graph(workflow), k2ed_prompt)
+    elif isinstance(graph,str):
+        add(result,"positive",graph)
+    elif k2ed_prompt:
+        add(result, "positive", k2ed_prompt)
+    for k,v in raw.items():
+        if k.lower() in ("resources","civitairesources"):
+            read_resources(result,v)
+    record_parameters(result,raw.get("parameters"))
+    if isinstance(raw.get("Comment"),dict) and isinstance(raw.get("Description"),str) and "NovelAI" in str(raw.get("Software","")):
+        add(result,"positive",raw["Description"])
+    for k in ("parameters","Comment","generation_data"):
+        value = raw.get(k)
+        if isinstance(value,dict):
+            for field, bucket in (("prompt","positive"),("negativePrompt","negative"),("negative_prompt","negative"),("uc","negative"),("Model","models"),("model","models")):
+                if isinstance(value.get(field),str):
+                    add(result,bucket,value[field])
+            for field in ("seed","steps","cfgScale","scale","sampler","scheduler"):
+                if field in value:
+                    result["settings"][field]=value[field]
+            read_resources(result,value.get("resources"))
+            read_resources(result,value.get("civitaiResources"))
+    # A1111／Civitai 參數的「Sampler: Euler beta」拆成 ComfyUI 可用的 sampler_name 與 scheduler，帶入生成時直接可用
+    label = next((v for k, v in result["settings"].items() if k.lower() == "sampler" and isinstance(v, str)), None)
+    if label and not any(k.split(" · #")[0].lower() == "sampler_name" for k in result["settings"]):
+        from samplers import split_sampler
+        name, scheduler = split_sampler(label, next((v for k, v in result["settings"].items() if k.lower() in ("schedule type", "scheduler") and isinstance(v, str)), ""))
+        result["settings"]["sampler_name"] = name
+        if scheduler and not any(k.split(" · #")[0].lower() == "scheduler" for k in result["settings"]):
+            result["settings"]["scheduler"] = scheduler
+    for k,v in result["settings"].items():
+        if isinstance(v,int) and abs(v) >= 2**53:
+            result["settings"][k] = str(v)
+    result["raw"] = json.dumps(raw,ensure_ascii=False,indent=2) if raw else ""
+    return result
+
+
+if __name__ == "__main__":
+    warnings.simplefilter("error", Image.DecompressionBombWarning)
+    with Image.open(sys.stdin.buffer) as im:
+        if sys.argv[1] == "thumb":
+            im.draft("RGB",(384,384))
+            im.thumbnail((384,384))
+            ImageOps.exif_transpose(im).convert("RGB").save(sys.stdout.buffer,"JPEG",quality=83)
+        else:
+            print(json.dumps(inspect(im),ensure_ascii=True))

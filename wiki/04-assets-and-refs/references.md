@@ -1,0 +1,50 @@
+---
+category: 04-assets-and-refs
+summary: 從參考作品讀取配方並帶入對話
+keywords: [參考資源, 參考圖庫, 配方, 外部作品]
+---
+
+# 參考資源與外部作品
+
+瀏覽外部作品的原圖和內嵌生成資料，找到相關工作流、資源來源、提示詞並交給生成流程。
+
+## 入口
+
+桌面 `/desktop/#/references`，點縮圖看詳情；一般網頁對應 `/#/artworks`。生成表單另有服裝／姿勢選圖器。
+
+## 使用流程
+
+1. 瀏覽資料夾、篩選及搜尋作品。可加入圖片，儲存前解析中繼資料；已置於 `external_artworks` 的符合格式圖片也會被掃描。
+2. 點詳情圖片可開啟[大圖縮放與拖曳](../02-interfaces/image-zoom.md)。在詳情查看配方、提示詞、流程及原始紀錄。依結構指紋查看同工作流圖片、另存工作流、匯出可用 JSON 或複製改編內容。另存工作流時可取消勾選不要的 LoRA（角色 LoRA 預設已取消），只把畫風存進[工作流管理](../03-generation/workflows.md)。
+3. 需要重用時選「帶入圖片生成」，配方包含作品 ID、可辨識的工作流、LoRA、採樣與提示詞。需要指定 LoRA 時，可查看安裝狀態與可用的 K2 來源，近似來源要確認。參考圖記錄的 LoRA 名稱常帶作者自己的資料夾與檔名前的中文分類（如 `k2\风格\电影质感m87_lora_v1`），比對已安裝檔案、K2 索引與帶入生成時都會去掉資料夾與中文前綴，用原始檔名比對。
+   K2 索引也沒有的 LoRA（顯示「未安裝・搜尋」）可按「找 Civitai 來源」：用公開 API 搜尋，只列出檔名完全相同且基底為 Krea 2 的版本；有多個同名版本時列出讓你選，按「下載」後由後端重新核對檔名與基底、以 Civitai 的 SHA-256 驗證，存到 LoRA 的 `K2/` 並登錄。作者設定需登入才能下載的模型，要在系統環境變數設定 `CIVITAI_API_TOKEN`（Civitai 帳號設定中的 API Key）並重新啟動工作室服務。
+
+帶入後可在對話輸入框底部選擇[參考圖改編預設](reference-discussion.md)，編輯草稿後再送給助手討論。
+
+帶入時若有結構與設定都吻合的已存工作流，工作流欄會顯示該版本；其餘作品可顯示原圖的結構描述，例如「1 段採樣・條件歸零」。此時工作流下方顯示配方採用的本機模型。來源是可辨識的 Krea 2 模型時會顯示 Krea 2 Turbo。
+
+「提示詞」分頁的「標籤」依半形或全形逗號拆開正向提示詞，點選標籤可搜尋。長標籤會在詳情欄內換行。「文字」保留原文換行，「複製」可取得完整提示詞。
+
+桌面匯入作品時，取消會收起視窗。儲存成功後先播完退場，再將作品 ID 交給參考資源頁。儲存失敗時保留預覽與錯誤訊息。[桌面彈窗退場](../02-interfaces/motion.md)
+
+## 資料與其他功能的關聯
+
+在桌面[背景選圖視窗](../02-interfaces/background-picker.md)的「參考圖片」可依資料夾或檔名搜尋這些作品，確認後使用原圖建立本機背景副本。
+
+桌面以 `POST /api/desktop` 的 `references` 掃描 `external_artworks/`，`searchReferences` 搜尋索引，`saveArtwork` 寫入作品。原圖由 `GET /api/artworks/image?name=<相對檔名>` 提供。LoRA 從 ComfyUI 的 `LoraLoader`、`LoraLoaderModelOnly`、LoRA Manager 節點，以及 rgthree「Power Lora Loader」（`lora_1`、`lora_2`…，關閉的列略過，畫布格式也可）讀出，名稱可帶子資料夾路徑，安裝狀態依檔名比對。A1111 參數的「Sampler: Euler beta」這類名稱會另外拆出 `sampler_name` 與 `scheduler`，帶入生成時直接可用。找不到來源時連到 Civitai 搜尋，檔名前面有中文分類時只搜英數主體。`desktop_art` 以相對檔名快取解析結果，快取鍵帶解析版本，解析規則更新後重新整理即全部重讀；收藏、工作流群名另放 `desktop_meta`。`artwork_metadata.py` 讀 PNG／EXIF 等內嵌資訊，`artwork_groups.py` 按圖連線及設定分組。索引來源及 Civitai 安裝共用路徑、SHA-256 與 safetensors 驗證。同名且內容一致時沿用檔案與既有別名、強度，同名異檔回報錯誤並保留原檔；通過驗證後寫 `shared_models/loras/K2/` 和 `downloaded_k2`。服裝、姿勢選圖器另外建立全域 `reference` 紀錄。
+
+## 限制與已知問題
+
+ComfyUI 工作流會沿正向與負向條件接線讀取提示詞。遇到 `K2EditorialBuilder` 的提示詞輸出時，讀取節點已組好的 `k2ed_提示词`。只有一個此類節點且缺少該欄位時，可沿接線使用 PNG 保存的 `k2ed_prompt`。只有這段文字的 PNG 也可顯示正向提示詞。負向條件接到 `ConditioningZeroOut` 時，該分支沒有負向文字。
+
+有些 PNG 只保存 `parameters` 文字，即使其中有正向提示詞，也可能缺少 LoRA 標記、權重清單及工作流。這類作品的配方只顯示原檔能辨識的資源。
+
+參考庫接受 PNG、JPEG、WebP；沒有嵌入 prompt 或圖資料時，可取得的配方欄位有限。生成附件與真正的圖生圖可用模式見[圖片生成](../03-generation/generation.md)。重新掃描或進行關鍵字搜尋會移除已不存在的作品索引。移動檔案後，重新掃描會以新相對路徑收錄。作品收藏屬於獨立的路徑偏好。
+
+## 程式入口
+
+[ReferencesView.vue](../../desktop/ui/src/views/ReferencesView.vue)、[RefDetail.vue](../../desktop/ui/src/components/refs/RefDetail.vue)、[referenceRemix.ts](../../desktop/ui/src/data/referenceRemix.ts)、[ArtworksView.vue](../../frontend/src/views/ArtworksView.vue)、[artworks.go](../../backend/artworks.go)、[artwork_metadata.py](../../backend/artwork_metadata.py)、[artwork_groups.py](../../backend/artwork_groups.py)、[reference_resources.py](../../backend/reference_resources.py)、[reference_download.py](../../backend/reference_download.py)、[gallery_picker.py](../../backend/gallery_picker.py)。
+
+同路徑作品換檔時，桌面以新檔案版本重讀詳情、縮圖與工作流。搜尋會重新比對目前目錄，包括作品總數相同的替換。
+
+來源選單顯示目前作品數，設計原型預覽另標示示意資料。

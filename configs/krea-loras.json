@@ -1,0 +1,100 @@
+[
+  {
+    "path": "loras/K2/krea2-masterpieces-v51.safetensors",
+    "strength": 0.7,
+    "clipStrength": 1,
+    "sha256": "43c97c9ebfd6f7bbd78d93e15f9b70a7b03667698fb2a9cdeef83fa84fa7d767",
+    "url": "https://huggingface.co/Kutches/Kr3a/resolve/078749da4db0426964ce714399c78e21b2997968/krea2-masterpieces-v51.safetensors",
+    "architecture": "Krea 2"
+  },
+  {
+    "path": "loras/K2/Krea_2_in_real_krea2_3320272_epoch_20.safetensors",
+    "strength": 0.6,
+    "clipStrength": 0,
+    "sha256": "3a7d75595231ae8221505c5fe92c3d51e868c2cecbc006791d27f4fbad57c0d8",
+    "url": "https://civitai.com/api/download/models/3341474?fileId=3228179",
+    "architecture": "Krea 2"
+  },
+  {
+    "path": "loras/K2/houtei9_style_8000.safetensors",
+    "strength": 0.7,
+    "clipStrength": 0,
+    "sha256": "b5774f56af839908374408de3b28b45c88b6b92a1befb94edb12a37e4316ed80",
+    "url": "https://civitai.com/api/download/models/3109512?fileId=2989523",
+    "architecture": "Krea 2"
+  },
+  {
+    "path": "loras/K2/Krea2Rella_c1-st8000.safetensors",
+    "strength": 0.3,
+    "clipStrength": 0,
+    "sha256": "3b5b0876a68f88f5d0a5d8ae597af0c55dcf842b71917d7282c54aae83aa820c",
+    "url": "https://huggingface.co/RunningHubAI/rh-krea2-rella-style-lora/resolve/b4e75d949584c0d1cf1713f6273e461e4d00e08e/Krea2Rella_c1-st8000.safetensors",
+    "architecture": "Krea 2"
+  },
+  {
+    "path": "loras/K2/refusal_reduction_v2.safetensors",
+    "strength": 1,
+    "clipStrength": 1,
+    "sha256": "2b5ce7ce81a5b6f407e7aa6f5b631527abadb89c0a90a3cdec1da2ff18173f40",
+    "url": "https://huggingface.co/Kutches/Kr3a/resolve/078749da4db0426964ce714399c78e21b2997968/refusal_reduction_v2.safetensors",
+    "architecture": "Krea 2"
+  },
+  {
+    "path": "loras/K2/wlop_c1-st4000.safetensors",
+    "strength": 0.4,
+    "clipStrength": 1,
+    "sha256": "71f7c294daab08857156fb8006992284cd521ebe4e51b411c5cc110dc10f8bb1",
+    "url": "https://huggingface.co/k2loras/krea2-lora-archive/resolve/e56d76a401e41b8c003c04addadb67f9aaad70cf/2026-07-19/Krea-2/2637182_wlop-Anima-krea2/3144730/wlop_c1-st4000.safetensors",
+    "architecture": "Krea 2",
+    "additional": true
+  },
+  {
+    "path": "loras/K2/si_(wooupp)_000001000.safetensors",
+    "strength": 0.6,
+    "clipStrength": 1,
+    "sha256": "1aefbe978371897d2faacd42cb781a3950547e44a2a7cf6d9af962a6b515c0a4",
+    "url": "https://huggingface.co/k2loras/krea2-lora-archive/resolve/e56d76a401e41b8c003c04addadb67f9aaad70cf/2026-07-10/Krea-2/2767709_Krea2-si_-wooupp--Style/3115551/si_%28wooupp%29_000001000.safetensors",
+    "architecture": "Krea 2",
+    "additional": true
+  },
+  {
+    "path": "loras/K2/light_c1-st2000.safetensors",
+    "strength": 0.45,
+    "clipStrength": 1,
+    "sha256": "b24c8d432fa08c84161fca36bc828d0a49999ecce2190536a6d9ea81bec27d42",
+    "url": "https://huggingface.co/k2loras/krea2-lora-archive/resolve/e56d76a401e41b8c003c04addadb67f9aaad70cf/2026-09-02/Krea-2/2908126_%E7%99%BD%E8%89%BA%E6%9C%AF%E5%85%89%E5%BD%B1/3289034/light_c1-st2000.safetensors",
+    "architecture": "Krea 2",
+    "additional": true
+  },
+  {
+    "path": "loras/K2/KREA_MIDJ_1.safetensors",
+    "strength": 0.5,
+    "clipStrength": 1,
+    "sha256": "ad4a9f0b4d61ba77c5783b51fe3a2b637f8245144c1ce5e6a3fcd8225fd7df8a",
+    "url": "https://huggingface.co/k2loras/krea2-lora-archive/resolve/e56d76a401e41b8c003c04addadb67f9aaad70cf/2026-07-03/Krea-2/2751419_KREA_2_MIDJOURNEY/3095398/KREA_MIDJ_1.safetensors",
+    "architecture": "Krea 2",
+    "additional": true
+  },
+  {
+    "path": "loras/K2/z3zz4-k2-4_c1-st5000.safetensors",
+    "strength": 0.55,
+    "clipStrength": 1,
+    "sha256": "5bd9a77e2d5852795c61881b94baa114cdeaafdef7af06beb96be34281893827",
+    "url": "https://huggingface.co/k2loras/krea2-lora-archive/resolve/e56d76a401e41b8c003c04addadb67f9aaad70cf/2026-07-11/Krea-2/2771337_Z3ZZ4-Krea-2/3120222/z3zz4-k2-4_c1-st5000.safetensors",
+    "architecture": "Krea 2",
+    "additional": true
+  },
+  {
+    "path": "loras/K2/Breast Size Slider - Krea2 - -4 +5.safetensors",
+    "url": "https://huggingface.co/EllaPriest45/Krea2_actions/resolve/2c1f631004e37837f342fc7728a1db89f23a3125/Breast%20Size%20Slider%20-%20Krea2%20-%20-4%20%2B5.safetensors",
+    "sha256": "39d0fdf1f76b557c21ef599a84615de04179a5272f2b6ff2a254dba26e7669cd",
+    "architecture": "Krea 2",
+    "strength": 1,
+    "clipStrength": 0,
+    "strengthRange": [
+      -4,
+      5
+    ],
+    "additional": true
+  }
+]

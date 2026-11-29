@@ -1,0 +1,810 @@
+"""Local catalog, image review, snapshot and job operations used by the HTTP service."""
+
+from catalog_sync import CatalogConflict
+from prompt_tags import with_trigger
+from model_config import model_config
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import sqlite3
+import sys
+import time
+import uuid
+import zipfile
+from PIL import Image, ImageOps
+from image_deletion import queue_deletion, purge_files
+
+ROOT = Path(__file__).resolve().parents[1]
+WORK = ROOT / "workspace"
+KREA_LORAS = {}
+DB = WORK / "database/studio.sqlite"
+db: sqlite3.Connection
+
+
+def initialize(database=None):
+    global db
+    from catalog_schema import ensure_schema
+    if database is None:
+        DB.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(DB if database is None else database, timeout=20)
+    db.row_factory = sqlite3.Row
+    db.execute("pragma journal_mode=WAL")
+    ensure_schema(db)
+    KREA_LORAS.clear()
+    KREA_LORAS.update({
+        m["path"].removeprefix("loras/"): m
+        for m in model_config(ROOT, "krea-loras.json")
+    })
+    for installed in db.execute("select name,profile from downloaded_k2"):
+        KREA_LORAS.setdefault(installed["name"], json.loads(installed["profile"]))
+    return db
+
+
+def save(kind, character, data, status="", key=None):
+    key = key or uuid.uuid4().hex
+    db.execute(
+        "insert into records values(?,?,?,?,?,?)",
+        (
+            key,
+            kind,
+            character,
+            json.dumps(data, ensure_ascii=False),
+            time.time(),
+            status,
+        ),
+    )
+    return key
+
+
+def get(key, kind=None, char=None):
+    row = db.execute("select * from records where id=?", (key,)).fetchone()
+    if not row or kind and row["kind"] != kind or char and row["character"] != char:
+        raise ValueError("找不到指定的專案項目")
+    return dict(row) | {"data": json.loads(row["data"])}
+
+
+def update(key, data, status):
+    db.execute(
+        "update records set data=?,status=? where id=?",
+        (json.dumps(data, ensure_ascii=False), status, key),
+    )
+
+
+def inside(relative):
+    path = (WORK / relative).resolve()
+    if not path.is_relative_to(WORK.resolve()):
+        raise ValueError("路徑超出工作區")
+    return path
+
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def check_text(value, label):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("請填寫" + label)
+    return value.strip()
+
+
+def image_record(char, file, name, group, origin, more=None, *, kind="image"):
+    with Image.open(file) as im:
+        if (
+            im.format not in {"JPEG", "PNG", "WEBP", "BMP"}
+            or im.width * im.height > 50000000
+        ):
+            raise ValueError("僅接受 50 MP 以內的 PNG、JPEG、WEBP、BMP")
+        im.verify()
+    key = uuid.uuid4().hex
+    with Image.open(file) as im:
+        ext = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "BMP": ".bmp"}[im.format]
+        preview = ImageOps.exif_transpose(im).convert("RGB")
+        width, height = preview.size
+        gray = preview.convert("L").resize((9, 8), Image.Resampling.LANCZOS)
+        pixels = list(gray.getdata())
+        dhash = sum(
+            (pixels[y * 9 + x] > pixels[y * 9 + x + 1]) << (y * 8 + x)
+            for y in range(8)
+            for x in range(8)
+        )
+        preview.thumbnail((400, 400))
+        folder = f"characters/{char}" if kind == "image" else "references"
+        thumb = inside(f"{folder}/thumbs/{key}.jpg")
+        thumb.parent.mkdir(parents=True, exist_ok=True)
+        preview.save(thumb, quality=85)
+    dest = inside(f"{folder}/{group.lower()}/{key}{ext}")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(file, dest)
+    data = {
+        "name": name,
+        "source": group,
+        "origin": origin,
+        "path": dest.relative_to(WORK).as_posix(),
+        "thumb": thumb.relative_to(WORK).as_posix(),
+        "sha256": digest(dest),
+        "dhash": f"{dhash:016x}",
+        "width": width,
+        "height": height,
+        "lineage": [key],
+        "tags": "",
+        "rating": 0,
+        "favorite": False,
+        "included": False,
+        "validation": False,
+        "caption": "",
+        "review": {},
+    }
+    data.update(more or {})
+    save(
+        kind,
+        char,
+        data,
+        "Official" if group == "Official" else "Pending Review",
+        key,
+    )
+    return key
+
+
+def save_reference(file, category, name, origin="", keywords=""):
+    if category not in ("pose", "outfit"):
+        raise ValueError("未知的參考素材類型")
+    checksum = digest(file)
+    existing = db.execute(
+        "select id,data from records where kind='reference' and json_extract(data,'$.source')=? "
+        "and json_extract(data,'$.sha256')=?", (category, checksum)
+    ).fetchone()
+    if existing:
+        data = json.loads(existing["data"])
+        # Restore a previously imported reference under the same ID if its file was moved.
+        dest, thumb = inside(data["path"]), inside(data["thumb"])
+        if not dest.is_file() or not thumb.is_file():
+            with Image.open(file) as im:
+                preview = ImageOps.exif_transpose(im).convert("RGB")
+                preview.thumbnail((400, 400))
+            for target in (dest, thumb):
+                if target.is_file():
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                temporary = target.with_name(uuid.uuid4().hex + ".tmp")
+                try:
+                    if target == dest:
+                        shutil.copyfile(file, temporary)
+                    else:
+                        preview.save(temporary, "JPEG", quality=85)
+                    temporary.replace(target)
+                finally:
+                    temporary.unlink(missing_ok=True)
+        return existing["id"]
+    return image_record("", file, name, category, origin, {"keywords": keywords}, kind="reference")
+
+
+def store_gallery_selection(file, category, name, origin, keywords):
+    with db:
+        db.execute("begin immediate")
+        return save_reference(file, category, name, origin, keywords)
+
+
+def krea_lora_name(name):
+    normalized = name.strip().replace("\\", "/")
+    if not normalized.casefold().endswith(".safetensors"):
+        normalized += ".safetensors"
+    if "/" not in normalized:
+        normalized = "K2/" + normalized
+    return next((key for key in KREA_LORAS if key.casefold() == normalized.casefold()), None)
+
+
+def body_first_prompt(prompt, body, trigger):
+    # Keep the leading trigger in place when a recipe already supplies it.
+    text = prompt.strip()
+    prefix = ""
+    if trigger:
+        match = re.match(re.escape(trigger) + r"(?:\s*[,，]\s*|\s+|$)", text, re.IGNORECASE)
+        if match:
+            prefix, text = match.group().rstrip(), text[match.end():]
+    # An imported recipe can already contain the profile text later in the prompt.
+    phrase = r"\s+".join(re.escape(word) for word in body.rstrip(".。").split())
+    if phrase:
+        text = re.sub(r"(?<!\w)" + phrase + r"(?!\w)[.。]?(?:[ \t]*[,，])?", "", text, flags=re.IGNORECASE)
+    return "\n".join(part for part in (prefix, body, text.strip(" \t\r\n,，")) if part)
+
+
+def apply_character_defaults(p, profile):
+    body = (profile.get("body") or "").strip()
+    prompt = p.get("prompt") or ""
+    if body and prompt.strip():
+        if profile.get("bodyPromptPosition") == "front":
+            p["prompt"] = body_first_prompt(prompt, body, (profile.get("trigger") or "").strip())
+        elif body.rstrip(".。").casefold() not in prompt.casefold():
+            p["prompt"] = prompt.rstrip() + "\n" + body
+    p.pop("characterLora", None)
+    p.pop("characterLoras", None)
+    if p.get("baseModel") != "krea2-turbo":
+        return
+    defaults = profile.get("generationLoras", {}).get("krea2-turbo", [])
+    names = []
+    for preset in [defaults] if isinstance(defaults, dict) else defaults:
+        if not preset.get("enabled", True):
+            continue
+        name = preset["name"]
+        loras = p.setdefault("loras", [])
+        if not any(krea_lora_name(item.get("name", "")) == name for item in loras):
+            loras.append(dict(preset))
+        names.append(name)
+    if names:
+        p["characterLoras"] = names
+        if len(names) == 1:
+            p["characterLora"] = names[0]
+
+
+
+def generation_references(p, char):
+    refs = {}
+    mode = p.get("mode", "text")
+    base_model = p.get("baseModel", "anima")
+    if base_model != "anima":
+        profiles = model_config(ROOT, "generation-models.json")
+        if base_model not in profiles:
+            raise ValueError("未知的生成模型")
+        if mode != "text" or any(p.get(k) for k in ("outfit", "pose", "reference")):
+            raise ValueError("此模型目前支援純文字生成，服裝和姿勢可用文字描述")
+        files = list(profiles[base_model]["files"])
+        problems = []
+        model_label = profiles[base_model]["label"]
+        for lora in p.get("loras", []):
+            if not lora.get("enabled", True):
+                continue
+            name = lora.get("name") or ""
+            if base_model != "krea2-turbo":
+                problems.append(f"{name}：工作室的 {model_label} 配方尚未支援載入 LoRA，請停用此項。")
+                continue
+            key = krea_lora_name(name)
+            if not key:
+                official = model_config(ROOT, "official-loras.json")
+                anima = [item["path"].removeprefix("loras/") for item in official]
+                anima.extend(r[0] for r in db.execute(
+                    "select json_extract(data,'$.registered') from records where kind in ('model','lora')"
+                ) if r[0])
+                if any(item.casefold() == name.replace("\\", "/").casefold() for item in anima):
+                    problems.append(f"{name}：這是 Anima 的 LoRA，請切換到 Anima 或停用此項。")
+                else:
+                    problems.append(f"{name or '（未填檔名）'}：在 K2 的已登錄清單中找不到，請核對檔名或到參考資源安裝。")
+                continue
+            profile = KREA_LORAS[key]
+            if not (ROOT / "shared_models" / profile["path"]).is_file():
+                problems.append(f"{key}：已登錄，但缺少檔案 shared_models/{profile['path']}，請重新安裝。")
+                continue
+            lora["name"] = key
+        if problems:
+            raise ValueError(f"{model_label} 配方的 LoRA 無法載入：\n" + "\n".join(problems))
+        for item in files:
+            if not (ROOT / "shared_models" / item["path"]).is_file():
+                raise ValueError("模型尚未安裝完成：" + item["path"])
+    if mode != "text":
+        refs["reference"] = get(p.get("reference"), "image", p.get("referenceCharacter") or char)
+    for slot in ("outfit", "pose"):
+        if not p.get(slot):
+            continue
+        if slot == "pose" and mode not in ("text", "reference"):
+            raise ValueError("姿勢構圖請使用文生圖或參考圖生成模式")
+        row = get(p[slot], "reference")
+        if row["data"]["source"] != slot:
+            raise ValueError("參考素材類型不符")
+        if slot == "outfit" and p.get("outfitGuide") == "description":
+            if mode != "reference" or not str(p.get("outfitText") or "").strip():
+                raise ValueError("角色優先模式需要角色來源圖及服裝描述")
+        refs[slot] = row
+    return refs
+
+
+def snapshot_build_active(folder):
+    """The immutable owner marker survives a crash, but the owning process does not."""
+    import psutil
+    marker = folder / ".builder"
+    try:
+        pid, started = json.loads(marker.read_text("utf8"))
+        return psutil.Process(pid).create_time() == started
+    except psutil.AccessDenied:
+        return True
+    except (FileNotFoundError, ValueError, TypeError, psutil.NoSuchProcess):
+        return False
+
+
+def snapshot(char, params, *, release_write_lock=False):
+    project = get(char, "character")["data"]
+    curated = "imageIds" in params
+    trigger = check_text(params.get("trigger") if curated else project.get("trigger"), "Trigger Word")
+    if curated:
+        ids = params["imageIds"]
+        validation = set(params.get("validationIds", []))
+        if not isinstance(ids,list) or len(set(ids)) != len(ids) or not validation.issubset(ids):
+            raise ValueError("請確認訓練與驗證清單")
+        rows = [get(i,"image") for i in ids]
+        for r in rows:
+            if r["status"] != "Approved" or r["data"].get("review",{}).get("coreError"):
+                raise ValueError("只能選用已核准且無核心特徵錯誤的圖")
+            r["data"]["validation"] = r["id"] in validation
+            r["data"]["characterId"] = r["character"]
+    else:
+        rows = [get(r[0]) for r in db.execute("select id from records where character=? and kind='image' and status='Approved' and json_extract(data,'$.included')=1 order by id",(char,))]
+    if not any(not r["data"]["validation"] for r in rows):
+        raise ValueError("請先人工核准並勾選至少一張訓練圖片")
+    key = uuid.uuid4().hex
+    base = inside(f"characters/{char}/datasets/{key}")
+    weights = {k: int(params.get(k, 1)) for k in ("Official", "Others", "Synthetic", "Corrected")}
+    if any(not 1 <= w <= 100 for w in weights.values()):
+        raise ValueError("抽樣重複次數須在 1–100 之間")
+    items = []
+    checksums = set()
+    lineage_by_split = {False: set(), True: set()}
+    hashes_by_split = {False: set(), True: set()}
+    for r in rows:
+        d = r["data"]
+        if not d["caption"].strip():
+            raise ValueError("圖片缺少 caption：" + d["name"])
+        split = bool(d["validation"])
+        dhash = int(d["dhash"], 16)
+        if (d["sha256"] in checksums or lineage_by_split[not split].intersection(d["lineage"])
+                or any((dhash ^ other).bit_count() <= 5 for other in hashes_by_split[not split])):
+            raise ValueError("快照包含重複圖片或訓練／驗證近似圖：" + d["name"])
+        checksums.add(d["sha256"])
+        lineage_by_split[split].update(d["lineage"])
+        hashes_by_split[split].add(dhash)
+        cap = with_trigger(d["caption"], trigger)
+        items.append(
+            {**d, "id": r["id"], "caption": cap, "repeats": weights[d["source"]]}
+        )
+    base.mkdir(parents=True)
+    report = base / ".build.json"
+    progress = {"name": params.get("name") or key[:8], "total": len(items)}
+
+    def phase(stage, file=""):
+        progress.update(stage=stage, file=file)
+        report.write_text(json.dumps(progress, ensure_ascii=False), "utf8")
+
+    marker = base / ".builder"
+    try:
+        if release_write_lock:
+            import psutil
+            process = psutil.Process()
+            marker.write_text(json.dumps([process.pid, process.create_time()]), "utf8")
+            db.commit()
+        for item in items:
+            phase("複製圖片與標註", item["name"])
+            src = inside(item["path"])
+            split = "validation" if item["validation"] else "train"
+            dest = base / split / item["source"] / (item["id"] + src.suffix)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dest)
+            if digest(dest) != item["sha256"]:
+                raise ValueError("圖片雜湊已變更")
+            dest.with_suffix(".txt").write_text(item["caption"], encoding="utf8")
+            item["file"] = dest.relative_to(base).as_posix()
+        manifest = {"id": key, "trigger": trigger, "weights": weights, "kind": params.get("kind","character"), "subject": params.get("subject",project["name"]), "images": items}
+        phase("寫入 manifest")
+        target = base / "manifest.json"
+        target.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf8"
+        )
+        archive = base / "dataset.zip"
+        phase("封裝 ZIP")
+        with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+            for f in base.rglob("*"):
+                if f.is_file() and f not in (archive, report, marker):
+                    z.write(f, f.relative_to(base))
+        phase("登錄資料集版本")
+        if release_write_lock:
+            db.execute("begin immediate")
+            get(char, "character")
+            for selected in rows:
+                current = get(selected["id"], "image", selected["character"])
+                if current["status"] != "Approved" or current["data"].get("review", {}).get("coreError"):
+                    raise ValueError("素材核准狀態已變更，請重新選擇")
+        result = save(
+            "snapshot",
+            char,
+            {
+                "name": params.get("name") or key[:8],
+                "path": target.relative_to(WORK).as_posix(),
+                "archive": archive.relative_to(WORK).as_posix(),
+                "sha256": digest(target),
+                "count": len(items),
+                "kind": manifest["kind"], "subject": manifest["subject"], "weights": weights,
+                "imageIds": [r["id"] for r in rows], "validationIds": [r["id"] for r in rows if r["data"]["validation"]],
+                "train": sum(not i["validation"] for i in items),
+                "trigger": trigger,
+            },
+            key=key,
+        )
+        report.unlink()
+        return result
+    except Exception as exc:
+        progress["error"] = str(exc)
+        try:
+            report.write_text(json.dumps(progress, ensure_ascii=False), "utf8")
+        except OSError:
+            pass
+        raise
+    finally:
+        marker.unlink(missing_ok=True)
+
+
+def action(op, p, *, use_character_defaults=True):
+    if op == "character":
+        key = p.pop("id", None)
+        current = get(key, "character")["data"] if key else {}
+        expected = p.pop("expectedFields", {})
+        for field, old in expected.items():
+            if current.get(field) != old and current.get(field) != p.get(field):
+                raise CatalogConflict("角色欄位已由其他分頁修改：" + field)
+        p = {**current, **p}
+        for field, label in (("game", "作品名稱"), ("name", "角色名稱"), ("trigger", "Trigger Word")):
+            check_text(p.get(field), label)
+        if db.execute("select id from records where kind='character' and lower(json_extract(data,'$.trigger'))=lower(?) and id!=?", (p["trigger"].strip(), key or "")).fetchone():
+            raise ValueError("Trigger Word 已有其他角色使用")
+        existing = current
+        if "generationLoras" in p and p["generationLoras"] != existing.get("generationLoras"):
+            presets = p["generationLoras"]
+            if not isinstance(presets, dict):
+                raise ValueError("角色的 LoRA 設定格式錯誤")
+            stack = presets.get("krea2-turbo", [])
+            if isinstance(stack, dict):
+                stack = [stack]
+            if not isinstance(stack, list):
+                raise ValueError("角色的 LoRA 組合格式錯誤")
+            seen = set()
+            for preset in stack:
+                name = preset.get("name") if isinstance(preset, dict) else None
+                file = krea_lora_name(name) if isinstance(name, str) else None
+                if not file or not (ROOT / "shared_models" / KREA_LORAS[file]["path"]).is_file():
+                    raise ValueError("找不到角色指定的 Krea 2 LoRA：" + str(name))
+                if file in seen:
+                    raise ValueError("角色的 LoRA 組合中有重複的檔案：" + file)
+                seen.add(file)
+                if not isinstance(preset.get("enabled", True), bool):
+                    raise ValueError("角色的 LoRA 啟用狀態格式錯誤")
+                for field, bounds in (("strength", KREA_LORAS[file].get("strengthRange", [-3, 3])), ("clipStrength", [-3, 3])):
+                    value = preset.get(field)
+                    if type(value) not in (int, float) or not bounds[0] <= value <= bounds[1]:
+                        raise ValueError(f"{file} 的 {field} 必須介於 {bounds[0]} 和 {bounds[1]} 之間")
+                preset["name"] = file
+        if key:
+            p = {**existing, **p}
+            update(key, p, "")
+            return key
+        key = uuid.uuid4().hex
+        return save("character", key, p, key=key)
+    char = p.pop("character", "")
+    if op == "deleteImages" and "trashVersions" in p:
+        if not isinstance(p["trashVersions"], dict):
+            raise ValueError("待刪除確認資料無效")
+        return queue_deletion(db, char, p.get("ids"), p["trashVersions"])
+    character = get(char, "character")
+    if op == "deleteImages":
+        return queue_deletion(db, char, p.get("ids"))
+    if op == "import":
+        group = p.get("source", "Official")
+        if group not in ("Official", "Others", "Synthetic", "Corrected"):
+            raise ValueError("圖片來源無效")
+        tmp = inside("incoming/" + uuid.uuid4().hex)
+        tmp.parent.mkdir(exist_ok=True)
+        try:
+            tmp.write_bytes(base64.b64decode(p["bytes"], validate=True))
+            if p.get("referenceType"):
+                return save_reference(tmp, p["referenceType"], Path(p["name"]).name)
+            more = {k: p[k] for k in ("medium","license") if k in p}
+            if p.get("parent"):
+                more["lineage"] = get(p["parent"], "image", char)["data"]["lineage"]
+            return image_record(
+                char, tmp, Path(p["name"]).name, group, p.get("origin", ""), more
+            )
+        finally:
+            tmp.unlink(missing_ok=True)
+    if op == "review":
+        ids = p["ids"]
+        if not ids:
+            raise ValueError("請選取圖片")
+        for i in ids:
+            row = get(i, "image", char)
+            d = row["data"]
+            for field, old in p.get("expectedById", {}).get(i, p.get("expectedFields", {})).items():
+                current = row["status"] if field == "status" else d.get(field)
+                if current != old and current != p.get(field):
+                    raise CatalogConflict("審核欄位已由其他分頁修改：" + field)
+            for k in (
+                "caption",
+                "tags",
+                "rating",
+                "favorite",
+                "validation",
+                "medium", "license", "origin",
+                "included",
+                "review",
+            ):
+                if k in p:
+                    d[k] = p[k]
+            status = p.get("status", row["status"])
+            if status not in (
+                "Official",
+                "Generated",
+                "Pending Review",
+                "Approved",
+                "Rejected",
+                "Needs Correction",
+            ):
+                raise ValueError("審核狀態無效")
+            if status != "Approved" or d.get("review", {}).get("coreError"):
+                d["included"] = False
+            update(i, d, status)
+        return ids
+    if op == "export":
+        row = get(p["id"], "snapshot", char)
+        d = row["data"]
+        manifest = inside(d["path"])
+        if digest(manifest) != d["sha256"]:
+            raise ValueError("快照雜湊不符")
+        arc = manifest.parent / "dataset.zip"
+        if not arc.exists():
+            tmp = arc.with_suffix(".tmp")
+            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+                z.write(manifest, "manifest.json")
+                for item in json.loads(manifest.read_text(encoding="utf8"))["images"]:
+                    src = manifest.parent / item["file"]
+                    if digest(src) != item["sha256"]:
+                        raise ValueError("快照影像雜湊不符")
+                    for f in (src, src.with_suffix(".txt")):
+                        z.write(f, f.relative_to(manifest.parent))
+            os.replace(tmp, arc)
+        d["archive"] = arc.relative_to(WORK).as_posix()
+        update(row["id"], d, row["status"])
+        return row["id"]
+    if op == "snapshot":
+        return snapshot(char, p)
+    if op == "workflow":
+        doc = p["json"]
+        if not isinstance(doc, dict):
+            raise ValueError("工作流須是 JSON 物件")
+        if isinstance(doc.get("nodes"), list) and "links" in doc:
+            fmt = "canvas"
+        elif doc and all(
+            isinstance(n, dict)
+            and "class_type" in n
+            and isinstance(n.get("inputs"), dict)
+            for n in doc.values()
+        ):
+            fmt = "api"
+        else:
+            raise ValueError("無法辨識 ComfyUI workflow 格式")
+        key = uuid.uuid4().hex
+        target = inside(f"characters/{char}/workflows/{key}.json")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf8"
+        )
+        return save(
+            "workflow",
+            char,
+            {
+                "name": check_text(p.get("name"), "名稱"),
+                "version": check_text(p.get("version"), "版本"),
+                "format": fmt,
+                "path": target.relative_to(WORK).as_posix(),
+                "sha256": digest(target),
+            },
+            key=key,
+        )
+    if op == "register":
+        from safetensors import safe_open
+
+        name = check_text(p.get("file"), "檔名")
+        if Path(name).name != name or not name.lower().endswith(".safetensors"):
+            raise ValueError("請選擇本機 LoRA 檔名")
+        file = ROOT / "shared_models/loras" / name
+        with safe_open(file, framework="numpy") as f:
+            meta = f.metadata() or {}
+            anima = (
+                meta.get("ss_network_module") == "networks.lora_anima"
+                or meta.get("ss_base_model_version") == "anima"
+            )
+            keys = f.keys()
+            native = any(
+                k.startswith("diffusion_model.blocks.")
+                and ".adaln_modulation_cross_attn." in k
+                and k.endswith(".lora_A.weight")
+                for k in keys
+            )
+            if not (anima or native) or "anima_ref_adapter" in meta:
+                raise ValueError("模型資訊或張量結構未能確認為普通 Anima LoRA")
+        return save(
+            "lora",
+            char,
+            {
+                "registered": name,
+                "architecture": "Anima",
+                "category": p.get("category", "Style"),
+                "version": check_text(p.get("version"), "版本"),
+                "source": check_text(p.get("source"), "來源"),
+                "license": check_text(p.get("license"), "授權"),
+                "sha256": digest(file),
+            },
+        )
+    if op == "checkpoint":
+        row = get(p["id"], "job", char)
+        if row["status"] != "running" or row["data"].get("task") != "train":
+            raise ValueError("訓練未執行")
+        control = inside(f"characters/{char}/training_runs/{row['id']}/character_run")
+        if not (control / "status.json").is_file():
+            raise ValueError("仍在載入，請待訓練開始後保存")
+        sys.path.insert(0, str(ROOT / "runtime/trainer/tools"))
+        from run_control_cli import send_command
+
+        return [
+            send_command(str(control), {"command": cmd})
+            for cmd in ("save", "save_state")
+        ]
+    if op == "checkpointModel":
+        parent = get(p["id"], "model", char)["data"]
+        filename = p["file"]
+        if filename not in parent["checkpoints"] or Path(filename).name != filename:
+            raise ValueError("未知 Checkpoint")
+        path = inside(parent["path"]).parent / filename
+        sha = digest(path)
+        dest = ROOT / "shared_models/loras" / ("ckpt-" + sha + ".safetensors")
+        if not dest.exists():
+            os.link(path, dest)
+        state = path.parent / (path.stem + "-state")
+        return save(
+            "model",
+            char,
+            {
+                **parent,
+                "name": parent["name"] + " / " + path.stem,
+                "path": path.relative_to(WORK).as_posix(),
+                "state": state.relative_to(WORK).as_posix(),
+                "sha256": sha,
+                "registered": dest.name,
+                "checkpointOf": p["id"],
+            },
+        )
+    if op == "template":
+        return save("template", char, p)
+    if op == "evaluation":
+        return save("evaluation", char, p)
+    if op == "enqueue":
+        if p.get("task") not in ("generate", "train", "tag"):
+            raise ValueError("任務類型無效")
+        if p["task"] == "train":
+            snap=get(p["snapshot"],"snapshot")
+            if snap["character"]!=char and not snap["data"].get("imageIds"): raise ValueError("快照所屬角色不符")
+        if p["task"] == "generate":
+            if p.get("workflowId"):
+                wf=get(p["workflowId"],"workflow")["data"]
+                file=inside(wf["path"])
+                if digest(file)!=wf["sha256"]:raise ValueError("指定工作流已變更")
+                p["workflowFile"]=wf["path"];p["workflowHash"]=wf["sha256"]
+            else:
+                p.pop("workflowFile",None);p.pop("workflowHash",None)
+            if use_character_defaults:
+                apply_character_defaults(p, character["data"])
+            generation_references(p, char)
+        if p["task"] == "tag":
+            for key in p.get("ids", []):
+                get(key, "image", char)
+        return save("job", char, p, "queued")
+    if op == "retry":
+        row = get(p["id"], "job", char)
+        data = row["data"]
+        for k in (
+            "error",
+            "progress",
+            "result",
+            "prompt_id",
+            "preview",
+            "previewTime",
+            "progressNode",
+            "node",
+            "completedNodes",
+            "nodeSeconds",
+            "started",
+            "finished",
+            "log",
+            "stoppedSafely",
+            "trainerPid",
+            "trainerCreated",
+            "peakRamMiB",
+            "peakVramMiB",
+            "step",
+            "totalSteps",
+            "elapsed",
+            "losses",
+            "eta",
+            "epoch",
+            "currentLR",
+            "lastCheckpoint",
+            "lastSample",
+        ):
+            data.pop(k, None)
+        return action("enqueue", {**data, "character": char}, use_character_defaults=False)
+    if op == "cancel":
+        row = get(p["id"], "job", char)
+        if row["status"] == "queued":
+            update(row["id"], row["data"], "cancelled")
+        elif row["status"] == "running":
+            inside(f"jobs/{row['id']}.cancel").touch()
+        return row["id"]
+    raise ValueError("未知操作")
+
+
+def execute_request(op, p):
+    output_dir = ROOT / "runtime/comfyui/output/studio"
+    if op == "desktop":
+        from desktop_api import dispatch
+        result = dispatch(p, sys.modules[__name__])
+        if p.get("op") == "removeCharacter":
+            result["pendingFiles"] = purge_files(db, WORK, output_dir)
+        elif p.get("op") == "moveOutputs":
+            result = dict(result, pendingFiles=purge_files(db, WORK, output_dir))
+        elif p.get("op") == "moveImages":
+            result = {"moved": result, "pendingFiles": purge_files(db, WORK, output_dir)}
+        elif p.get("op") == "workflowEdit" and p.get("action") in ("delete", "deleteGroup"):
+            purge_files(db, WORK, output_dir)
+    elif op == "purgeImageFiles":
+        result = purge_files(db, WORK, output_dir)
+    elif op == "snapshot":
+        with db:
+            db.execute("begin immediate")
+            result = snapshot(p.pop("character"), p, release_write_lock=True)
+    elif op == "pickReference":
+        from gallery_picker import pick
+        get(p.get("character"), "character")
+        result = pick(p.get("referenceType"), store_gallery_selection)
+    else:
+        with db:
+            db.execute("begin immediate")
+            result = action(op, p)
+        if op == "deleteImages":
+            if not isinstance(result, dict):
+                result = {"deleted": result}
+            result["pendingFiles"] = purge_files(db, WORK, output_dir)
+    return result
+
+
+def error_reply(exc):
+    return {"error": str(exc), "conflict": isinstance(exc, CatalogConflict)}
+
+
+def serve_requests():
+    # Each call gets its own connection and current installed-weight list.
+    from contextlib import redirect_stdout
+    for line in sys.stdin:
+        try:
+            request = json.loads(line)
+            with redirect_stdout(sys.stderr):
+                connection = initialize()
+                try:
+                    result = execute_request(request["op"], request["payload"])
+                finally:
+                    connection.close()
+            reply = "+" + json.dumps({"result": result})
+        except Exception as exc:
+            reply = "-" + json.dumps(error_reply(exc))
+        print(reply, flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        op = sys.argv[1]
+        if op == "serve":
+            serve_requests()
+        else:
+            initialize()
+            if op != "init":
+                payload = json.load(sys.stdin) if op != "purgeImageFiles" else {}
+                print(json.dumps({"result": execute_request(op, payload)}))
+    except Exception as exc:
+        print(json.dumps(error_reply(exc)))
+        sys.exit(1)

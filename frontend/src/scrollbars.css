@@ -1,0 +1,24 @@
+:root {
+  --scroll-track: color-mix(in srgb, var(--accent) 7%, var(--bg));
+  --scroll-thumb: color-mix(in srgb, var(--accent) 58%, var(--text-2, var(--muted)));
+}
+
+@media (forced-colors: none) {
+  @supports selector(::-webkit-scrollbar) {
+    ::-webkit-scrollbar { width: 10px; height: 10px }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background-color: var(--scroll-track) }
+    ::-webkit-scrollbar-thumb {
+      min-height: 32px;
+      min-width: 32px;
+      border: 2px solid var(--scroll-track);
+      border-radius: 3px;
+      background-color: var(--scroll-thumb);
+    }
+    ::-webkit-scrollbar-thumb:hover { background-color: var(--accent) }
+    ::-webkit-scrollbar-thumb:active { background-color: color-mix(in srgb, var(--accent) 75%, var(--text)) }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    :root { scrollbar-color: var(--scroll-thumb) var(--scroll-track) }
+    * { scrollbar-width: thin }
+  }
+}

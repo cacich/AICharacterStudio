@@ -1,0 +1,49 @@
+# ── 使用者資料與個人作品（不得上傳）──
+/workspace/
+/work/
+/review/
+/external_artworks/
+/shared_models/
+
+# ── 執行環境與快取（由 scripts/setup.ps1 重建）──
+/runtime/
+.ruff_cache/
+__pycache__/
+*.pyc
+*.log
+*.lock
+
+# ── 建置產物 ──
+/Windows版/
+node_modules/
+dist/
+desktop/packages/
+desktop/host/bin/
+desktop/host/obj/
+*.exe
+*.exe~
+*.TMP
+*.partial
+
+# ── 模型權重 ──
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.gguf
+
+# ── 金鑰、憑證與本機設定 ──
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+id_rsa*
+id_ed25519*
+credentials*.json
+secrets*.json
+.claude/settings.local.json
+
+# 含舊介面截圖（個人作品與角色設定）的文件
+docs/*.docx

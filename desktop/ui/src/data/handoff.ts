@@ -1,0 +1,48 @@
+/**
+ * 跨功能帶入的資料：例如從參考資源把一張圖的生成參數帶到圖片生成。
+ * 來源畫面寫入後跳轉，目的畫面讀取並套用；串接時圖片生成頁從這裡取出參數填進表單。
+ */
+import { reactive } from 'vue'
+
+export interface GenerateDraft {
+  artworkId?: string
+  /** 來源作品的檔名 */
+  source: string
+  model: string
+  workflow: string
+  loras: { name: string; weight: number; clip: number }[]
+  sampler: string
+  scheduler: string
+  steps: number
+  cfg: number
+  seed: number
+  denoise: number
+  width: number
+  height: number
+  positive: string
+  negative: string
+}
+
+export interface LoraDraft {
+  name: string
+  weight: number
+  clip: number
+  triggers: string[]
+}
+
+export const handoff = reactive({
+  /** 等待圖片生成頁套用的參數 */
+  generate: null as GenerateDraft | null,
+  /** 等待圖片生成頁加入 LoRA 組合的項目 */
+  generateLora: null as LoraDraft | null,
+  /** 等待參考資源套用的篩選：只看用到某個 LoRA 的作品 */
+  referencesLora: null as string | null,
+  /** 等待參考資源套用的篩選：只看某個工作流結構（結構指紋）的作品 */
+  referencesWorkflow: null as string | null,
+  /** 等待圖片生成頁選用的角色（charactersStore 的 id） */
+  generateCharacter: null as string | null,
+  /** 等待圖片生成頁選用的工作流（名稱加版本，例如「Anima 文生圖 v3」） */
+  generateWorkflow: null as string | null,
+  /** 等待訓練素材切換到的角色（角色名稱） */
+  assetsCharacter: null as string | null,
+})

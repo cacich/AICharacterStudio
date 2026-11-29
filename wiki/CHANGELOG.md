@@ -1,0 +1,532 @@
+---
+category: changelog
+summary: 按日期查閱變更原因及受影響頁面
+keywords: [歷史, 變更紀錄, 更新]
+---
+
+# 變更紀錄
+
+最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
+
+## 2026-11-30｜工作站納入 Git 版本庫與換電腦重建說明
+
+使用者要把工作站上傳到 GitHub，並能在另一台電腦重建。專案根目錄新增 `.gitignore`，版本庫只收程式、設定範本、腳本、內建工作流與 wiki。執行環境、模型權重、建置產物、`workspace/`、`external_artworks/`、`work/`、`review/`、含作品截圖的 `docs/*.docx`、日誌與金鑰類檔案都排除在外。新增換電腦頁，說明系統需求、clone 後的環境重建與建置順序，以及要從舊電腦搬移的資料庫、圖片、權重、桌面外觀設定與助手憑證。Windows 版可另從 GitHub Releases 下載。
+
+上傳前，桌面預覽假資料、AI 填寫示意結果與測試腳本裡有取自真實角色的名稱和外觀描述，已改成虛構的示範角色與通用測試名稱。助手提示詞中的外觀舉例也一併替換，功能不變。[在另一台電腦重建工作站](06-operations/migration.md) · [安裝、建置、啟停與診斷](06-operations/operations.md) · [總索引](README.md)
+
+## 2026-11-30｜跨作品多人場景改歸「多人構圖」格
+
+使用者希望不同作品的角色同框時有專屬的一格，不混進自由創作。這類產出改歸到全工作站共用的「多人構圖」格，第一次需要時建立。這一格排在角色陣容最前面，展開時標「跨作品」。[圖片生成](03-generation/generation.md) · [角色管理](04-assets-and-refs/characters.md) · [跨功能資料流](01-architecture/flows.md) · [後端 API](02-interfaces/api.md) · [資料表與儲存](01-architecture/storage.md)
+
+## 2026-11-30｜多人場景取消主角，產出歸到作品格
+
+使用者表示多人畫面常是共同出場、沒有主次，應以提示詞說明角色關係。出場角色改為平等列出，移除「主角」標記與「設為主角」。助手改收 `characters` 清單，並被告知彼此沒有主角。同一部作品的角色一起生成時，產出歸到角色陣容新增的「作品格」；跨作品則歸到「自由創作」。作品格排在該作品角色最前面，只顯示作品分頁，不出現在角色選擇面板。[圖片生成](03-generation/generation.md) · [角色管理](04-assets-and-refs/characters.md) · [角色陣容篩選](04-assets-and-refs/roster-filters.md) · [助手用量](03-generation/assistant-context.md) · [跨功能資料流](01-architecture/flows.md) · [後端 API](02-interfaces/api.md) · [資料表與儲存](01-architecture/storage.md)
+
+## 2026-11-30｜多人場景角色、設定視窗改版與工作流移除 LoRA
+
+使用者需要在同一張圖安排多位角色，原本的工作內容設定視窗只能選一位，版面也不整齊。設定視窗加寬為兩欄，左欄是出場角色、參考圖與額外說明，右欄是助手與工作流，不再收合「更多設定」。出場角色可加入最多 6 位並指定主角，手動配方也能增減同場角色。助手會收到每位角色的身分與外觀，Krea 2 Turbo 配方帶入每位角色的預設 LoRA。
+
+另外，從參考作品另存工作流時，常會把為特定角色做的角色 LoRA 一起存進去，已存的版本也無法修改。現在另存表單可勾選要保留的 LoRA，角色 LoRA 預設不勾選。工作流詳情的「參數」分頁新增「移除 LoRA」，移除後存成同名新版本，原版本不變。LoRA Manager 節點的實際效果列入待確認。[圖片生成](03-generation/generation.md) · [工作流管理](03-generation/workflows.md) · [參考資源](04-assets-and-refs/references.md) · [角色管理](04-assets-and-refs/characters.md) · [助手用量](03-generation/assistant-context.md) · [跨功能資料流](01-architecture/flows.md) · [後端 API](02-interfaces/api.md) · [原始碼導覽](01-architecture/source-map.md) · [驗證腳本](06-operations/operations.md) · [待確認事項](06-operations/issues.md)
+
+## 2026-11-30｜工作流詳情轉場前先解碼主視覺
+
+使用者回報工作流管理從工作流庫進入詳情時卡頓。量測發現主視覺是 4K PNG 原圖，第一次開啟時約 70 毫秒的解碼與 GPU 上傳落在封面放大途中。現在指標移到卡片上或鍵盤聚焦時就先解碼，點開時最多等 250 毫秒再開始轉場；同一台機器冷開啟的掉格由 6–8 格降為 1–3 格。生成成品沒有縮圖一事列入待確認。[工作流管理](03-generation/workflows.md) · [轉場與動態效果](02-interfaces/motion.md) · [待確認事項](06-operations/issues.md)
+
+## 2026-11-30｜只看背景轉場加快並改為合成器動畫
+
+使用者回報轉場卡頓、介面消失到背景轉色之間等太久。整段收起由約 1.5 秒縮短為約 0.8 秒，背景在最後的點消失前就開始轉色。卡片收起改為只動 `transform` 與 `opacity`，主色線改由卡片內的主色層淡入，避免霧面卡片逐格重繪。[觀看與返回方式](02-interfaces/lobby-presentation.md)
+
+## 2026-11-30｜首頁只看背景加入收起與展開轉場
+
+按眼睛後介面不再瞬間消失：品牌與「功能大廳」標題故障消失、右上工具列淡出，入口卡片依序左右收成主色線再收成一點後消失，介面消失後背景蓋層才淡去露出原色。返回時整段倒放。轉場期間不接受操作，精簡動態仍直接切換。[觀看與返回方式](02-interfaces/lobby-presentation.md) · [轉場與動態效果](02-interfaces/motion.md) · [原始碼導覽](01-architecture/source-map.md)
+
+## 2026-11-30｜修復 Windows 標題列點擊
+
+桌面外殼可收到滑鼠按下及放開，卻漏掉點擊動作，連帶影響左右兩側的分頁與視窗按鈕。共用按鈕現在以同一次按放執行操作，並新增一般視窗、最大化及 F11 返回後的原生按鈕回歸測試。[桌面導覽](02-interfaces/settings.md) · [驗證腳本](06-operations/operations.md)
+
+## 2026-11-30｜首頁只看背景與 F11 全螢幕
+
+首頁新增眼睛按鈕，可收起介面觀看圖片與幻燈片。桌面外殼支援 F11 隱藏分頁列並填滿螢幕，方便連續播放。[觀看與返回方式](02-interfaces/lobby-presentation.md) · [功能大廳](02-interfaces/lobby.md) · [首頁背景](02-interfaces/lobby-background.md) · [桌面導覽](02-interfaces/settings.md) · [總索引](README.md)
+
+## 2026-11-30｜首頁入口卡片預設開啟霧面
+
+為讓單張背景和幻燈片預設透出底圖，初次使用與「重設全部」都會將霧面半透明設為開啟、透明度設為 40%。已儲存的個人設定優先套用。[入口卡片材質](02-interfaces/lobby-card-materials.md) · [背景設定儲存](01-architecture/storage.md)
+
+## 2026-11-29｜正式桌面啟動與常駐目錄請求逾時
+
+正式桌面載入角色與 LoRA 時只建立實際目錄需要的資料。常駐 Python 請求增設等候與回應期限，以免卡住的操作持續占用兩個名額。模型設定讀取隔離每位呼叫者的修改，LoRA 雜湊表改由資料庫遷移統一建立並保留既有摘要。[整體架構](01-architecture/architecture.md) · [資料表與儲存](01-architecture/storage.md) · [後端 API](02-interfaces/api.md) · [封裝驗證](06-operations/operations.md)
+
+## 2026-11-29｜修正多行標註、K2 權重與目錄失敗恢復
+
+素材搬移與快照匯出採用相同的標籤邊界，解決多行 caption 遺留舊角色或重複加入 Trigger。K2 跨來源重裝沿用同雜湊權重的別名與強度，刪除前核對路徑及使用者。網頁目錄暫時讀取失敗會沿用游標重試，重新連線時也核對資料庫身分。修正 LoRA 使用次數更新、參考作品群組重算、網頁初始模型參數及正式桌面打包預覽詞庫的問題。
+
+[跨功能流程](01-architecture/flows.md) · [儲存結構](01-architecture/storage.md) · [API](02-interfaces/api.md) · [網頁操作](02-interfaces/web.md) · [圖片生成](03-generation/generation.md) · [參考資源](04-assets-and-refs/references.md) · [訓練素材](05-training/training-assets.md) · [資料集快照](05-training/datasets.md) · [LoRA 一覽](05-training/loras.md) · [跨頁同步](06-operations/catalog-sync.md) · [建置與驗證](06-operations/operations.md)
+
+## 2026-11-29｜大目錄逐筆更新與實機出圖驗收
+
+桌面與網頁按同步游標取回異動的紀錄。跨角色搬移會在兩邊更新，斷線超過保留窗口可自動重新建立清單。角色陣容共用依 ID 彙總的數量，單張素材異動時保留其他素材的監看。常用 API 重用 Python 程序，減少啟動耗時。八個正式資料模組改用 Store 命名並修正相關連結。新增隔離資料庫、封裝介面及 GPU 端到端測試，以實際傳輸量和可讀成品驗收。
+
+本機隔離實測使用 100 個角色、9,900 張素材。完整 HTTP 回應為 4,888,740 bytes，單筆異動的中位數為 570 bytes。外部寫入到兩個前景測試頁都顯示更新約 2.30 秒。RTX 4070 SUPER 的 Anima 512×512、8 步兩次測量，從 HTTP 排程至取回並解碼成品分別為 6.40 秒、3.20 秒。
+
+[整體架構與服務邊界](01-architecture/architecture.md) · [跨功能流程與資料交接](01-architecture/flows.md) · [資料表、磁碟與命名](01-architecture/storage.md) · [原始碼導覽](01-architecture/source-map.md) · [後端 API 一覽](02-interfaces/api.md) · [一般網頁版入口](02-interfaces/web.md) · [助手用量與方案複核](03-generation/assistant-context.md) · [對話方案、生成與成品檢視](03-generation/collaborative-generation.md) · [圖片生成](03-generation/generation.md) · [對話中的 LoRA 建議與確認](03-generation/lora-proposals.md) · [手動配方、提示詞模板與批次變體](03-generation/manual-recipe.md) · [工作流管理](03-generation/workflows.md) · [素材整理入口](04-assets-and-refs/assets.md) · [圖片標記](04-assets-and-refs/image-annotations.md) · [參考圖改編預設](04-assets-and-refs/reference-discussion.md) · [參考資源與外部作品](04-assets-and-refs/references.md) · [角色陣容篩選](04-assets-and-refs/roster-filters.md) · [資料集快照與匯出](05-training/datasets.md) · [LoRA 一覽與效果預覽](05-training/loras.md) · [任務監控、即時預覽與歷史](06-operations/jobs.md) · [跨頁資料同步與驗收](06-operations/catalog-sync.md) · [已知問題與待確認事項](06-operations/issues.md) · [安裝、建置、啟停與診斷](06-operations/operations.md)
+
+## 2026-11-29｜保留搬回原處的圖片，減少閒置目錄讀取
+
+訓練素材與生成產出可在清理完成前搬回原處，舊佇列也會保留現用檔案。修正網頁整批匯圖及桌面同名角色的快照歸屬。快照複製與封裝期間可繼續寫入其他紀錄。桌面改按分類與活動任務更新，共用模型設定、標籤處理、權重下載驗證及前端傳輸。正式與原型預覽分開建置。
+
+[整體架構](01-architecture/architecture.md) · [跨功能資料流](01-architecture/flows.md) · [資料儲存](01-architecture/storage.md) · [後端 API](02-interfaces/api.md) · [網頁入口](02-interfaces/web.md) · [圖片生成](03-generation/generation.md) · [手動配方](03-generation/manual-recipe.md) · [我的產出](04-assets-and-refs/outputs.md) · [參考資源](04-assets-and-refs/references.md) · [訓練素材](05-training/training-assets.md) · [資料集快照](05-training/datasets.md) · [中斷快照](05-training/snapshot-recovery.md) · [任務監控](06-operations/jobs.md) · [跨頁同步](06-operations/catalog-sync.md) · [待量測事項](06-operations/issues.md) · [建置與驗證](06-operations/operations.md) · [原始碼導覽](01-architecture/source-map.md) · [桌面設定](02-interfaces/settings.md) · [LoRA 管理](05-training/loras.md)
+
+## 2026-11-29｜材質比例即時預覽並恢復入口懸停淡化
+
+桌面大廳的取色比例與霧面透明度可分別拖曳調整。滑桿預設沿用舊版視覺比例，放開即儲存。修正設定圖片背景後其他功能卡不再隨懸停淡化的問題。
+
+[入口卡片材質](02-interfaces/lobby-card-materials.md) · [首頁背景](02-interfaces/lobby-background.md) · [功能大廳](02-interfaces/lobby.md) · [設定](02-interfaces/settings.md) · [動態效果](02-interfaces/motion.md) · [資料儲存](01-architecture/storage.md) · [操作測試](06-operations/operations.md)
+
+## 2026-11-29｜改善多色背景的卡片取色並整理背景設定
+
+改善插畫多色平均後卡面偏灰的問題。取色改用主要色系，霧面可獨立疊加。首頁背景設定分組呈現縮圖、取景與播放操作，可直接點選時間與順序。
+
+[入口卡片材質](02-interfaces/lobby-card-materials.md) · [首頁背景](02-interfaces/lobby-background.md) · [功能大廳](02-interfaces/lobby.md) · [設定](02-interfaces/settings.md) · [動態效果](02-interfaces/motion.md) · [跨功能資料流](01-architecture/flows.md) · [資料儲存](01-architecture/storage.md) · [操作測試](06-operations/operations.md) · [總索引](README.md)
+
+## 2026-11-29｜大廳入口卡片配合首頁背景取色
+
+單張背景與幻燈片預設將圖片色混入七張卡片，減少大面積純色卡面與插畫的落差。可在齒輪改用霧面半透明，兩種材質都會在換圖時一起淡換。補上材質保存、跨分頁更新及換圖動畫的桌面測試。
+
+[功能入口卡片材質](02-interfaces/lobby-card-materials.md) · [功能大廳](02-interfaces/lobby.md) · [首頁背景](02-interfaces/lobby-background.md) · [設定](02-interfaces/settings.md) · [動態效果](02-interfaces/motion.md) · [資料流](01-architecture/flows.md) · [資料儲存](01-architecture/storage.md) · [操作測試](06-operations/operations.md) · [總索引](README.md)
+
+## 2026-11-29｜建立修改專案前必讀的開發規範
+
+集中記錄共用元件、資料寫入、相容性與驗收要求，讓各功能能沿用同一套行為。根目錄工作規則要求修改前閱讀、交付前核對，桌面彈窗的實作細節仍由桌面規則維護。
+
+[專案開發規範](01-architecture/development-standards.md) · [專案工作規則](../AGENTS.md) · [wiki 導覽索引](README.md)
+
+## 2026-11-29｜把桌面彈窗共用退場納入開發規則與建置檢查
+
+根目錄與桌面前端的工作規則明訂所有彈窗關閉入口共用 `closeDialog()`。桌面建置加入靜態檢查，用於提早發現直接關閉、漏接 Esc 或另建模態浮層的情況；實際退場時序與結果交接仍由操作測試驗證。
+
+[專案規則](../AGENTS.md) · [桌面前端規則](../desktop/ui/AGENTS.md) · [轉場與動態效果](02-interfaces/motion.md) · [建置與驗證](06-operations/operations.md)
+
+## 2026-11-29｜讓刪除確認框、資料集快照與重繪遮罩共用桌面退場
+
+這五種原本直接消失的視窗改用原生模態與共用關閉流程。三種確認框共用取消及確認入口，避免連按刪除重複送出。快照和遮罩等待寫入成功才收起，失敗可留在原處重試。
+
+[轉場](02-interfaces/motion.md) · [工作流](03-generation/workflows.md) · [角色](04-assets-and-refs/characters.md) · [我的產出](04-assets-and-refs/outputs.md) · [訓練素材](05-training/training-assets.md) · [資料集快照](05-training/datasets.md) · [手動配方](03-generation/manual-recipe.md) · [驗證腳本](06-operations/operations.md)
+
+## 2026-11-29｜保護清空待刪除並同步桌面與網頁資料
+
+清空待刪除逐張核對確認時的版本與角色，生成及素材共用保留狀態。補上跨分頁的表單、文件、素材與檔案目錄更新，避免回蓋編輯或繼續使用已移除的項目。新增隔離資料庫與原生宿主驗收。
+
+[工作站知識庫導覽索引](README.md) · [跨頁資料同步與驗收](06-operations/catalog-sync.md) · [我的產出與挑片](04-assets-and-refs/outputs.md) · [已知問題與待確認事項](06-operations/issues.md) · [後端 API 一覽](02-interfaces/api.md) · [資料表、磁碟與命名](01-architecture/storage.md) · [跨功能流程與資料交接](01-architecture/flows.md) · [原始碼導覽](01-architecture/source-map.md) · [一般網頁版入口](02-interfaces/web.md) · [對話方案、生成與成品檢視](03-generation/collaborative-generation.md) · [工作流管理](03-generation/workflows.md) · [手動配方、提示詞模板與批次變體](03-generation/manual-recipe.md) · [角色管理](04-assets-and-refs/characters.md) · [試產對照](04-assets-and-refs/character-test.md) · [參考資源與外部作品](04-assets-and-refs/references.md) · [動作一覽與服飾一覽](04-assets-and-refs/reference-galleries.md) · [生成用角色、服裝與姿勢參考](04-assets-and-refs/visual-references.md) · [訓練素材與標註](05-training/training-assets.md) · [資料集快照與匯出](05-training/datasets.md) · [中斷快照診斷與清理](05-training/snapshot-recovery.md) · [LoRA 一覽與效果預覽](05-training/loras.md) · [LoRA 訓練與 checkpoint](05-training/training.md) · [任務監控、即時預覽與歷史](06-operations/jobs.md) · [驗證腳本](06-operations/operations.md)
+
+## 2026-11-29｜統一桌面原生彈窗的關閉流程
+
+修正共用函式提前關閉原生視窗，讓背景選圖與其他模態彈窗在完整動態下先收攏淡出，再關閉一次並交回結果。精簡動態立即關閉。補上重複操作與重開同一視窗的回歸驗證。
+
+[轉場](02-interfaces/motion.md) · [背景選圖](02-interfaces/background-picker.md) · [設定](02-interfaces/settings.md) · [大圖檢視](02-interfaces/image-zoom.md) · [參考圖討論](04-assets-and-refs/reference-discussion.md) · [試產對照](04-assets-and-refs/character-test.md) · [參考作品](04-assets-and-refs/references.md) · [我的產出](04-assets-and-refs/outputs.md) · [訓練素材](05-training/training-assets.md) · [驗證腳本](06-operations/operations.md)
+
+## 2026-11-29｜修正背景選圖彈窗的關閉動畫
+
+背景選圖視窗改在收攏淡出後移除，修正點遮罩、按 Esc、取消或套用成功時直接消失的問題。[背景選圖](02-interfaces/background-picker.md) · [動態效果](02-interfaces/motion.md) · [驗證說明](06-operations/operations.md)
+
+## 2026-11-29｜點背景選圖視窗外側即可取消
+
+為方便回到首頁背景設定，背景選圖視窗支援點外側遮罩關閉並捨棄尚未套用的選取。[背景選圖](02-interfaces/background-picker.md) · [驗證說明](06-operations/operations.md)
+
+## 2026-11-29｜放大桌面背景選圖視窗
+
+改善大螢幕上難以辨認圖片細節的問題，放大選圖視窗、縮圖、檔名與控制項，窄視窗自動減少欄數。[背景選圖](02-interfaces/background-picker.md) · [驗證說明](06-operations/operations.md)
+
+## 2026-11-29｜盤點桌面及網頁跨頁更新落差
+
+追查生成回合按保留後素材頁仍顯示未整理的原因，補上反向挑片、刪圖、表單、目錄與跨分頁寫回的已知限制及修正方案。這次交付為盤點文件。[完整盤點](06-operations/catalog-sync.md) · [我的產出](04-assets-and-refs/outputs.md) · [已知問題](06-operations/issues.md) · [總索引](README.md)
+
+## 2026-11-29｜修正首頁背景預覽對位，新增工作室選圖
+
+預覽改為將實際大廳置中等比縮放，為斜框兩側保留空間，修正標題與卡列靠邊。背景可直接選取生成與外部參考作品，幻燈片支援跨來源依勾選順序加入。[背景選圖](02-interfaces/background-picker.md) · [首頁背景](02-interfaces/lobby-background.md) · [我的產出](04-assets-and-refs/outputs.md) · [參考資源](04-assets-and-refs/references.md) · [資料流](01-architecture/flows.md) · [驗證說明](06-operations/operations.md) · [索引](README.md)
+
+## 2026-11-29｜加寬桌面設定並依用途分頁
+
+為了改善斜邊捲動區裁切控制項與設定混排的問題，擴大面板寬度，拆成介面外觀、首頁背景、通知三個頁籤。背景預覽採用與功能卡相同的斜邊，右下角新增背景摘要捷徑與完成按鈕。[桌面設定](02-interfaces/settings.md) · [首頁背景](02-interfaces/lobby-background.md) · [動態效果](02-interfaces/motion.md) · [任務完成通知](02-interfaces/notifications.md) · [驗證說明](06-operations/operations.md)
+
+## 2026-11-29｜角色陣容改用單行作品列與摺疊篩選
+
+為了保留立繪空間，作品捷徑固定一行，選取後維持原位。完整作品清單可搜尋與複選；角色搜尋、標籤、收藏及新增的素材、LoRA 版本與更新時間條件收在可展開的面板。[角色陣容篩選](04-assets-and-refs/roster-filters.md) · [角色管理](04-assets-and-refs/characters.md) · [轉場與動態效果](02-interfaces/motion.md) · [驗證腳本](06-operations/operations.md) · [總索引](README.md)
+
+## 2026-11-29｜大廳自訂背景與斜邊設定面板
+
+為了讓桌面大廳展示自選圖片，右上齒輪新增單張背景與幻燈片，支援逐圖取景、排序、淡化與試播。設定面板的左邊線與內部排列配合大廳的斜向卡片。[首頁背景](02-interfaces/lobby-background.md) · [功能大廳](02-interfaces/lobby.md) · [桌面設定](02-interfaces/settings.md) · [轉場與動態效果](02-interfaces/motion.md) · [資料儲存](01-architecture/storage.md) · [驗證腳本](06-operations/operations.md) · [總索引](README.md)
+
+## 2026-11-29｜統一角色的作品名稱與篩選標籤
+
+為了涵蓋動畫、遊戲及其他作品，桌面版與網頁版的角色欄位統一顯示「作品名稱」，角色陣容的搜尋提示與篩選標籤使用「作品」。既有角色沿用 `game` 欄位。[角色管理](04-assets-and-refs/characters.md) · [跨功能資料流](01-architecture/flows.md) · [資料表、磁碟與命名](01-architecture/storage.md) · [後端 API](02-interfaces/api.md) · [安裝、建置、啟停與診斷](06-operations/operations.md)
+
+## 2026-11-29｜恢復圖片標記色盤配置與滴管游標
+
+修正控制項超出色盤右框的問題，恢復漸層選色區、色相條與下方數值欄的配置。點圖取色時，游標以滴管尖端指向取樣像素。桌面回歸測試加入四種視窗寬度的版面及畫面像素檢查。[圖片標記](04-assets-and-refs/image-annotations.md) · [安裝、建置、啟停與診斷](06-operations/operations.md)
+
+## 2026-11-29｜修正輸入新遊戲名稱時出現的空白列
+
+桌面「基本設定」與「AI 填寫」在遊戲名稱沒有相符建議時會保留輸入並收起清單。原先延後執行的開啟動作可能重新顯示已收起的空清單，遮住下一個欄位的標籤。新增桌面回歸測試，涵蓋自由輸入及選取既有名稱。[角色管理](04-assets-and-refs/characters.md) · [安裝、建置、啟停與診斷](06-operations/operations.md)
+
+## 2026-11-29｜參考圖帶入後的工作流顯示正確模型
+
+工作內容設定與手動配方會從目前配方讀取參考圖工作流的模型。原先只看結構名稱，會把 Krea 2 顯示成 Anima，手動重選同一項時也可能切換模型。[參考資源](04-assets-and-refs/references.md) · [跨功能資料流](01-architecture/flows.md) · [圖片生成](03-generation/generation.md) · [手動配方](03-generation/manual-recipe.md)
+
+## 2026-11-29｜參考資源讀取 K2 提示詞並顯示完整長標籤
+
+參考資源原先漏讀 K2 Editorial Builder 已組好的提示詞，現在會依工作流接線讀取，重新整理後既有作品也會更新。桌面提示詞標籤支援全形逗號與欄內換行，解決長句被截斷的問題。[參考資源](04-assets-and-refs/references.md) · [工作流管理](03-generation/workflows.md) · [後端 API](02-interfaces/api.md)
+
+## 2026-11-29｜修正圖片標記滴管取色
+
+- 桌面版改由標記畫布直接讀取點選處的像素，解決原生色盤滴管無法帶回筆色的問題。縮小顯示的原圖與已畫的標記都能取色，手動調色可使用 RGB 滑桿或色碼。[圖片標記](04-assets-and-refs/image-annotations.md)
+
+## 2026-11-29｜我的產出可整批移到其他角色
+
+- **改了什麼**　我的產出右側「這一批」新增「移到其他角色」：同一批生成的圖與生成任務一起歸到選定角色，圖檔搬到新角色資料夾，生成參數、配方、挑片狀態與收藏保留。後端新增 `moveOutputs`（`backend/image_move.py`），並在 `scripts/check-image-move.py` 加入檢查。
+- **為什麼改**　在「自由創作」用別人的提示詞與角色 LoRA 生成的圖，實際上屬於某個角色，原本無法改歸（`moveImages` 只接受訓練素材）。
+- **更新頁面**　[我的產出與挑片](04-assets-and-refs/outputs.md)、[後端 API 一覽](02-interfaces/api.md)、[跨功能流程與資料交接](01-architecture/flows.md)。
+
+## 2026-11-29｜LoRA 可刪除到資源回收筒、以雜湊辨識改過名的權重
+
+- **改了什麼**　LoRA 詳情新增「刪除這個 LoRA」：檔案移到資源回收筒並清除登錄與自訂資料，任務或角色預設組合使用中、自己訓練的 LoRA 會拒絕。Krea 2 權重儲存資料或下載時，以 SHA-256 向 Civitai 查原始發布檔名存成別名，參考圖的安裝狀態與帶入生成會比對別名。後端新增 `backend/lora_delete.py`、`backend/lora_aliases.py` 與 `deleteLora`。
+- **為什麼改**　原本無法從介面刪除重複的 LoRA；瀏覽器下載的中文檔名被編碼成另一個名稱，已下載的權重在參考圖仍顯示未安裝。
+- **更新頁面**　[LoRA 一覽與效果預覽](05-training/loras.md)、[後端 API 一覽](02-interfaces/api.md)。
+
+## 2026-11-29｜參考圖 LoRA 去掉中文分類比對、可從 Civitai 找同名來源下載
+
+- **改了什麼**　參考圖 LoRA 比對已安裝檔案、K2 索引與帶入生成時，去掉資料夾與檔名前的中文分類，用原始檔名比對，許多原本「未安裝・搜尋」的變成可直接下載或已安裝。K2 索引也沒有的，新增「找 Civitai 來源」：列出檔名完全相同的 Krea 2 版本（多個時讓使用者選），下載時由後端核對檔名、基底與 SHA-256 後存到 `K2/`。需登入的模型使用環境變數 `CIVITAI_API_TOKEN`。後端新增 `backend/civitai_lora.py`、`findCivitaiLora`，`installReferenceLora` 支援 `civitaiVersion`。
+- **為什麼改**　參考圖作者把 LoRA 改名加上中文分類並放在自己的資料夾，原本以完整檔名比對，找不到明明存在的來源；Civitai 頁面的「Resources used」只顯示模型標題，和檔名對不起來。
+- **更新頁面**　[參考資源與外部作品](04-assets-and-refs/references.md)、[後端 API 一覽](02-interfaces/api.md)。
+
+## 2026-11-29｜修正參考圖帶入的「Euler beta」採樣器造成生成失敗
+
+- **改了什麼**　新增 `backend/samplers.py`，把 A1111／Civitai 風格的採樣器名稱拆成 ComfyUI 的採樣器與排程器。worker 送出生成前一律換算，排程器空白時用 `simple`；參考圖解析 A1111 參數時另外寫入 `sampler_name`、`scheduler`，帶入配方就是正確值。參考圖快取解析版本升為 6。
+- **為什麼改**　A1111 參數把排程器接在採樣器後面（「Euler beta」），原樣送進 ComfyUI 會因採樣器不在清單、排程器空白而驗證失敗。
+- **更新頁面**　[圖片生成](03-generation/generation.md)、[參考資源與外部作品](04-assets-and-refs/references.md)。
+
+## 2026-11-29｜參考資源讀得到 Power Lora Loader 的 LoRA
+
+- **改了什麼**　參考圖的 metadata 解析新增 rgthree「Power Lora Loader」節點（`lora_1`、`lora_2`… 的 `{on, lora, strength}`，關閉的列略過，API 與畫布格式都支援），LoRA 與強度會顯示在配方並可帶入生成。快取解析版本升為 5，既有參考圖重新整理時全部重讀。找不到來源的 LoRA，Civitai 搜尋連結在檔名前有中文分類時只用英數主體搜尋。
+- **為什麼改**　這類工作流把 LoRA 放在 Power Lora Loader，原本只認 `LoraLoader` 與 LoRA Manager，配方裡看不到任何 LoRA。
+- **更新頁面**　[參考資源與外部作品](04-assets-and-refs/references.md)。
+
+## 2026-11-29｜LoRA 編輯資料可從來源網址自動填入
+
+- **改了什麼**　LoRA「編輯資料」的來源網址移到最上方；貼上 Civitai 或 Hugging Face 模型網址（或按「從網址填入」）會讀取公開資訊，填入名稱、作者、授權、類型、基底模型、觸發詞、標籤與備註，確認後再儲存。後端新增 `loraSourceInfo`（`backend/lora_source.py`）。
+- **為什麼改**　下載的 LoRA 要逐欄手抄來源頁的資訊。
+- **更新頁面**　[LoRA 一覽與效果預覽](05-training/loras.md)、[後端 API 一覽](02-interfaces/api.md)。
+
+## 2026-11-29｜修正 LoRA 訓練紀錄空白頁、手動放入的 Krea 2 權重無法儲存
+
+- **改了什麼**　自製 LoRA 的「訓練紀錄」與任務監控的 loss 曲線改為讀取訓練器的 `[step, loss]` 格式；沒有 loss 時最終 loss 顯示「—」，不再整頁空白。LoRA「編輯資料」選 Krea 2 儲存時，改把檔案登錄到 `downloaded_k2`（和參考資源安裝相同），不再走只接受 Anima 的 `register`；檔案標示為 Anima 時提示改選 Anima，子資料夾內的 Anima 檔提示需放最上層。
+- **為什麼改**　loss 被當成數字或 `{loss}` 解析而全部濾掉，讀最後一筆時出錯讓畫面空白。手動下載到 `K2/` 的 Krea 2 權重被當成 Anima 註冊，出現「請選擇本機 LoRA 檔名」。
+- **更新頁面**　[LoRA 一覽與效果預覽](05-training/loras.md)。
+
+## 2026-11-29｜LoRA 封面可自行指定，卡片圖片填滿封面
+
+- **改了什麼**　LoRA 詳情的效果圖滑過可「設為封面」，封面下方可「上傳封面圖」或「改回自動封面」；指定的封面存在 `desktop_meta(lora)` 的 `cover`，生成新圖不會換掉。一覽卡片與詳情上方的封面改為等比例放大填滿，不再留空白條。
+- **為什麼改**　封面原本固定取第一張效果圖，生成新圖就會被換掉，也無法自己選；圖片以完整顯示方式置中，比例不同時左右或上下留白。
+- **更新頁面**　[LoRA 一覽與效果預覽](05-training/loras.md)。
+
+## 2026-11-29｜WD14 完成後訓練素材自動顯示填入的 caption
+
+- **改了什麼**　桌面同步在標註任務完成或失敗時也會重建訓練素材清單，WD14 寫進的 caption 在下一次同步（約 8 秒內）就出現在畫面上。標註任務排隊與執行中仍不觸發重建。
+- **為什麼改**　原本同步只在任務或圖片狀態改變時重建素材，標註任務被整個排除；WD14 只改 caption、不改狀態，要手動重新整理才看得到。
+- **更新頁面**　[訓練素材與標註](05-training/training-assets.md)。
+
+## 2026-11-29｜訓練素材一次補齊 caption
+
+- **改了什麼**　訓練素材的準備狀況旁新增「補齊 caption（N 張）」：這個角色所有還沒有 caption、未淘汰的圖，已有 WD14 建議的直接填入，其餘一次送出 WD14 標註，完成後由後端自動填進空白的 caption（已有內容的不覆蓋）。批次列新增「填入建議 N」，把已有建議填進勾選圖中空白的 caption。所有 WD14 標註任務改為帶 `fillEmpty`，完成時一併填入空白 caption；勾選多個角色的圖時，依角色分成多個任務。
+- **為什麼改**　大量匯入後每張圖都缺 caption，原本 WD14 只產生建議，還要逐張按「採用建議」。
+- **更新頁面**　[訓練素材與標註](05-training/training-assets.md)、[整體架構與服務邊界](01-architecture/architecture.md)。
+
+## 2026-11-28｜背景任務完成通知
+
+- **改了什麼**　生成、訓練、標註任務完成或失敗，以及 AI 比對、AI 填寫、生成對話的助手回覆完成時，右下角跳出通知，約 6 秒後淡出（滑過暫停、點擊前往相關頁面）；Windows 版另外跳出 Windows 通知，預設只在工作室不在前景時跳，點通知會把視窗帶到前景。設定面板新增「完成通知」：應用程式內通知、Windows 通知、只在背景時通知，以及四類任務的個別開關。設定在多個分頁之間即時同步。Windows 外殼接收頁面的 `notify:` 訊息，依任務 ID 去重，並在系統匣建立圖示。
+- **為什麼改**　生成、訓練與 AI 比對都在背景執行，原本完成時沒有任何提示，要自己回頁面查看。
+- **更新頁面**　新增[任務完成通知](02-interfaces/notifications.md)；更新[桌面設定、導覽與圖片檢視](02-interfaces/settings.md)、[整體架構與服務邊界](01-architecture/architecture.md)、[原始碼導覽](01-architecture/source-map.md)、[總索引](README.md)。
+
+## 2026-11-28｜試產對照分頁加上立繪欄推移動畫，內容改回斜邊排版
+
+- **改了什麼**　切到「試產對照」時，立繪欄以動畫往左推窄，切回其他分頁時再展開。分頁內容改為和「基本設定」「角色作品」相同的斜邊排版：圖格、卡片、清單底色與動作列跟著斜切，文字與控制項各自擺正；圖格加寬，反向擺正後的圖仍完整顯示。
+- **為什麼改**　原本欄寬直接跳變，沒有銜接；內容是直式版面，和其他兩個分頁的斜邊風格不一致。欄寬原本寫成 `minmax()` 與 `clamp()` 兩種形式，瀏覽器無法補間，改成同為單一長度。
+- **更新頁面**　[試產對照](04-assets-and-refs/character-test.md)、[角色管理](04-assets-and-refs/characters.md)。
+
+## 2026-11-28｜試產對照改為角色檔案分頁，保存每輪結果並可勾選套用修改
+
+- **改了什麼**　試產對照從彈窗改成角色檔案的第三個分頁，切過去時立繪欄收窄、內容不斜切。上方輪次列與「試產 → AI 比對 → 套用修改」三步驟標出目前進度，背景執行中會提示可以離開。每一輪的試產圖、相似度、疑點判斷與修改建議都存在後端（`desktop_meta(characterTest)`），離開或重新整理後讀回；AI 比對改由後端寫回該輪，途中離開也不會遺失。原作圖可從訓練素材挑選，新上傳、拖曳或貼上的圖存成該角色的訓練素材（官方或他人作品，同一張圖不重複建立）。使用者可逐點寫下覺得不對的地方，AI 會判斷屬實、部分屬實或不成立，再提出對應的修改。建議預設全勾，標籤欄位列出新增與移除的標籤，描述欄位逐字標出改動；「套用 N 項並再試產」先寫進表單再排入下一輪，並記下該輪套用了哪些修改。試產的身材描述改用表單目前的內容。後端新增 `character_test.py` 與 `characterTestCompare`，`characterTest` 改為多輪格式（舊資料自動轉成第 1 輪），移除 `CharacterTestRender.vue`。
+- **為什麼改**　彈窗關閉後一般會被當成「結果就沒了」，看不出試產與比對進度、能不能離開；比對結果只給整段替換文字，看不出改了什麼，還要逐項套用；上傳的原作圖也沒有保存下來。
+- **更新頁面**　新增[試產對照](04-assets-and-refs/character-test.md)；更新[角色管理](04-assets-and-refs/characters.md)、[後端 API 一覽](02-interfaces/api.md)、[資料表、磁碟與命名](01-architecture/storage.md)、[跨功能流程與資料交接](01-architecture/flows.md)、[原始碼導覽](01-architecture/source-map.md)、[安裝、建置、啟停與診斷](06-operations/operations.md)、[轉場與動態效果](02-interfaces/motion.md)、[總索引](README.md)。
+
+## 2026-11-28｜修正試產對照完成後仍顯示「排隊中」
+
+- **改了什麼**　試產對照改以任務狀態 `done` 判斷完成，三個視角生成完畢後會顯示成品，並可「請 AI 比對」。
+- **為什麼改**　視窗原本等待 `completed` 狀態，但工作程序完成時寫入的是 `done`，成品已在我的產出，視窗卻一直停在排隊中。
+- **更新頁面**　[角色管理](04-assets-and-refs/characters.md)。
+
+## 2026-11-28｜試產對照可拖曳或貼上原作圖
+
+- **改了什麼**　試產對照視窗可直接把圖片拖曳到視窗任一處，或貼上圖片，加入為原作圖；拖曳時原作欄顯示放置提示，已滿四張時改為顯示上限。「加入原作圖」按鈕下加註可拖曳或貼上。超過上限的圖片不加入並顯示提示，非 PNG、JPEG、WebP 的檔案略過。
+- **為什麼改**　原本只能按按鈕開檔案選擇器加入原作圖，從檔案總管或瀏覽器拿圖不方便。
+- **更新頁面**　[角色管理](04-assets-and-refs/characters.md)。
+
+## 2026-11-28｜放大檢視統一：點兩下才放大、左右切換、角色作品改用全螢幕檢視器
+
+- **改了什麼**　共用檢視器移除底部的上一張／下一張按鈕，改為圖片左右兩側淡色無外框的箭頭，並支援左右方向鍵與 A、D。我的產出與訓練素材改為第一下選取並打開右側資訊欄，再點同一張或點資訊欄的圖才放大；訓練素材、挑片模式、動作與服飾一覽的放大檢視都可左右切換（一覽切到其他頁時清單跟著翻頁並選取）。角色檔案「角色作品」的檢視窗改用同一個全螢幕檢視器，底部保留「設為立繪」。選擇立繪顯示範圍的兩張預覽改為同高，依側欄寬度縮放。共用的放大處理元件改在示意模式也掛載，示意素材在檢視器中以示意圖顯示。
+- **為什麼改**　角色作品的檢視窗太小；各區點圖的行為不一致（產出點一下就放大、訓練素材只選取），訓練素材、挑片與圖庫的放大圖不能切換；立繪預覽在視窗較高時，陣容預覽依視窗高度撐寬，把角色檔案預覽擠得很小。
+- **更新頁面**　[大圖縮放與拖曳](02-interfaces/image-zoom.md)、[我的產出與挑片](04-assets-and-refs/outputs.md)、[訓練素材與標註](05-training/training-assets.md)、[動作一覽與服飾一覽](04-assets-and-refs/reference-galleries.md)、[角色管理](04-assets-and-refs/characters.md)、[桌面設定、導覽與圖片檢視](02-interfaces/settings.md)。
+
+## 2026-11-28｜訓練素材可移動到其他角色、拖放即匯入、角色切換支援大量角色
+
+- **改了什麼**　訓練素材的審核面板與批次列新增「移動」，可把已匯入的圖改歸其他角色或來源分類，圖片檔一併搬到新資料夾，caption 中舊角色的 Trigger 換成新的；後端新增 `POST /api/desktop` 的 `moveImages` 與 `scripts/check-image-move.py`。圖片拖進畫面任何位置、在畫面上貼上或按「匯入圖片」，都改為打開匯入視窗，先列出待匯入的圖並選角色、來源（他人作品另選種類）、來源說明與授權，確認後才寫入；原本展開在頁面上的匯入區移除。上方角色切換在角色超過五個時只留最近用過的四個分頁，其餘從可搜尋、依作品分組的「全部角色」面板挑選。「全選」再按一次會清除勾選，全選時按鈕為填滿狀態。批次操作列改為依內容撐開寬度，不再被擠成兩行。
+- **為什麼改**　放錯角色的圖原本只能刪掉重新匯入；拖放匯入要先展開匯入區且無法在匯入前確認歸屬；角色增加後分頁會排滿難以切換；全選無法一鍵取消。
+- **更新頁面**　[訓練素材與標註](05-training/training-assets.md)、[API](02-interfaces/api.md)、[跨功能資料流](01-architecture/flows.md)、[原始碼導覽](01-architecture/source-map.md)、[安裝與驗證](06-operations/operations.md)、[轉場與動態效果](02-interfaces/motion.md)。
+
+## 2026-11-28｜彈窗改為點、線、展開的開關效果，選單統一風格
+
+- **改了什麼**　以彈窗開啟的視窗改為先出現一個點、往左右延伸成主色線、再上下張開，關閉時收回成線再消失。原生的輸入建議清單與下拉選單（角色與 AI 填寫的遊戲名稱、助手、模型、推理強度、描述語言、助手連線設定、動作與服飾圖庫的篩選）改用共用的 `UiSelect`，清單沿用生成頁選單的樣式，在彈窗中也顯示在最上層，可打字篩選並用方向鍵、Enter、Esc 操作。各頁的 Esc 快捷鍵在有彈窗或展開的選單時交給它們處理。
+- **為什麼改**　彈窗原本突然出現；原生選單是系統深色樣式，和介面不一致。另修正在角色檔案的彈窗按 Esc 會整頁退回角色陣容的問題。
+- **更新頁面**　[轉場與動態效果](02-interfaces/motion.md)、[原始碼導覽](01-architecture/source-map.md)。
+
+## 2026-11-28｜AI 填寫與試產比對可指定模型與推理強度
+
+「AI 填寫」與試產對照的「請 AI 比對」新增助手、助手模型與推理強度選項；Claude 預設 `claude-opus-5-5`、Codex 預設 `gpt-6.2-sol`，推理強度預設 high，只影響這次呼叫，不改助手的連線設定。「AI 填寫」的遊戲名稱可從其他角色用過的名稱選，也能自行輸入。各助手的模型與推理強度清單改為共用，助手連線設定沿用同一份。更新[角色管理](04-assets-and-refs/characters.md)與[原始碼導覽](01-architecture/source-map.md)。
+
+## 2026-11-28｜角色檔案新增「試產對照」
+
+- **改了什麼**　已儲存的角色可在「基本設定」按「試產對照」：用表單目前的提示詞與角色已儲存的 LoRA，以同一個 seed、白底生成正面半身、正面全身與斜側全身三張，與原作圖並排；之後重試沿用同一個 seed。「請 AI 比對」回傳相似度、差異與各欄位的修改建議，可逐項套用到表單。後端新增 `characterTest` 與 `characterCompare`，並加入 `scripts/check-character-assist.py`。
+- **為什麼改**　寫好或 AI 填寫的提示詞需要快速確認生成結果和原作是否一致，原本只能另開對話手動生成比對。
+- **更新頁面**　[角色管理](04-assets-and-refs/characters.md)、[API](02-interfaces/api.md)、[原始碼導覽](01-architecture/source-map.md)、[安裝與驗證](06-operations/operations.md)。
+
+## 2026-11-28｜角色檔案新增「AI 填寫」
+
+- **改了什麼**　角色檔案「基本設定」右側新增「AI 填寫」：上傳 1 至 6 張角色圖並填作品與角色名稱、補充說明，選擇描述語言、助手與填入方式後，由助手整理 Trigger、標籤、核心與負向 Prompt 及十個外觀欄位；要求核心 Prompt 寫 20 至 40 個具體標籤、外觀每欄二至四句詳細描述。核心 Prompt 與外觀欄位的字數上限分別放寬為 1200 與 600 字。結果先預覽，按「填入表單」才寫進草稿，仍需儲存角色。後端新增 `POST /api/desktop` 的 `characterProfile`，沿用既有助手連線與圖片上傳。
+- **為什麼改**　新增角色時要逐欄手寫，提示詞容易過少；由助手看圖補齊外觀與識別特徵。
+- **更新頁面**　[角色管理](04-assets-and-refs/characters.md)、[API](02-interfaces/api.md)、[原始碼導覽](01-architecture/source-map.md)。
+
+## 2026-11-28｜修正角色多行欄位空白時游標落在框外
+
+角色基本設定的多行欄位沒有文字時，瀏覽器不會套用沿斜邊的縮排，點進去的游標畫在斜框左側外面。空白時第一行改為先讓出斜邊在頂端的寬度，開始打字後回到沿斜邊縮排，文字位置不跳動。行為與[角色管理](04-assets-and-refs/characters.md)的說明一致，未改動其他頁面。
+
+## 2026-11-28｜圖片生成只有送出與交給AI會送出訊息
+
+- **改了什麼**　工作內容設定視窗的「開始對話」改為「填入對話框」：設定套到新對話、說明填進輸入框，不建立對話。對話中的「再試一次」「保持構圖換個表情」「這個方向批量 8 張」改為填入指令文字；「一起檢視這一輪」與「哪裡不滿意」的按鈕（改名「填入對話框」）改為填入要求，並在輸入框上方附帶該輪，按送出才一起送出。只剩輸入框右下的「送出／開始對話」與「交給AI」會送出訊息。
+- **為什麼改**　原本這些按鈕會直接送出，使用者還沒補服裝、附件或說明就已開始對話，只能等助手回覆才能補充。
+- **更新頁面**　[圖片生成](03-generation/generation.md)、[協作對話](03-generation/collaborative-generation.md)。另調整協作測試的整輪檢視步驟。
+
+## 2026-11-28｜新對話畫面的改編按鈕改排在工具列下方
+
+新對話畫面的「保留構圖、替換角色」與三個改編方向原本擠在輸入框工具列中間、上下疊成一欄，改為工具列下方水平一橫列。輸入框新增工具列下方的一列，供這類橫向按鈕使用。更新[參考圖改編預設](04-assets-and-refs/reference-discussion.md)。
+
+## 2026-11-28｜所有帶入圖片生成都改開新對話
+
+- **改了什麼**　參考資源、LoRA、我的產出、任務紀錄、工作流與角色帶進圖片生成時，一律清空新對話草稿、放入帶來的參考原圖、參數、工作流、角色或 LoRA，停在「從一句描述開始」畫面；按「開始對話」才建立對話，進行中的對話不受影響。從參考資源帶入時，新對話畫面也提供「保留構圖、替換角色」與三個改編方向，選定後可再編輯，開始對話時隨第一則訊息送出。改編預設與換角視窗抽成共用元件，換角視窗改掛在頁面最外層。
+- **為什麼改**　原本只有參考資源會開新對話，其他入口會把內容帶進目前開著的對話，打亂進行中的討論。
+- **更新頁面**　[圖片生成](03-generation/generation.md)、[參考圖改編預設](04-assets-and-refs/reference-discussion.md)、[跨功能資料流](01-architecture/flows.md)、[原始碼導覽](01-architecture/source-map.md)。
+
+## 2026-11-28｜右下三角改放立繪原圖最右側，斜邊不留縫
+
+右下三角形改為顯示立繪原圖最右側的一條，不再接續立繪欄被切掉的一角。三角形原本從畫面頂端起算斜邊，和從分頁列下方才開始斜的捲動區錯開，捲動條與圖片之間留下一條縫；現在兩者貼齊。左側沿斜邊的主色線原本往外偏 8px，改為直接壓在立繪斜邊上。更新[角色管理](04-assets-and-refs/characters.md)。
+
+## 2026-11-28｜角色檔案儲存列移到上方，右下三角補上立繪
+
+底部儲存列的更新日期、「復原」與「儲存角色」移到上方捷徑列右側，新角色也會顯示這一列。游標不在輸入框時 `Ctrl+Z` 等同「復原」，`Ctrl+S` 儲存照舊。右側沿斜邊排版後空出的右下三角形，補上立繪欄被斜邊切掉的同一角。設定區塊不再限制 900px 寬，寬螢幕時撐滿右側。原因是底部儲存列與右側空白讓斜邊版面不完整，寬螢幕時右邊留下大片空白。更新[角色管理](04-assets-and-refs/characters.md)。
+
+## 2026-11-28｜角色基本設定的多行欄位沿斜邊排字
+
+基本設定裡較高的文字框以中心斜切，越高凸出越多，會碰到相鄰欄位；框內文字仍是直排，上方幾行會超出左斜邊。外框改為內縮在欄位裡的平行四邊形，多行欄位改用沿斜邊排字的文字框，每一行跟著兩側斜邊縮排、字保持正立。字數上限沿用原本的數值，只擋住會超出的輸入，不截斷既有內容。更新[角色管理](04-assets-and-refs/characters.md)與[原始碼導覽](01-architecture/source-map.md)。
+
+## 2026-11-28｜角色陣容展開時顯示作品數量
+
+角色陣容的立繪條展開後，底部數字新增「角色作品」，和角色檔案「角色作品」分頁的張數相同，方便不必開啟角色就能看出產出量。更新[角色管理](04-assets-and-refs/characters.md)。
+
+## 2026-11-28｜修正立繪顯示範圍的預覽比例與轉場跳動
+
+「選擇立繪顯示範圍」的整張圖原本在寬圖時被壓扁，角色檔案預覽的斜邊也比實際陡；角色陣容的預覽以展開寬度估算，與平常看到的收合立繪條不同。現在整張圖固定原比例，框線改畫實際形狀（立繪欄右緣斜切、陣容為傾斜的細條），預覽框依實際比例與 10 度斜邊繪製，陣容尺寸取自實際立繪條。進出角色檔案的轉場原本以置中裁切飛行、落定後才跳到選定位置，現在轉場中也依選定位置擺放。更新[角色管理](04-assets-and-refs/characters.md)。
+
+## 2026-11-28｜角色檔案右側沿著立繪欄斜邊排版
+
+角色檔案右側的捷徑列、分頁列、基本設定與角色作品，改為依所在高度往左退、貼著立繪欄的斜邊；捲動區整塊斜切 10 度，欄位與作品列各自擺正，捲動時仍貼著斜邊。輸入框外框改為傾斜的平行四邊形，作品圖格直接成為平行四邊形（取代前一版以裁切模擬的做法）。原因是左側為斜邊，右側直排時越往下留白越大。更新[角色管理](04-assets-and-refs/characters.md)。
+
+## 2026-11-28｜立繪可選顯示範圍且不再被新圖換掉，角色作品改為斜切圖格
+
+- **改了什麼**　「設為立繪」會先開啟「選擇立繪顯示範圍」，選定要保留在畫面中央的位置；既有角色按下後立即寫入 `portraitId` 與 `portraitFocus`，不必再按儲存。立繪欄左下新增「調整顯示範圍」。角色檔案、角色陣容與轉場都依這個位置擺放立繪。未設定立繪的角色改取最早的一張圖。角色作品的圖格切成和立繪欄同樣傾斜的四邊形。
+- **為什麼改**　原本選了立繪還要另外儲存，沒儲存或沒設定時會改用最新的圖，新圖一產生立繪就被換掉。立繪一律置中裁切，人物偏一側時在角色檔案與陣容都會被切掉。
+- **更新頁面**　[角色管理](04-assets-and-refs/characters.md)、[原始碼導覽](01-architecture/source-map.md)。另調整協作測試的圖庫分頁檢查，配合每頁筆數依畫面決定。
+
+## 2026-11-28｜圖庫一覽先填滿畫面再分頁
+
+動作一覽、服飾一覽與選圖器原本固定每頁 36 筆，大視窗下留出大片空白卻仍分成數十頁。每頁筆數改依清單區域放得下的欄數與列數計算，視窗或詳情欄改變寬度時重新換算並停在原本的位置；桌面與一般網頁共用此元件。預覽假資料增加到 300 筆並混入只有文字索引的項目。更新[圖庫](04-assets-and-refs/reference-galleries.md)與[素材整理入口](04-assets-and-refs/assets.md)。
+
+## 2026-11-28｜預覽模式提供動作與服飾圖庫假資料
+
+在 `desktop/ui` 用 `npm run dev` 預覽時，動作一覽與服飾一覽原本因沒有後端而顯示錯誤。開發伺服器現在以 72 筆示意目錄與 SVG 圖回應，首頁背景也顯示這些圖，可直接檢查版面與轉場；正式建置不包含這組資料。更新[素材整理入口](04-assets-and-refs/assets.md)、[原始碼導覽](01-architecture/source-map.md)及[整體架構](01-architecture/architecture.md)。
+
+## 2026-11-28｜素材整理入口改為露出更多圖片，背景圖飛到子頁圖格歸位
+
+- **改了什麼**　四個入口展開時，背景圖片不再跟著放大，而是隨區塊擴大露出更多張圖。展開後子頁的圖格框與名稱先浮現成空位，每張背景圖飛進子頁裡同一張圖的圖格，落定時換成子頁的圖；背景沒有的圖在陸續落定時淡入。子頁的搜尋與篩選列像窗簾由上往下展開，底部操作列或頁碼列由下往上展開。進入約 1.4 秒，返回約 1.1 秒，倒放並稍快。轉場期間子頁的工具列與底部操作列不再浮到首頁上。首頁只先載入角落看得到的縮圖，滑過或聚焦區塊時再載入其餘圖格。
+- **為什麼改**　背景圖本來就是子頁裡的圖。原本圖片放大兩倍後變得模糊，與子頁的圖互相溶接；展開完成時直接換成子頁，銜接突兀。子頁工具列在點選瞬間就蓋在首頁上，看起來像兩頁疊在一起。
+- **更新頁面**　[素材整理入口](04-assets-and-refs/assets.md)、[轉場與動態效果](02-interfaces/motion.md)。
+
+## 2026-11-28｜修正桌面建置腳本在 Windows PowerShell 無法執行
+
+`desktop/build.ps1` 內含中文資料夾名，原本存成不帶 BOM 的 UTF-8，Windows PowerShell 5.1 會以系統字碼頁讀取而解析失敗。改存為帶 BOM 的 UTF-8 後，可直接用 `.\desktop\build.ps1` 建置並發布到 `Windows版/`。另註明建置前須關閉桌面 UI 的開發伺服器，否則 `npm ci` 會因檔案被占用而失敗。更新[安裝與驗證](06-operations/operations.md)。
+
+## 2026-11-27｜統一桌面轉場節奏，動態效果可跟隨系統
+
+- **改了什麼**　桌面各畫面的展開、收回與淡入淡出改用同一組四級時長與兩條緩動曲線，集中在 `motion.ts`。LoRA 與工作流的封面放大共用同一寫法，返回時縮回得比展開快。進出第三層時頂列標題以淡出淡入換字。子頁頂列右側依右上角實際顯示的圓鈕數量預留空間，預覽介面不再多空一段。動態效果新增「跟隨系統」並作為新偏好的預設，所有轉場改用同一個判斷。
+- **為什麼改**　原本各頁的時長與曲線分散寫死，節奏不一致，也難以整體調整。只有部分畫面參考系統的減少動態效果設定，同一個偏好在不同頁面表現不同。
+- **更新頁面**　新增[轉場與動態效果](02-interfaces/motion.md)；更新[導覽索引](README.md)、[功能大廳](02-interfaces/lobby.md)、[桌面設定](02-interfaces/settings.md)、[素材整理入口](04-assets-and-refs/assets.md)、[原始碼導覽](01-architecture/source-map.md)（補列既有但漏列的前端元件與測試腳本）及[安裝與驗證](06-operations/operations.md)（補列三個桌面與助手測試腳本）。
+
+## 2026-11-27｜修正素材整理四個入口的展開與返回轉場
+
+為避免展開時拼貼只停留在一角，四個入口的拼貼現在會跟著區塊放大，再淡出顯示子頁。返回時保留子頁直到拼貼淡入並收回原格，頂列返回與瀏覽紀錄導覽共用同一套轉場。更新[素材整理入口](04-assets-and-refs/assets.md)。
+
+## 2026-11-27｜素材整理拼貼與清單改讀本機縮圖
+
+為降低開啟多張高解析度素材時的檔案讀取與解碼負擔，首頁拼貼、產出及訓練素材方格共用已建立的縮圖。清單依瀏覽位置載入，點開仍可查看原圖，舊素材缺少可用縮圖時會回到原圖。更新[素材整理入口](04-assets-and-refs/assets.md)、[我的產出與挑片](04-assets-and-refs/outputs.md)及[訓練素材與標註](05-training/training-assets.md)。
+
+## 2026-11-27｜生成方案的參考圖可點選放大
+
+為了能在核對方案時查看構圖細節，點選生成方案卡的參考圖縮圖即可在共用檢視器開啟該版原圖。更新[協作對話](03-generation/collaborative-generation.md)與[大圖縮放與拖曳](02-interfaces/image-zoom.md)。
+
+## 2026-11-27｜服裝圖隨草稿顯示，擴大角色與圖庫選擇介面
+
+換角選用的服裝圖會顯示在草稿和送出的訊息，方便核對、換圖或移除。角色以可搜尋及篩選的大圖卡清單選取，方便管理數百個角色。圖庫擴大預覽與說明區，將翻頁置於底部中央、套用置於右下，長內容可持續捲動。桌面及一般網頁的可見捲軸套用主題色。
+
+更新[參考圖改編預設](04-assets-and-refs/reference-discussion.md)、[圖庫](04-assets-and-refs/reference-galleries.md)、[視覺參考](04-assets-and-refs/visual-references.md)、[協作對話](03-generation/collaborative-generation.md)、[跨功能流程](01-architecture/flows.md)、[桌面設定](02-interfaces/settings.md)及[一般網頁版](02-interfaces/web.md)。
+
+## 2026-11-27｜換角時可從服裝庫選圖
+
+為讓換角能指定原圖與角色原有服裝以外的造型，換角視窗加入服裝庫入口。選定服裝後可先編輯草稿，送出時提供參考圖給助手，方案卡保留服裝名稱和圖片來源。
+
+更新[參考圖改編預設](04-assets-and-refs/reference-discussion.md)、[圖庫](04-assets-and-refs/reference-galleries.md)、[視覺參考](04-assets-and-refs/visual-references.md)、[圖片生成](03-generation/generation.md)、[助手用量與方案複核](03-generation/assistant-context.md)、[API](02-interfaces/api.md)及[跨功能流程](01-architecture/flows.md)。
+
+## 2026-11-27｜參考圖改編預設移到輸入框，編輯後才送出
+
+四個改編按鈕移到桌面生成對話的輸入框工具列。換角可先選角色和服裝，各預設都先填入草稿，方便補充、改寫或切換方向，省去為修改預設而多呼叫一次助手 CLI。
+
+更新[參考圖改編預設](04-assets-and-refs/reference-discussion.md)、[參考資源](04-assets-and-refs/references.md)、[圖片生成](03-generation/generation.md)、[協作對話](03-generation/collaborative-generation.md)、[助手用量](03-generation/assistant-context.md)與[跨功能流程](01-architecture/flows.md)。
+
+## 2026-11-27｜一般方案一次完成，依回合選擇助手資料
+
+- **改了什麼**　AI 協作預設在同一回覆給出完整方案及設計說明。送出前可勾選「精細複核」加審本次方案；助手按需求取得圖片、目錄及原稿資訊，重複的長提示詞以引用共用。
+- **為什麼改**　減少短對話反覆傳送原稿、圖片及重審完整草案的額度消耗，同時保留風格擴寫、查圖與比較能力。
+- **更新頁面**　[總索引](README.md)、[助手用量與方案複核](03-generation/assistant-context.md)、[助手設定](03-generation/assistants.md)、[協作對話](03-generation/collaborative-generation.md)、[LoRA 建議](03-generation/lora-proposals.md)、[參考改編](04-assets-and-refs/reference-discussion.md)、[跨功能流程](01-architecture/flows.md)、[原始碼導覽](01-architecture/source-map.md)、[API](02-interfaces/api.md)。
+
+## 2026-11-27｜大圖可點擊縮放、滾輪縮放與拖曳，標記支援快捷復原
+
+- 桌面與一般網頁可對準局部放大查看細節，拖曳平移，再點擊回到全圖。標記時可用 Ctrl+Z 逐筆復原，方便連續修正。
+- 新增[大圖縮放與拖曳](02-interfaces/image-zoom.md)，更新[導覽索引](README.md)、[桌面圖片檢視](02-interfaces/settings.md)、[一般網頁版入口](02-interfaces/web.md)、[成品檢視](03-generation/collaborative-generation.md)、[參考資源](04-assets-and-refs/references.md)與[圖片標記](04-assets-and-refs/image-annotations.md)。
+
+## 2026-11-27｜依任務分類知識庫並縮短閱讀路徑
+
+- **改了什麼**　33 個主題頁分入六類，每頁可依關鍵字檢索。專案工作規則改為按任務閱讀，跨功能變更再追對應的資料流。
+- **為什麼改**　讓維護者從問題直接找到相關頁面，減少每次修改前讀入的無關內容。
+- **更新頁面**　[導覽索引](README.md)所列全部 33 個主題頁、索引與本頁，並同步更新[專案工作規則](../AGENTS.md)。
+
+## 2026-11-27｜在圖片檢視器標出要修改的位置
+
+- **改了什麼**　對話附件與生成結果可畫線、圈選及加文字，並將標記副本交給助手；共用檢視器也可下載標記圖。
+- **為什麼改**　讓使用者能直接指出要調整的位置，同時保有可比對的原稿。
+- **更新頁面**　[總索引](README.md)、[圖片標記](04-assets-and-refs/image-annotations.md)、[對話方案](03-generation/collaborative-generation.md)、[桌面設定與圖片檢視](02-interfaces/settings.md)。
+
+## 2026-11-27｜對話附件移到泡泡上方並可放大
+
+- **改了什麼**　已送出的圖片在文字上方按原比例排列。點擊以黑色半透明背景檢視原圖，底部可切換同一則訊息內的附件。
+- **為什麼改**　讓多張參考圖在對話中容易辨認，並能直接放大比較細節。
+- **更新頁面**　[對話方案](03-generation/collaborative-generation.md)、[桌面設定與圖片檢視](02-interfaces/settings.md)。
+
+## 2026-11-27｜在輸入框委託 AI 完成提案
+
+- **改了什麼**　新對話和既有對話在送出旁提供「交給AI」，取代參考預設專用的擴寫與結束按鈕。助手根據對話、草稿與附件提出一張可修訂的方案卡。
+- **為什麼改**　使用者想把其餘創作細節一次交給助手決定，同時自行掌握生成時機。
+- **更新頁面**　[對話方案](03-generation/collaborative-generation.md)、[參考圖改編預設](04-assets-and-refs/reference-discussion.md)、[跨功能流程](01-architecture/flows.md)、[後端 API](02-interfaces/api.md)。
+
+## 2026-11-27｜依主題主動提案與長錯誤提示換行
+
+- **改了什麼**　參考圖討論可依明確主題直接提出可修訂的生成方案。左下角錯誤提示依畫面換行，點開詳情或 10 秒後收起。
+- **為什麼改**　讓助手代為決定一般分鏡細節，把出圖時機留給使用者，並讓長錯誤在窄視窗也容易閱讀。
+- **更新頁面**　[參考圖改編預設](04-assets-and-refs/reference-discussion.md)、[對話方案](03-generation/collaborative-generation.md)、[跨功能流程](01-architecture/flows.md)、[後端 API](02-interfaces/api.md)、[桌面設定](02-interfaces/settings.md)。
+
+## 2026-11-27｜匯入工作流依任務配方補接 LoRA
+
+- **改了什麼**　手動生成、固定方案與歷史重現均可使用超過原有槽數的 LoRA。失敗時會說明缺少哪個節點或接線。
+- **為什麼改**　舊方案可能完整保留權重，卻缺少角色或助手的擴充標記，使同一工作流因排程入口不同而中斷。
+- **更新頁面**　[工作流管理](03-generation/workflows.md)、[對話中的 LoRA 建議](03-generation/lora-proposals.md)、[跨功能流程](01-architecture/flows.md)。
+
+## 2026-11-27｜圖片生成對話支援 Markdown 排版
+
+- **改了什麼**　助手回覆與方案卡的創作說明會呈現粗體、清單、表格等格式，重新開啟既有對話也適用。
+- **為什麼改**　方便閱讀助手分段解釋和比較方案時標示的重點。
+- **更新頁面**　[對話方案、生成與成品檢視](03-generation/collaborative-generation.md)。
+
+## 2026-11-27｜工作站自動找到 Windows 版 Codex 隨附的 CLI
+
+- **改了什麼**　Codex 的自動搜尋支援目前使用者已登錄的 Store 安裝位置。手動指定失效路徑時，助手會顯示需要更正的檔案位置。
+- **為什麼改**　工作站獨立啟動時可能沒有 Codex 的搜尋路徑，導致已安裝的助手無法開始對話。
+- **更新頁面**　[AI 協作助手](03-generation/assistants.md)。
+
+## 2026-11-27｜從參考圖選擇改編方向並討論
+
+- **改了什麼**　帶入圖片生成後，可選風格、鏡位與光影三種討論預設，確認方向後再擴寫成單張或批量生成方案。
+- **為什麼改**　讓使用者用簡短想法與助手一起設計畫面，能自行決定何時從討論轉成提示詞。
+- **更新頁面**　[總索引](README.md)、[參考圖改編預設](04-assets-and-refs/reference-discussion.md)、[參考資源](04-assets-and-refs/references.md)、[圖片生成](03-generation/generation.md)、[對話方案](03-generation/collaborative-generation.md)、[跨功能流程](01-architecture/flows.md)、[後端 API](02-interfaces/api.md)。
+
+## 2026-11-27｜AI 協作沿用原稿風格並擴寫新場景
+
+- **改了什麼**　分別傳遞原稿、工作流模板與先前方案。新方案由同一助手複核畫面與正負向提示詞，卡片顯示三項創作說明，採樣沿用已確認的原文。
+- **為什麼改**　讓簡短的場景描述能形成完整分鏡，並保留選定的風格與局部修改範圍。
+- **更新頁面**　[AI 協作助手](03-generation/assistants.md)、[對話方案](03-generation/collaborative-generation.md)、[跨功能流程](01-architecture/flows.md)、[後端 API](02-interfaces/api.md)。
+
+## 2026-11-27｜修正原站單張取圖與操作回饋
+
+- **改了什麼**　姿勢與服飾圖庫改用原站的單張下載按鈕取得所選編號，並在詳情顯示等待、儲存成功或失敗原因。
+- **為什麼改**　兩個原站拒絕直接下載請求，使用者點擊後也難以辨識結果。
+- **更新頁面**　[動作與服飾圖庫](04-assets-and-refs/reference-galleries.md)。
+
+## 2026-11-27｜素材縮圖緊貼排列，入口背景依原站取圖
+
+- **改了什麼**　素材整理入口、產出、訓練素材及動作與服飾一覽使用相鄰圖格。兩個圖庫入口只顯示各自原站的本機參考。
+- **為什麼改**　減少縮圖間的空白，避免將其他時間另存的參考圖顯示為原站素材。
+- **更新頁面**　[素材整理入口](04-assets-and-refs/assets.md)、[我的產出](04-assets-and-refs/outputs.md)、[訓練素材](05-training/training-assets.md)、[動作與服飾圖庫](04-assets-and-refs/reference-galleries.md)。
+
+## 2026-11-27｜動作與服飾入口顯示本機縮圖
+
+- **改了什麼**　動作一覽與服飾一覽各自以本機參考圖作背景，點選區塊可進入對應圖庫。
+- **為什麼改**　讓使用者在素材整理入口即可看見已匯入的素材。
+- **更新頁面**　[素材整理入口](04-assets-and-refs/assets.md)。
+
+## 2026-11-27｜四區素材入口與本機動作、服飾圖庫
+
+- **改了什麼**　素材整理四區可從點選位置展開。兩套產圖介面共用完整的姿勢與二次元服飾索引，桌面 AI 對話也可指定服飾。單張匯入後可離線預覽與套用，其他來源可匯入圖片或新增索引。
+- **為什麼改**　讓使用者在選圖時可檢索整個來源，保留分類、關鍵詞與姿勢角度，並依原站的單張使用條件保存圖片。
+- **更新頁面**　[總索引](README.md)、[素材整理](04-assets-and-refs/assets.md)、[圖庫](04-assets-and-refs/reference-galleries.md)、[生成用視覺參考](04-assets-and-refs/visual-references.md)、[圖片生成](03-generation/generation.md)、[跨功能流程](01-architecture/flows.md)、[API](02-interfaces/api.md)、[資料與儲存](01-architecture/storage.md)、[操作與驗證](06-operations/operations.md)、[原始碼導覽](01-architecture/source-map.md)。
+
+## 2026-11-27｜對話內討論、查證、選方案生成與成品檢討
+
+- **改了什麼**　生成對話可以只回答問題或查工作流、參考圖和任務。換角先顯示有單張與批量按鈕的方案卡；明確提交後，原對話可以開啟成品、檢討設定並繼續討論。
+- **為什麼改**　讓使用者先確認構圖、圖片輸入與配方，再決定何時使用 GPU，並能依實際輸出追查問題。
+- **更新頁面**　[總索引](README.md)、[AI 助手](03-generation/assistants.md)、[對話方案](03-generation/collaborative-generation.md)、[圖片生成](03-generation/generation.md)、[LoRA 提案](03-generation/lora-proposals.md)、[跨功能流程](01-architecture/flows.md)、[API](02-interfaces/api.md)、[資料與儲存](01-architecture/storage.md)。
+
+## 2026-11-27｜清理工作流與參考索引、診斷中斷快照、確認 LoRA 建議
+
+- **改了什麼**　刪除工作流連同版本 JSON 清理；參考庫會排除已移走的索引。資料集新增中斷診斷與逐筆清理。AI 協作回覆可檢視並確認相容的 LoRA、權重與選用理由。
+- **為什麼改**　讓刪除反映到磁碟及搜尋結果，讓未完成快照可追查及回收，並讓使用者在使用新 LoRA 生成前核對配方。另說明桌面完整目錄同步的資料範圍。
+- **更新頁面**　[總索引](README.md)、[工作流](03-generation/workflows.md)、[資料集快照](05-training/datasets.md)、[中斷快照診斷與清理](05-training/snapshot-recovery.md)、[參考資源](04-assets-and-refs/references.md)、[AI 協作助手](03-generation/assistants.md)、[對話中的 LoRA 建議與確認](03-generation/lora-proposals.md)、[原始碼導覽](01-architecture/source-map.md)、[圖片生成](03-generation/generation.md)、[跨功能流程](01-architecture/flows.md)、[API](02-interfaces/api.md)、[資料與儲存](01-architecture/storage.md)、[已知問題](06-operations/issues.md)及本頁。
+
+## 2026-11-27｜依完整需求核對功能文件
+
+- **改了什麼**　新增手動配方、模板與批次變體的操作頁，補齊功能頁的端點與資料位置，修正 LoRA 效果預覽的實際操作和命令列資料送出範圍，並釐清助手的連線方式。
+- **為什麼改**　讓維護者能從個別功能頁找出實際呼叫的服務，也讓使用者能分辨自動帶入的預覽條件與自行設定的生成參數。
+- **更新頁面**　[命令列](02-interfaces/cli.md)、[LoRA 一覽](05-training/loras.md)、[架構](01-architecture/architecture.md)、[功能大廳](02-interfaces/lobby.md)、[素材整理](04-assets-and-refs/assets.md)、[圖片生成](03-generation/generation.md)、[參考資源](04-assets-and-refs/references.md)、[我的產出](04-assets-and-refs/outputs.md)、[訓練素材](05-training/training-assets.md)、[LoRA 訓練](05-training/training.md)、[生成用視覺參考](04-assets-and-refs/visual-references.md)、[任務監控](06-operations/jobs.md)、[工作流管理](03-generation/workflows.md)、[跨功能流程](01-architecture/flows.md)、[手動配方](03-generation/manual-recipe.md)、[總索引](README.md)及本頁。
+
+## 2026-11-27｜建立工作站知識庫與維護規則
+
+- **改了什麼**　建立工作站首頁、各功能的入口與操作、跨功能資料流，以及 API、磁碟布局和程式導覽。專案根目錄的 [AGENTS.md](../AGENTS.md) 訂明修改前的閱讀順序、程式與文件不一致時的處理方式，以及同步更新與回報規則。
+- **為什麼改**　讓不同時間接手的人能從同一份索引判斷變更會影響哪些介面、任務與資料，並把未決事項和現行行為分開查閱。
+- **更新頁面**　[總索引](README.md)及本頁，另建立以下主題頁。
+
+- **先了解工作站**　[架構、啟動與連線](01-architecture/architecture.md)、[跨功能資料流程](01-architecture/flows.md)、[一般網頁版入口](02-interfaces/web.md)。
+- **功能頁**　[功能大廳](02-interfaces/lobby.md)、[角色管理](04-assets-and-refs/characters.md)、[圖片生成](03-generation/generation.md)、[AI 協作助手](03-generation/assistants.md)、[生成用視覺參考](04-assets-and-refs/visual-references.md)、[工作流管理](03-generation/workflows.md)、[素材整理入口](04-assets-and-refs/assets.md)、[我的產出與挑片](04-assets-and-refs/outputs.md)、[訓練素材與標註](05-training/training-assets.md)、[資料集快照](05-training/datasets.md)、[LoRA 訓練與 checkpoint](05-training/training.md)、[LoRA 一覽與效果預覽](05-training/loras.md)、[參考資源與外部作品](04-assets-and-refs/references.md)、[任務監控與歷史](06-operations/jobs.md)、[版本比較與評估](03-generation/comparison.md)、[網頁版模型與工作流](02-interfaces/library.md)、[桌面設定與圖片檢視](02-interfaces/settings.md)、[角色建檔與分鏡命令列](02-interfaces/cli.md)。
+- **維護與查詢**　[後端 API 一覽](02-interfaces/api.md)、[資料表與磁碟布局](01-architecture/storage.md)、[建置、設定與驗證腳本](06-operations/operations.md)、[原始碼導覽](01-architecture/source-map.md)、[已知問題與待確認事項](06-operations/issues.md)。

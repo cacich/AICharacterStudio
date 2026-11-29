@@ -1,0 +1,47 @@
+---
+category: 03-generation
+summary: 管理工作流匯入、版本與生成接線
+keywords: [工作流, ComfyUI, 版本, LoRA載入節點, 移除LoRA]
+---
+
+# 工作流管理
+
+匯入 ComfyUI 工作圖、管理版本，從圖的結構與作品找到可使用的配方。
+
+## 入口
+
+`/desktop/#/workflows` → 工作流卡 → `/desktop/#/workflows/<groupId>`。網頁版在 `/#/library` 匯入角色所屬工作流。
+
+## 使用流程
+
+1. 選 JSON 匯入，或在參考作品詳情選另存工作流。`inspectFlow` 解析 canvas/API 圖並辨識節點、技術與圖結構指紋。
+2. 填名稱、版本並儲存。從參考作品另存時，表單下方列出圖中的 LoRA，取消勾選的會從存下的工作流移除；LoRA 一覽分類為「角色」的權重預設不勾選，只保留畫風。詳情可看作品、流程、版本、參數、編輯備註、指定預設或匯出 JSON。
+3. 點作品可檢視圖片，選同工作流的參考作品可跳參考庫。按「用這個工作流生成」帶入生成配方。
+
+已存的版本不就地修改，因為方案卡與任務以檔案雜湊對照版本。要拿掉某個 LoRA 時，在詳情的「參數」分頁按 LoRA 插槽旁的「移除 LoRA」，取消勾選要移除的權重、確認新版本名稱後「存成新版本」。原版本與已生成的圖片不受影響，畫面切到新版本。
+
+移除時，`LoraLoader`／`LoraLoaderModelOnly` 節點會被跳過：讀它模型與 CLIP 輸出的節點改接它的輸入，再刪掉該節點（API 與 canvas 格式都支援）。rgthree Power Lora Loader 的列改為關閉，LoRA Manager 清單的項目改為停用。名稱只出現在圖片中繼資料、不在節點圖裡的 LoRA 本來就不會存入，不影響儲存。
+
+工作流配方可從連至正向或負向條件的 `K2EditorialBuilder` 節點讀取已組好的提示詞。從圖片查看配方時也可使用 PNG 內嵌的文字紀錄，詳見[參考資源](../04-assets-and-refs/references.md)。
+
+工作流卡片與詳情主視覺顯示的是成品原圖，可能是 4K PNG。指標移到卡片上或鍵盤聚焦時，桌面版會先解碼該工作流的主視覺圖片；點開時最多再等 250 毫秒讓解碼完成，才開始封面放大轉場，避免轉場途中解碼而掉格。[轉場與動態效果](../02-interfaces/motion.md)
+
+桌面刪除版本或整組工作流時，確認框預設聚焦「取消」。Esc 或點擊框外可回到目前版本，按下刪除則在確認框收起後執行一次。[桌面彈窗退場](../02-interfaces/motion.md)
+
+## 資料與其他功能的關聯
+
+桌面以 `POST /api/desktop` 的 `inspectFlow` 解析、`workflowSave` 儲存（可附 `dropLoras`）、`workflowStripLoras` 移除 LoRA 另存新版本、`workflowEdit` 編輯版本。儲存時寫 `workspace/workflows/<id>.json` 與全域 `workflow` 列；網頁 `POST /api/workflow` 寫 `workspace/characters/<id>/workflows/`。生成排程保存版本 ID 與檔案 SHA-256，執行時再檢查並綁定實際參數。
+
+## 限制與已知問題
+
+執行匯入的工作流時，worker 先用原有的標準 LoRA 載入節點，再為配方裡超過槽數的權重補接節點。角色或助手標記的額外權重優先放在補接段；沒有標記的配方依清單順序分配。CLIP 強度為零時補接模型專用節點，其他強度需要模型及文字編碼器接線。共用同一來源的採樣階段重用補接節點。這些接線只用於該次任務，匯入的 JSON 保留原樣。無法補接時會列出檔名、啟用數、原有槽數與缺少的節點或接線。
+
+載入節點沒有可接回的模型輸入，或 LoRA 寫在其他自訂節點的 `lora_name` 欄位時，移除會被拒絕並指出節點編號，需在 ComfyUI 調整後重新匯入。工作流內嵌的正負提示詞不會隨 LoRA 一起移除；選用該工作流時，配方的提示詞會先填入這些文字，若原圖是為特定角色所做，請在對話或手動配方中改寫。
+
+同名同版本的桌面匯入會被拒絕。成功存入目錄只表示可辨識此圖；生成時仍須有節點與檔案。刪除版本或整組會移除版本紀錄、備註與對應 JSON，並從工作流選單移除。使用該版本的排隊中或執行中任務會擋下整次刪除。完成的任務與圖片保有自己的歷史資料。若 JSON 被占用，清理佇列會再試。
+
+## 程式入口
+
+[WorkflowsView.vue](../../desktop/ui/src/views/WorkflowsView.vue)、[WflDetail.vue](../../desktop/ui/src/components/workflows/WflDetail.vue)、[WflLoraChoice.vue](../../desktop/ui/src/components/workflows/WflLoraChoice.vue)、[workflowLoras.ts](../../desktop/ui/src/data/workflowLoras.ts)、[workflowsStore.ts](../../desktop/ui/src/data/workflowsStore.ts)、[desktop_api.py](../../backend/desktop_api.py)、[desktop_workflow.py](../../backend/desktop_workflow.py)、[workflow_loras.py](../../backend/workflow_loras.py)、[studio.py](../../backend/studio.py)。
+
+可編輯配方以版本 ID 跟隨工作流改名。其他分頁的匯入、刪除或切換預設會更新版本列表，新增任務後重新計算使用次數。

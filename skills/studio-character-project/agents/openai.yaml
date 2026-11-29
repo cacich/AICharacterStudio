@@ -1,0 +1,4 @@
+interface:
+  display_name: "角色工作室 · 建檔與參考圖"
+  short_description: "從官方設定稿、二創參考圖或文字建立角色，整理可直接選用的各視角圖片"
+  default_prompt: "用 $studio-character-project 依附件建立角色專案，整理辨識特徵並準備生成用的參考圖。"

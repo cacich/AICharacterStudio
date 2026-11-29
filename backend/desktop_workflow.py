@@ -1,0 +1,283 @@
+"""Bind a saved ComfyUI graph to the current recipe, retaining its topology."""
+
+import copy
+from pathlib import PureWindowsPath
+
+
+def fresh_sampling_inputs(api, submission):
+    """Scope latent-to-sampler cache entries to this job while sharing model loading."""
+    samplers = [node["inputs"] for node in api.values()
+                if isinstance(node["inputs"].get("latent_image"), list) and "sampler" in node["class_type"].lower()]
+    if not samplers:
+        return
+    next_id = max((int(key) for key in api if key.isdecimal()), default=0) + 1
+    token = None
+    # The native switch passes the exact same latent through. Its upstream string
+    # input changes the ComfyUI cache signature without altering seed or weights.
+    run_inputs = dict(string_a=submission, string_b=submission, mode="Equal", case_sensitive=True)
+    gates = {}
+    for inputs in samplers:
+        source = tuple(inputs["latent_image"])
+        existing = api.get(str(source[0]), {})
+        if existing.get("class_type") == "ComfySwitchNode" and source[1] == 0:
+            switch = existing["inputs"].get("switch")
+            marker = api.get(str(switch[0]), {}) if isinstance(switch, list) and len(switch) == 2 else {}
+            if marker.get("class_type") == "StringCompare" and marker.get("_meta", {}).get("studio_submission"):
+                marker["inputs"] = run_inputs.copy()
+                continue
+        if token is None:
+            token = str(next_id)
+            api[token] = dict(class_type="StringCompare", inputs=run_inputs,
+                              _meta=dict(title="本次生成任務", studio_submission=True))
+        if source not in gates:
+            next_id += 1
+            gate = str(next_id)
+            api[gate] = dict(class_type="ComfySwitchNode", inputs=dict(
+                switch=[token, 0], on_true=list(source)), _meta=dict(title="重新取樣"))
+            gates[source] = gate
+        inputs["latent_image"] = [gates[source], 0]
+
+
+def from_canvas(doc, schema):
+    links = {
+        l[0]: [str(l[1]), l[2]]
+        for l in doc["links"]
+        if isinstance(l, list) and len(l) >= 5
+    }
+    api = {}
+    for n in doc["nodes"]:
+        kind = n["type"]
+        if kind in ("Note", "MarkdownNote"):
+            continue
+        if kind not in schema:
+            raise ValueError("ComfyUI 缺少節點：" + kind)
+        if n.get("mode", 0) in (2, 4):
+            raise ValueError("含停用或 bypass 節點的畫布請從 ComfyUI 匯出 API JSON")
+        values = iter(n.get("widgets_values") or [])
+        fields = {}
+        decl = schema[kind].get("input", {})
+        for name, spec in {
+            **decl.get("required", {}),
+            **decl.get("optional", {}),
+        }.items():
+            if not spec:
+                continue
+            dtype = spec[0]
+            opts = spec[1] if len(spec) > 1 and isinstance(spec[1], dict) else {}
+            if not (
+                isinstance(dtype, list)
+                or dtype in ("INT", "FLOAT", "STRING", "BOOLEAN", "COMBO")
+            ) or opts.get("forceInput"):
+                continue
+            v = next(values, None)
+            if v is not None:
+                fields[name] = v
+            if (
+                opts.get("control_after_generate")
+                or name in ("seed", "noise_seed")
+                and kind in ("RandomNoise", "KSampler", "KSamplerAdvanced")
+            ):
+                next(values, None)
+        for port in n.get("inputs") or []:
+            if port.get("link") in links:
+                fields[port["name"]] = links[port["link"]]
+        api[str(n["id"])] = dict(class_type=kind, inputs=fields)
+    return api
+
+
+def bind(doc, recipe, schema, *, character_lora=None, additional_loras=()):
+    canvas = doc if isinstance(doc.get("nodes"), list) else None
+    api = from_canvas(doc, schema) if canvas else copy.deepcopy(doc)
+    # Some API exports carry a standalone editor note containing only canvas dimensions.
+    linked = {str(value[0]) for node in api.values() for value in node["inputs"].values()
+              if isinstance(value, list) and len(value) == 2}
+    for key, node in list(api.items()):
+        if (node["class_type"] == "MuyeTextEditOutput" and node["class_type"] not in schema
+                and key not in linked and all(isinstance(v, str) for v in node["inputs"].values())):
+            del api[key]
+
+    def upstream(link, seen):
+        if not isinstance(link, list) or len(link) != 2 or str(link[0]) not in api:
+            return
+        key = str(link[0])
+        if key in seen:
+            return
+        seen.add(key)
+        for value in api[key]["inputs"].values():
+            upstream(value, seen)
+
+    pos = set()
+    neg = set()
+    items = list(recipe.get("loras", []))
+    slots = sum(n["class_type"] in ("LoraLoader", "LoraLoaderModelOnly") for n in api.values())
+    names = [character_lora] if isinstance(character_lora, str) else character_lora or []
+    # Prefer ordinary recipe entries for the template's slots. Keep their order
+    # and the order of the overflow chain, even for older plans without markers.
+    preferred_extras = {PureWindowsPath(name) for name in [*names, *additional_loras]}
+    slot_priority = sorted(range(len(items)), key=lambda i: PureWindowsPath(items[i][0]) in preferred_extras)
+    slot_indices = set(slot_priority[:slots])
+    loras = iter(item for i, item in enumerate(items) if i in slot_indices)
+    extras = [item for i, item in enumerate(items) if i not in slot_indices]
+    samplers = 0
+    for n in api.values():
+        for name, seen in (("positive", pos), ("negative", neg)):
+            upstream(n["inputs"].get(name), seen)
+    loaders = []
+    missing = []
+    model_fields = {"UNETLoader": "unet_name", "CLIPLoader": "clip_name", "VAELoader": "vae_name",
+                    "UpscaleModelLoader": "model_name", "CheckpointLoaderSimple": "ckpt_name"}
+    for key, n in api.items():
+        kind = n["class_type"]
+        f = n["inputs"]
+        if kind not in schema:
+            missing.append(f"節點 #{key}：未安裝 {kind}。")
+            continue
+        field = model_fields.get(kind)
+        if field and isinstance(f.get(field), str):
+            spec = schema[kind].get("input", {}).get("required", {}).get(field, [])
+            options = spec[0] if spec else None
+            if options == "COMBO" and len(spec) > 1 and isinstance(spec[1], dict):
+                options = spec[1].get("options")
+            if isinstance(options, list) and f[field] not in options:
+                requested = PureWindowsPath(f[field])
+                match = next((v for v in options if isinstance(v, str) and PureWindowsPath(v) == requested), None)
+                if match is None and recipe.get("base_model") == "krea2-turbo":
+                    equivalent = {
+                        ("UNETLoader", "krea2_turbo_fp8.safetensors"): "krea2_turbo_fp8_scaled.safetensors",
+                        ("CLIPLoader", "qwen3vl_4b_bf16.safetensors"): "qwen3vl_4b_fp8_scaled.safetensors",
+                    }.get((kind, requested.name.lower()))
+                    if equivalent in options and (kind != "CLIPLoader" or f.get("type") == "krea2"):
+                        match = equivalent
+                if match is None:
+                    missing.append(f"節點 #{key} {kind}：可用清單中找不到 {f[field]}。")
+                else:
+                    f[field] = match
+        if kind in ("SaveImage", "SaveAnimatedWEBP", "SaveAnimatedPNG"):
+            f["filename_prefix"] = recipe["output"]
+        elif "save" in kind.lower() and "filename_prefix" in f:
+            raise ValueError("無法指定此輸出節點的安全檔名：" + kind)
+        if "TextEncode" in kind or kind in (
+            "PrimitiveStringMultiline",
+            "WeiLinPromptUIWithoutLora",
+        ):
+            text = (
+                recipe["negative"]
+                if key in neg and key not in pos
+                else recipe["prompt"]
+                if key in pos
+                else None
+            )
+            if text is not None:
+                # Bind the assembled prompt once when an imported graph concatenates multiple text widgets.
+                source = f.get("text")
+                if kind == "CLIPTextEncode" and isinstance(source, list) and api.get(str(source[0]), {}).get("class_type") == "StringConcatenate":
+                    f["text"] = text
+                for name in ("text", "text_g", "text_l", "value"):
+                    if isinstance(f.get(name), str):
+                        f[name] = text
+            if kind == "WeiLinPromptUIWithoutLora":
+                if "positive" in f:
+                    f["positive"] = recipe["prompt"]
+                if "negative" in f:
+                    f["negative"] = recipe["negative"]
+        if kind in ("KSampler", "KSamplerAdvanced"):
+            stage = recipe.get("refinement", {}) if samplers else {}
+            for name in ("steps", "cfg", "scheduler"):
+                if name in f and not isinstance(f[name], list):
+                    f[name] = stage.get(name, recipe[name])
+            for name in ("seed", "noise_seed"):
+                if name in f:
+                    f[name] = stage.get("seed", recipe["seed"])
+            if "sampler_name" in f:
+                f["sampler_name"] = recipe["sampler"]
+            if "denoise" in f and (stage or recipe["mode"] in ("inpaint", "img2img")):
+                f["denoise"] = stage.get("denoise", recipe["denoise"])
+            samplers += 1
+        if kind == "KSamplerSelect":
+            f["sampler_name"] = recipe["sampler"]
+        if kind == "RandomNoise":
+            f["noise_seed"] = recipe["seed"]
+        if kind == "BasicScheduler":
+            f.update(steps=recipe["steps"], scheduler=recipe["scheduler"])
+        if kind == "CFGGuider":
+            f["cfg"] = recipe["cfg"]
+        if kind.startswith("Empty") and ("Latent" in kind or "Image" in kind):
+            for name in ("width", "height", "batch_size"):
+                if name in f:
+                    f[name] = recipe["batch" if name == "batch_size" else name]
+        if kind == "LoadImage":
+            loaders.append(f)
+        if kind in ("LoraLoader", "LoraLoaderModelOnly"):
+            item = next(loras, None)
+            if item:
+                f["lora_name"] = item[0]
+                f["strength_model"] = item[1]
+                if "strength_clip" in f:
+                    f["strength_clip"] = item[2] if len(item) > 2 else item[1]
+            else:
+                f["strength_model"] = 0
+                if "strength_clip" in f:
+                    f["strength_clip"] = 0
+        for name, value in f.items():
+            if isinstance(value, str) and (
+                name.endswith("_name") or name in ("image", "filename_prefix")
+            ):
+                path = PureWindowsPath(value)
+                if path.drive or path.is_absolute() or ".." in path.parts:
+                    raise ValueError("工作流含外部檔案路徑：" + name)
+    if missing:
+        raise ValueError("此工作流缺少以下資源，請安裝或在工作流中更換對應項目：\n" + "\n".join(missing))
+    for extra in extras:
+        # Share one model patch between sampling stages that consume the same model.
+        consumers = [n["inputs"] for n in api.values() if isinstance(n["inputs"].get("model"), list)
+                     and ("latent_image" in n["inputs"] or n["class_type"].endswith("Guider"))]
+        clip_strength = extra[2] if len(extra) > 2 else extra[1]
+        loader = "LoraLoader" if clip_strength else "LoraLoaderModelOnly"
+        encoders = [n["inputs"] for n in api.values() if isinstance(n["inputs"].get("clip"), list)
+                    and "TextEncode" in n["class_type"]] if clip_strength else []
+        context = f"配方啟用 {len(items)} 個 LoRA，工作流有 {slots} 個載入節點。無法補接 {extra[0]}："
+        if loader not in schema:
+            raise ValueError(context + f"ComfyUI 未提供 {loader} 節點。")
+        if not consumers:
+            raise ValueError(context + "找不到可接入模型的採樣器或 Guider。")
+        if clip_strength and not encoders:
+            raise ValueError(context + f"CLIP 強度為 {clip_strength}，但找不到可接入 CLIP 的文字編碼器。")
+        patched = {}
+        next_id = max((int(k) for k in api if k.isdecimal()), default=0) + 1
+
+        def patch(model, clip):
+            nonlocal next_id
+            source = (tuple(model), tuple(clip) if clip else ())
+            if source not in patched:
+                key = str(next_id)
+                next_id += 1
+                fields = dict(model=model, lora_name=extra[0], strength_model=extra[1])
+                if clip:
+                    fields.update(clip=clip, strength_clip=clip_strength)
+                api[key] = dict(class_type=loader, inputs=fields)
+                patched[source] = key
+            return patched[source]
+
+        first_model = consumers[0]["model"]
+        first_clip = encoders[0]["clip"] if encoders else None
+        for inputs in consumers:
+            inputs["model"] = [patch(inputs["model"], first_clip), 0]
+        for inputs in encoders:
+            inputs["clip"] = [patch(first_model, inputs["clip"]), 1]
+        canvas = None
+    images = [
+        v
+        for v in (
+            recipe.get("image"),
+            recipe.get("outfit_image"),
+            recipe.get("pose_image"),
+        )
+        if v
+    ]
+    if len(images) > len(loaders):
+        raise ValueError("工作流的圖片插槽數量不足")
+    for f, img in zip(loaders, images):
+        f["image"] = img
+    if not any(n["class_type"] == "SaveImage" for n in api.values()):
+        raise ValueError("工作流需要 SaveImage 輸出節點")
+    return api, canvas

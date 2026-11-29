@@ -1,0 +1,40 @@
+---
+category: 03-generation
+summary: 編排提示詞模板、採樣與批次變體
+keywords: [手動配方, 提示詞模板, 批次變體, seed]
+---
+
+# 手動配方、提示詞模板與批次變體
+
+手動配方可將提示詞分欄編寫、保存模板，並在一次送出時依規則產生多張變體。
+
+## 入口
+
+桌面「功能大廳 → 圖片生成」的 `/desktop/#/generate`，在右上角選「手動配方」。提示詞區的「Prompt Builder」開啟編輯抽屜，變體面板位於同一畫面。
+
+## 使用流程
+
+1. 選模型、角色與採樣參數，再開 Prompt Builder。可填寫 Quality、Identity、Appearance、Outfit、Expression、Action、Environment、Camera、Shot、Lighting、Style、Negative 十二欄。套用角色設定時，系統把角色核心與負向提示詞填入 Identity 和 Negative。
+2. 可將目前各欄存成具名模板。載入模板時優先沿用編輯中的 Identity。按組合後，系統按欄位順序重寫主提示詞；只有 Negative 有內容時才更新負向提示詞。
+3. 在變體面板輸入各張要追加的文字與任務數，設定每批張數。送出時把每個變體接在主提示詞後，按「變體任務數 × 每批張數」展開，為每張建立一筆任務。
+4. 手動配方送到 `POST /api/desktop`（`op=queueRound`）後，依回傳的 job ID 建立本輪結果。可以從生成頁或任務監控查看每張進度。
+
+在局部重繪模式選好來源圖後，按「繪製遮罩」可用筆刷標記重繪範圍。按取消或 Esc 會收起視窗並保留原來源圖。按「套用遮罩」會等待 PNG 上傳成功，再收起視窗並更新配方，上傳失敗時保留筆跡供重試。[桌面彈窗退場](../02-interfaces/motion.md)
+
+## 資料與其他功能的關聯
+
+從參考資源帶入後，「工作流」選單中的結構描述與「內建配方」會標示目前配方的模型。重選同一個結構描述會保留模型與採樣設定；改選已存工作流則套用該版本的設定。
+
+桌面模板由 `POST /api/desktop`（`op=meta`）保存於 `workspace/database/studio.sqlite` 的 `desktop_meta` 表，鍵為 `kind=templates, id=all`。生成任務寫入同一資料庫的 `records(kind=job)`。角色檔案提供核心提示詞；對話與手動介面共用目前配方。一般網頁版模板的歸屬另見[儲存說明](../01-architecture/storage.md)。
+
+## 限制與已知問題
+
+每個變體在介面可設 1 至 20 筆任務，展開後每輪上限 128 張，主提示詞須有內容。指定非負 seed 時，第一張用該值，之後逐張加一。要以**完全相同的 seed** 比較不同提示詞，可分次送出單張，或使用符合需求的[固定種子版本比較](comparison.md)。
+
+## 程式入口
+
+[手動配方畫面](../../desktop/ui/src/components/generate/GenManual.vue)、[提示詞編輯器](../../desktop/ui/src/components/generate/GenBuilder.vue)、[變體展開與送出](../../desktop/ui/src/data/generateStore.ts)、[模板同步](../../desktop/ui/src/data/catalog.ts)、[後端操作](../../backend/desktop_api.py)。
+
+提示詞模板的變更會更新其他分頁的模板清單。已選工作流保留版本 ID，若該版本已移除，需重新選擇再排程。
+
+桌面提示詞標籤支援半形逗號、全形逗號與換行，會去除前後空白及空項目。試產差異比對、素材標籤、LoRA 觸發詞及參考作品的正向標籤沿用相同規則。

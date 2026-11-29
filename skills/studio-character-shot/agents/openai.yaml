@@ -1,0 +1,4 @@
+interface:
+  display_name: "角色工作室 · 分鏡與產圖"
+  short_description: "依角色和參考圖撰寫場景、姿勢、光影與鏡頭提示詞，配置採樣並驗證出圖"
+  default_prompt: "用 $studio-character-shot 為我的角色設計一個具體鏡頭，給我完整提示詞與採樣參數，並在本機生成首張試稿。"

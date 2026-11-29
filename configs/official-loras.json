@@ -1,0 +1,14 @@
+[
+  {
+    "path": "loras/anima-greg-rutkowski-style.safetensors",
+    "sha256": "3251ae0bf2771d7957b3aad251827dc5de716fd3c5911444d981045af5c82e11",
+    "url": "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/resolve/218b5466a07e8a79328dd8b73ff810706d73cb86/anima-greg-rutkowski-style.safetensors",
+    "architecture": "Anima"
+  },
+  {
+    "path": "loras/anima-highres-aesthetic-boost.safetensors",
+    "sha256": "db5b2dcc4e1afa215058b7a85fb9377124c2e9aabd48c25e595af7199207c299",
+    "url": "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/resolve/218b5466a07e8a79328dd8b73ff810706d73cb86/anima-highres-aesthetic-boost.safetensors",
+    "architecture": "Anima"
+  }
+]

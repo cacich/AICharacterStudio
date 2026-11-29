@@ -1,0 +1,32 @@
+[
+  {
+    "path": "diffusion_models/anima-base-v1.0.safetensors",
+    "sha256": "bd43b7cffe1ed1153d9c41e7beb2f18cb1273eafbaa3af3edd6a173dc90a006e",
+    "url": "https://huggingface.co/circlestone-labs/Anima/resolve/6e0b2da2112573380abfb6a1435a60a994b254f2/split_files/diffusion_models/anima-base-v1.0.safetensors",
+    "architecture": "Anima"
+  },
+  {
+    "path": "text_encoders/qwen_3_06b_base.safetensors",
+    "sha256": "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba",
+    "url": "https://huggingface.co/circlestone-labs/Anima/resolve/6e0b2da2112573380abfb6a1435a60a994b254f2/split_files/text_encoders/qwen_3_06b_base.safetensors",
+    "architecture": "Anima"
+  },
+  {
+    "path": "vae/qwen_image_vae.safetensors",
+    "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+    "url": "https://huggingface.co/circlestone-labs/Anima/resolve/6e0b2da2112573380abfb6a1435a60a994b254f2/split_files/vae/qwen_image_vae.safetensors",
+    "architecture": "Anima"
+  },
+  {
+    "path": "loras/anima_ref_adapter_v2_r64.safetensors",
+    "sha256": "71dda6079e18d354e16e3347bc49a9b710afd9495c378efbb833d30cac9cb81b",
+    "url": "https://huggingface.co/ElectronGirl/anima-ref-adapter/resolve/b729afd0c3307f27438df42697ccafaecf051d26/anima_ref_adapter_v2_r64.safetensors",
+    "architecture": "Anima"
+  },
+  {
+    "path": "loras/ANIFR_V1.1.safetensors",
+    "sha256": "1d3079ad8f6feba40da19701f6c2b6959ace273cbe827882a74324edb8767cb9",
+    "url": "https://civitai.com/api/download/models/3474823?fileId=3379759",
+    "architecture": "Anima"
+  }
+]

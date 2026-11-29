@@ -1,0 +1,25 @@
+{
+  "id": "anima-base-v1",
+  "architecture": "Anima",
+  "version": "1.0",
+  "base": "anima-base-v1.0.safetensors",
+  "encoder": "qwen_3_06b_base.safetensors",
+  "vae": "qwen_image_vae.safetensors",
+  "reference": {
+    "file": "anima_ref_adapter_v2_r64.safetensors",
+    "node": "AnimaRefAdapter",
+    "inputs": 1
+  },
+  "workflowModes": [
+    "text",
+    "reference",
+    "img2img",
+    "inpaint"
+  ],
+  "trainer": {
+    "script": "anima_train_network.py",
+    "module": "networks.lora_anima"
+  },
+  "source": "https://huggingface.co/circlestone-labs/Anima",
+  "license": "CircleStone Labs Non-Commercial License v1.2"
+}
