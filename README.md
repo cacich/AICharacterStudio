@@ -21,6 +21,10 @@
 | 後端 | `backend/`（Go `studio.exe` + Python） | 本機 HTTP／WebSocket、SQLite 目錄與任務佇列，Python 負責業務邏輯與 worker。 |
 | 生成引擎 | ComfyUI（由腳本安裝到 `runtime/`） | 監聽 `127.0.0.1:8189`，只放行 AnimaRef 自訂節點。 |
 
+## 第一次使用
+
+請先讀 **[快速開始](wiki/06-operations/getting-started.md)**。內容包括電腦條件、安裝步驟、選用元件、模型授權、啟動方式，以及從建立角色到訓練第一個 LoRA 的流程。下面是精簡版。
+
 ## 系統需求
 
 - Windows 10／11 x64，以及支援 CUDA 13.0 的 NVIDIA GPU 驅動
@@ -57,6 +61,7 @@ Go 不需要手動安裝，建置腳本會自動下載到 `runtime/go`。
 
 ## 文件
 
+- [快速開始](wiki/06-operations/getting-started.md)：給新使用者的安裝與上手說明。
 - [工作站 wiki 總索引](wiki/README.md)：功能操作、資料流程、API、儲存結構與維運說明，內容隨程式更新。
 - [安裝、建置、啟停與診斷](wiki/06-operations/operations.md)
 - [在另一台電腦重建工作站](wiki/06-operations/migration.md)：換電腦時的安裝順序，以及要從舊電腦搬移的資料。

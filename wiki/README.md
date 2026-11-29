@@ -70,6 +70,7 @@ keywords: [索引, 導覽, 關鍵字]
 
 ## 維運與診斷
 
+- [快速開始](06-operations/getting-started.md) — 新使用者從安裝到第一張圖。
 - [安裝、建置、啟停與診斷](06-operations/operations.md) — 查安裝、建置、啟停與驗證腳本。
 - [在另一台電腦重建工作站](06-operations/migration.md) — 在另一台電腦重建工作站與搬移資料。
 - [任務監控、即時預覽與歷史](06-operations/jobs.md) — 查看任務進度、預覽與歷史重現。
