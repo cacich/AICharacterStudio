@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AnnotationColorPicker from './AnnotationColorPicker.vue'
 
-const props = defineProps<{ src: string; file: string; saveLabel: string; save: (file: File) => Promise<void> }>()
+const props = defineProps<{ src: string; file: string; saveLabel: string; save: (file: File) => Promise<void>
+  /** 另外提供「轉成遮罩重繪」與「標記交給 Gemini」；由父層接手後續流程 */
+  convert?: { mask: (file: File, ratio: number) => Promise<void>; handoff: (file: File) => void } }>()
 const emit = defineEmits<{ cancel: []; saved: []; busy: [value: boolean] }>()
 type Tool = 'pen' | 'ellipse' | 'text'
 type Point = { x: number; y: number }
@@ -154,6 +156,69 @@ function undo(delta: number) {
   count.value = Math.min(total.value, Math.max(0, count.value + delta))
   paint()
 }
+const maskable = computed(() => marks.slice(0, count.value).some(mark => mark.tool !== 'text'))
+
+/**
+ * 把畫筆與畫圈轉成重繪遮罩：輸出原圖，標記範圍挖成透明（和「繪製遮罩」相同的格式）。
+ * 畫圈填滿整個橢圓；畫筆頭尾接近時視為圈選並填滿，否則沿筆跡加粗；文字不算範圍。
+ */
+function maskFile() {
+  const surface = document.createElement('canvas')
+  surface.width = base.naturalWidth
+  surface.height = base.naturalHeight
+  const ctx = surface.getContext('2d')!
+  ctx.drawImage(base, 0, 0)
+  ctx.globalCompositeOperation = 'destination-out'
+  const reach = Math.max(16, Math.hypot(surface.width, surface.height) * 0.012)
+  for (const mark of marks.slice(0, count.value)) {
+    if (mark.tool === 'text') continue
+    const start = mark.points[0]
+    const end = mark.points[mark.points.length - 1]
+    ctx.lineJoin = ctx.lineCap = 'round'
+    ctx.lineWidth = Math.max(mark.width * 3, reach)
+    ctx.beginPath()
+    if (mark.tool === 'ellipse') {
+      ctx.ellipse((start.x + end.x) / 2, (start.y + end.y) / 2, Math.abs(end.x - start.x) / 2, Math.abs(end.y - start.y) / 2, 0, 0, 2 * Math.PI)
+      ctx.fill()
+      ctx.stroke()
+      continue
+    }
+    if (mark.points.length === 1) {
+      ctx.arc(start.x, start.y, ctx.lineWidth, 0, 2 * Math.PI)
+      ctx.fill()
+      continue
+    }
+    ctx.moveTo(start.x, start.y)
+    for (const point of mark.points.slice(1)) ctx.lineTo(point.x, point.y)
+    if (Math.hypot(end.x - start.x, end.y - start.y) <= reach * 4 && mark.points.length > 3) {
+      ctx.closePath()
+      ctx.fill()
+    }
+    ctx.stroke()
+  }
+  return new Promise<File>((resolve, reject) => surface.toBlob(result => result
+    ? resolve(new File([result], props.file.replace(/\.[^.]+$/, '').replace(/-標記$/, '') + '-重繪遮罩.png', { type: 'image/png' }))
+    : reject(Error('無法輸出遮罩')), 'image/png'))
+}
+
+async function toMask() {
+  if (!props.convert || !maskable.value || busy.value || active) return
+  busy.value = true
+  emit('busy', true)
+  try {
+    await props.convert.mask(await maskFile(), base.naturalWidth / base.naturalHeight)
+  } catch (e) { error.value = e instanceof Error ? e.message : String(e) }
+  finally { busy.value = false; emit('busy', false) }
+}
+
+async function toHandoff() {
+  if (!props.convert || !count.value || !canvas.value || busy.value || active) return
+  try {
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.value!.toBlob(result => result ? resolve(result) : reject(Error('無法輸出標記圖')), 'image/png'))
+    props.convert.handoff(new File([blob], props.file.replace(/\.[^.]+$/, '').replace(/-標記$/, '') + '-標記.png', { type: 'image/png' }))
+  } catch (e) { error.value = e instanceof Error ? e.message : String(e) }
+}
+
 async function save() {
   if (!count.value || !canvas.value || busy.value || active) return
   busy.value = true
@@ -180,6 +245,10 @@ async function save() {
     <label>粗細 <input type="range" min="1" max="12" v-model.number="width" aria-label="筆畫粗細" /></label>
     <button type="button" :disabled="count === 0" @click="undo(-1)">復原</button>
     <button type="button" :disabled="count === total" @click="undo(1)">重做</button>
+    <template v-if="convert">
+      <button type="button" :disabled="!ready || !maskable" title="畫筆與畫圈的範圍轉成遮罩，開到手動配方用 Anima 局部重繪" @click="toMask">轉成遮罩重繪</button>
+      <button type="button" :disabled="!ready || !count" title="把標記副本和提示詞範本交給 Gemini 修改" @click="toHandoff">標記交給 Gemini</button>
+    </template>
     <button type="button" @click="emit('cancel')">取消</button>
     <button class="save" type="button" :disabled="!ready || !count" @click="save">{{ busy ? '儲存中…' : saveLabel }}</button>
   </fieldset>

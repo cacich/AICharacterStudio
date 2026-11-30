@@ -58,7 +58,7 @@ keywords: [SQLite, 資料表, 儲存路徑, 檔名]
 | `workspace/characters/<char>/training_runs/<jobId>/` | 訓練 TOML、命令、`console.log`、`character_run/status.json`、sample、權重與訓練 state。 |
 | `workspace/workflows/<id>.json`、`workspace/characters/<char>/workflows/<id>.json` | 桌面全域／網頁角色版本。專案根 `workflows/` 則放內建範例。 |
 | `external_artworks/` | 外部作品原檔和子目錄；桌面新增依 `<整理後的原檔名>-<SHA256前16碼>.<ext>` 命名。索引使用相對路徑。 |
-| `shared_models/` | `diffusion_models/`、`text_encoders/`、`vae/`、`loras/`、`taggers/`。K2 權重使用 `loras/K2/`；訓練註冊名 `character-<jobId>.safetensors`，checkpoint 註冊名 `ckpt-<sha256>.safetensors`。 |
+| `shared_models/` | `diffusion_models/`、`text_encoders/`、`vae/`、`loras/`、`taggers/`、`upscale_models/`（[只放大](../03-generation/upscale.md)用的放大模型，登記在 `configs/upscale-models.json`）。K2 權重使用 `loras/K2/`；訓練註冊名 `character-<jobId>.safetensors`，checkpoint 註冊名 `ckpt-<sha256>.safetensors`。 |
 | `runtime/` | ComfyUI、trainer、個別 Python 環境、Go 執行檔、服務程序紀錄、鎖與日誌。 |
 | WebView2 與 localStorage | Windows profile 位於 `%LOCALAPPDATA%/AICharacterStudio/DesktopWebView`；外觀鍵為 `character-studio-ui:settings`。助手金鑰僅記設定方式，見[助手頁](../03-generation/assistants.md)。 |
 

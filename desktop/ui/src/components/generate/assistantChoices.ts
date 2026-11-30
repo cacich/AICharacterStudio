@@ -6,14 +6,26 @@ export function modelChoices(id: string | undefined, via: 'cli' | 'api' = 'cli')
   switch (id) {
     case 'codex': return ['gpt-6.2-astra', 'gpt-6.2-sol']
     case 'claude': return via === 'cli' ? ['sonnet', 'opus', 'haiku', 'claude-opus-5-5'] : ['claude-opus-5-5', 'claude-sonnet-4-6']
-    case 'gemini': return ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview', 'gemini-2.5-flash']
+    case 'gemini': return via === 'cli'
+      ? ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-pro-orchestrator-neon', 'gemini-pro-orchestrator']
+      : ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview', 'gemini-2.5-flash']
     default: return []
   }
 }
 
-export function effortChoices(id: string | undefined, model: string): string[] {
-  if (id === 'gemini' && !/^gemini-(2\.5-|3)/.test(model)) return []
-  if (id === 'gemini' && model.startsWith('gemini-3-pro')) return ['low', 'high']
+export function effortChoices(id: string | undefined, model: string, via: 'cli' | 'api' = 'cli'): string[] {
+  if (id === 'gemini') {
+    if (via === 'cli') {
+      const m = model.trim().toLowerCase()
+      if (/orchestrator|-(low|medium|high|xhigh|max)$/.test(m)) return []
+      return !m || m === 'gemini-4-neon' || m === 'gemini-4-hydrogen'
+        ? ['low', 'medium', 'high', 'xhigh']
+        : ['low', 'medium', 'high']
+    }
+    if (!/^gemini-(2\.5-|3)/.test(model)) return []
+    if (model.startsWith('gemini-3-pro')) return ['low', 'high']
+    return ['low', 'medium', 'high']
+  }
   const levels = ['low', 'medium', 'high']
   if (id === 'codex') levels.push('xhigh')
   if (id === 'claude') levels.push('max')

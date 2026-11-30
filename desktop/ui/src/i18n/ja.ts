@@ -467,7 +467,7 @@ const ja: Messages = {
       reuse: '画像生成に戻す',
       promote: '学習素材に追加',
       promoted: '学習素材に追加済み',
-      promotedToast: '学習素材にコピーしました',
+      promotedToast: '学習素材に追加し、caption を自動生成しています',
       close: '閉じる',
       prompt: 'プロンプト',
       negative: 'ネガティブプロンプト',

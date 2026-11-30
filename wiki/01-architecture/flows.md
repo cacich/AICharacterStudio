@@ -11,7 +11,7 @@ keywords: [跨功能, 資料流, 交接, 刪除, 重現]
 | 步驟 | 操作與產物 | 下一步如何找到它 |
 | --- | --- | --- |
 | 1. 建立角色 | [角色管理](../04-assets-and-refs/characters.md)儲存作品名稱、角色名稱、trigger、外觀。`records.kind=character` 的 `id` 是角色鍵。 | 素材及任務的 `character` 欄保存此 ID。 |
-| 2. 準備素材 | [訓練素材](../05-training/training-assets.md)匯入原圖，或從[我的產出](../04-assets-and-refs/outputs.md)加入訓練素材。`image` 保存來源、原檔、縮圖、雜湊及 `lineage`。 | 素材審核按圖片 ID 編輯；標註任務只回填建議。 |
+| 2. 準備素材 | [訓練素材](../05-training/training-assets.md)匯入原圖，或從[我的產出](../04-assets-and-refs/outputs.md)加入訓練素材。`image` 保存來源、原檔、縮圖、雜湊及 `lineage`。 | 素材審核按圖片 ID 編輯；標註任務只回填建議，帶 `fillEmpty` 時也填入空白 caption。從我的產出加入的素材會自動排入這種標註任務。 |
 | 3. 核准與分組 | 核對 caption、核准狀態與核心特徵錯誤，選訓練或驗證集。 | [快照](../05-training/datasets.md)使用明確選取的 ID 或角色已核准且勾選納入的圖片。 |
 | 4. 固定資料集 | 後端校驗重複與分割條件，複製圖片、將角色 Trigger 統一置於同名 caption 首位、manifest 和 ZIP，登錄 `snapshot`。 | `job.data.snapshot` 指到這個版本，即使後續再編輯素材也讀取快照副本。 |
 | 5. 訓練與註冊 | [訓練工作台](../05-training/training.md)送出 `task=train`，worker 驗證快照並產生權重。`model` 記錄 `snapshot`、`parent`、`job` 與 `registered`。 | [LoRA 一覽](../05-training/loras.md)及網頁版生成可引用已註冊的檔案，模型架構須符合所選工作流。 |

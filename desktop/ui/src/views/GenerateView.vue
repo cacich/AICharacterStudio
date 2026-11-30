@@ -33,7 +33,7 @@ const bannerMs = computed(() => motionMs('base'))
 
 /* ---------- 其他功能帶過來的資料：進到這頁就消化掉 ---------- */
 watch(
-  () => [handoff.generate, handoff.generateLora, handoff.generateCharacter, handoff.generateWorkflow],
+  () => [handoff.generate, handoff.generateLora, handoff.generateCharacter, handoff.generateWorkflow, handoff.generateInpaint],
   () => gen.consumeHandoff(),
   { immediate: true },
 )

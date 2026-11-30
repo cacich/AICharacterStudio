@@ -80,10 +80,13 @@ Studio 的網址是 `http://127.0.0.1:8190`。Go 檢查 Host；帶 Origin 的請
 | `inspectFlow`、`flowList` | 單圖解析用 `json`（字串）；清單無參數 | 回結構、技術、圖與參數，或掃已存版本。 |
 | `referenceGallery` | `kind=pose/outfit` | 從本機取得所有來源的索引、已匯入圖片 ID 及尺寸。 |
 | `referenceGalleryImport` | `kind,key`，或 `bytes,name,library,category,keywords` | 將單張檔案附到項目或新增本機素材；內建項目可按 ID 從固定原站取單張，返回全域參考 ID。 |
+| `upscale` | `id,scale` | 為角色圖片建立只放大的生成任務（`baseModel=upscale`，倍率 2 或 4），回 job ID。 |
+| `handoffContext` | `id` | 回圖片所屬角色的名稱、作品與試產對照的原作圖，供交給 Gemini 使用。 |
+| `importRefined` | `id,bytes,name,tool,template` | 把外部工具修好的圖存成同角色的 Corrected 素材，記 `refinedFrom`，並排入 `fillEmpty` 的 WD14 任務。 |
 | `upload`、`slot` | `slot,character` 與 `bytes`／`ref`／`id` | 由上傳、外部作品或既有圖片建立附件、角色、來源、服裝或姿勢參考，回可引用的 ID。 |
 | `registerCheckpoint` | `parent,file` | 查既有子版本，必要時交給 `checkpointModel`。 |
 | `cull` | `id,state` | 將生成產出整理狀態設為 `new/keep/trash`。 |
-| `promote` | `id` | 將產出複製為獨立的 Synthetic 訓練素材，回新或既有的素材 ID。 |
+| `promote` | `id` | 將產出複製為獨立的 Synthetic 訓練素材，回新或既有的素材 ID。新建素材時同時排入 `fillEmpty` 的 WD14 標註任務。 |
 | `moveImages` | `character,ids,target`，可選 `source`（`Official/Others/Synthetic/Corrected`） | 把訓練素材移到 `target` 角色或另一個來源資料夾：複製原檔與縮圖、核對雜湊、更新紀錄，caption 中舊角色的 Trigger 換成新的並清除 `included`；舊檔排入清理，回 `moved,pendingFiles`。生成產出與有進行中任務使用的圖片整筆拒絕。 |
 | `moveOutputs` | `ids`（生成產出圖片 ID）、`target`（角色 ID） | 把產出所屬的整個生成任務與其所有圖片歸到 `target`：圖檔複製到新角色資料夾並核對雜湊，舊檔排入 `image_cleanup`，任務紀錄改歸新角色；配方 `jobs/<任務>/recipe.json` 不動。拒絕非產出、排隊／執行中的任務與自由創作角色。回傳 `jobs`、`images`、`pendingFiles`。 |
 | `removeCharacter` | `id` | 檢查跨角色引用、更新相關對話，回刪除狀態、受影響對話與待清理檔案數。 |

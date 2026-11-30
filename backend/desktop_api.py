@@ -743,6 +743,55 @@ def dispatch(p, s):
                 },
             )
             s.update(row["id"], dict(d, promoted=target), row["status"])
+            # 新加入的素材 caption 一定是空的：直接排入 WD14，完成時由 worker 把建議填進 caption
+            s.action("enqueue", {"task": "tag", "character": row["character"], "ids": [target], "fillEmpty": True})
+            return target
+        if op == "upscale":
+            # 只放大不重畫：建立一般生成任務，成品歸到來源圖所屬角色的我的產出
+            row = s.get(p["id"], "image")
+            if not row["character"]:
+                raise ValueError("這張圖不屬於任何角色，無法放大")
+            return s.action("enqueue", {
+                "character": row["character"], "task": "generate", "baseModel": s.UPSCALE,
+                "reference": row["id"], "referenceCharacter": row["character"], "scale": p.get("scale"),
+                "prompt": "", "workflowLabel": f"放大 ×{p.get('scale')}",
+            })
+        if op == "handoffContext":
+            # 交給外部圖像工具（Gemini）時要一起附上的角色資料與原作圖
+            from character_test import reference_ids
+            row = s.get(p["id"])
+            if row["kind"] != "image" or not row["character"]:
+                return {"character": None, "references": []}
+            character = s.get(row["character"], "character")["data"]
+            refs = []
+            for key in reference_ids(s, row["character"]):
+                if key == row["id"]:
+                    continue
+                d = s.get(key, "image")["data"]
+                refs.append({"id": key, "name": d.get("name", ""), "width": d.get("width", 0), "height": d.get("height", 0)})
+            return {"character": {"id": row["character"], "name": character.get("name", ""), "game": character.get("game", ""),
+                                  "trigger": character.get("trigger", "")}, "references": refs}
+        if op == "importRefined":
+            # 外部工具修好的圖：存成同角色的「修正」訓練素材，記住從哪張圖修來，並自動填 caption
+            import base64
+            from tempfile import NamedTemporaryFile
+            from pathlib import Path as FilePath
+            row = s.get(p["id"], "image")
+            if not row["character"]:
+                raise ValueError("這張圖不屬於任何角色，請改到訓練素材匯入")
+            tool = str(p.get("tool") or "Gemini")[:40]
+            with NamedTemporaryFile(dir=s.WORK, delete=False) as f:
+                path = FilePath(f.name)
+                f.write(base64.b64decode(p["bytes"], validate=True))
+            try:
+                target = s.image_record(
+                    row["character"], path, str(p.get("name") or "refined.png")[:120], "Corrected",
+                    f"{tool} 精修，來源 {row['data'].get('name') or row['id']}",
+                    {"refinedFrom": row["id"], "refineTool": tool, "refineTemplate": str(p.get("template") or "")[:40]},
+                )
+            finally:
+                path.unlink(missing_ok=True)
+            s.action("enqueue", {"task": "tag", "character": row["character"], "ids": [target], "fillEmpty": True})
             return target
         if op == "moveOutputs":
             from image_move import move_outputs

@@ -467,7 +467,7 @@ const zhCN: Messages = {
       reuse: '带回图片生成',
       promote: '加入训练素材',
       promoted: '已加入训练素材',
-      promotedToast: '已复制一份到训练素材',
+      promotedToast: '已加入训练素材，正在自动填 caption',
       close: '关闭',
       prompt: '提示词',
       negative: '负向提示词',

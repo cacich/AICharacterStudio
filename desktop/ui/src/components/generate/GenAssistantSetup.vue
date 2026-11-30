@@ -22,16 +22,19 @@ let timer = 0
 const SUGGEST: Record<string, { cli: string; api: string }> = {
   claude: { cli: 'claude', api: 'https://api.anthropic.com/v1/messages' },
   codex: { cli: 'codex', api: 'https://api.openai.com/v1/responses' },
-  gemini: { cli: 'gemini', api: 'https://generativelanguage.googleapis.com/v1beta' },
+  gemini: { cli: 'agy', api: 'https://generativelanguage.googleapis.com/v1beta' },
 }
 
 const modelChoices = computed(() => listModels(assistant.value?.id, draft.via))
-const effortChoices = computed(() => listEfforts(assistant.value?.id, draft.model))
+const effortChoices = computed(() => listEfforts(assistant.value?.id, draft.model, draft.via))
 watch(effortChoices, levels => { if (!levels.includes(draft.effort)) draft.effort = '' })
 
 watch(assistant, async (value) => {
   if (!value) return
-  Object.assign(draft, { name: value.name, model: value.model || '', effort: value.effort || '', via: value.via, target: value.target || SUGGEST[value.id]?.[value.via] || '' })
+  const target = value.id === 'gemini' && value.via === 'cli' && (!value.target || value.target === 'gemini')
+    ? SUGGEST.gemini.cli
+    : value.target || SUGGEST[value.id]?.[value.via] || ''
+  Object.assign(draft, { name: value.name, model: value.model || '', effort: value.effort || '', via: value.via, target })
   test.value = 'idle'
   await nextTick()
   first.value?.focus()
@@ -43,7 +46,8 @@ function setVia(via: 'cli' | 'api') {
   if (draft.via === via) return
   // 換連線方式時，還沒改過的預設值跟著換
   const suggest = SUGGEST[genUi.setup ?? '']
-  if (!draft.target || draft.target === suggest?.[draft.via]) draft.target = suggest?.[via] ?? ''
+  const isDefaultTarget = !draft.target || draft.target === suggest?.[draft.via] || (genUi.setup === 'gemini' && draft.via === 'cli' && draft.target === 'gemini')
+  if (isDefaultTarget) draft.target = suggest?.[via] ?? ''
   draft.model = ''
   draft.effort = ''
   draft.via = via

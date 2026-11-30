@@ -73,6 +73,8 @@ cd AICharacterStudio
 
 K2 LoRA 不在安裝腳本內，可以從「參考資源」安裝，或自行放到 `shared_models/loras/K2/`。
 
+大圖的「放大 ×2／×4」需要放大模型 4x-AnimeSharp（約 33 MB，授權 CC BY-NC-SA 4.0，不可商用），也不在安裝腳本內。從 `configs/upscale-models.json` 記載的網址下載 `4x-AnimeSharp.safetensors`，放到 `shared_models/upscale_models/`。[只放大不重畫](../03-generation/upscale.md)
+
 接著準備桌面版，兩種方式擇一：
 
 - **下載**：從 GitHub repo 的 Releases 下載 `AICharacterStudio-Windows-x64.zip`，解壓到專案根目錄，得到 `Windows版/`。需要 .NET Desktop Runtime 6 以上。
@@ -122,7 +124,7 @@ ComfyUI 不用手動開啟，生成任務開始時，工作站會自動啟動它
 
 支援 Codex、Claude 與 Gemini，各有兩種連線方式：
 
-- **CLI 模式**：先在電腦上安裝並登入該供應商的命令列工具，再在助手設定選擇 CLI。
+- **CLI 模式**：先在電腦上安裝並登入該供應商的命令列工具（Gemini 使用 Antigravity CLI `agy`），再在助手設定選擇 CLI。
 - **API 模式**：在啟動 Studio 的環境設定 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY` 或 `GEMINI_API_KEY`。
 
 金鑰只存在你的電腦環境裡，工作站不會寫入專案檔案。使用助手時，你的提示詞與附加圖片會送到所選的供應商。詳見[AI 協作助手](../03-generation/assistants.md)。

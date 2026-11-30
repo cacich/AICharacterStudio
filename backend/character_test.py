@@ -65,6 +65,11 @@ def _reference_ids(s, char, data):
     return [key for key in refs if _image(s, char, key)][:MAX_REFS]
 
 
+def reference_ids(s, char):
+    """試產對照目前的原作圖；沒設定過時用立繪。"""
+    return _reference_ids(s, char, _read(s.db, char))
+
+
 def _round(data, key):
     return next((r for r in data["rounds"] if r.get("id") == key), None)
 

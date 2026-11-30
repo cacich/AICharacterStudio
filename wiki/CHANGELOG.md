@@ -8,6 +8,36 @@ keywords: [歷史, 變更紀錄, 更新]
 
 最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
 
+## 2026-12-01｜剛完成的圖誤判成已移除、舊失敗反覆跳提示
+
+圖片生成完成後，該張會短暫變成錯誤「成品已移除」，但圖其實已正常產出。原因是只讀進度的輪詢先看到任務完成，成品圖片紀錄要等下一次同步才進目錄，期間就被判成成品已刪除；這也可能讓等待全部完成的 AI 檢討提早開始。現在輪詢看到的成品 ID 會先記為匯入中，讀過圖片紀錄後還找不到才標成已移除。
+
+另外，每次開啟工具或重新整理，左下角都會重跳舊對話裡失敗任務的錯誤（例如已取消生成、工作流 LoRA 載入節點不足）。這是因為失敗訊息不隨對話保存，每次載入都被當成新失敗。現在只有在畫面上看著任務從排隊或執行中轉為失敗時才跳提示，舊失敗只標在該張圖上。[圖片生成](03-generation/generation.md)
+
+## 2026-12-01｜Gemini CLI 模式改由 Antigravity CLI（`agy`）呼叫
+
+原本的個人版 Gemini CLI（Code Assist）已停止支援，使用者無法透過舊 `gemini` 指令連線。將 Gemini 助手的本機 CLI 模式改為呼叫 Antigravity CLI（`agy`）：
+
+- **自動探索與相容性**：後端自動搜尋 PATH 與 `%LOCALAPPDATA%\agy\bin\agy.exe`，並相容既有資料庫中尚未更新的 `target="gemini"` 設定；設定視窗的 CLI 預設指令改為 `agy`。
+- **呼叫協定與權限隔離**：改以 `agy --input-format stream-json --output-format stream-json --disable-slash-commands` 傳送長提示詞與解析結果，並透過 `--settings` 禁止指令執行、寫檔與存取暫存目錄外檔案，有附圖時僅允許以 `read_file` 讀取暫存參考圖。
+- **模型與推理強度**：CLI 模型清單更新為 `gemini-4-neon`、`gemini-4-carbon`、`gemini-4-hydrogen` 與 Orchestrator 系列，角色 AI 填寫與試產比對預設帶入 `gemini-4-neon`（`high`），支援 `low`／`medium`／`high`／`xhigh`，並在選擇 Orchestrator 或已固定強度的模型 slug 時避免傳送衝突的 `--effort`。
+
+[AI 協作助手](03-generation/assistants.md) · [快速開始](06-operations/getting-started.md)
+
+## 2026-11-30｜只放大、標記轉遮罩重繪與交給 Gemini
+
+冷門角色沒有 LoRA，產出常和原作有落差，需要能精修再收進訓練資料。這次在桌面共用檢視器加入三項功能：
+
+- **放大 ×2／×4**：新增 `baseModel=upscale` 的生成任務，用 4x-AnimeSharp 放大，不經過擴散採樣，畫風不變；成品進我的產出。放大後超過 50 MP 會被拒絕。ComfyUI 的放大節點在動態顯存載入下一張 832 × 1216 要 6 分多鐘，所以改由 worker 直接以 spandrel 分塊放大，同一張約 5 秒。新增 `configs/upscale-models.json`，`paths.yaml` 登記 `upscale_models`。
+- **標記轉遮罩重繪**：標記工具的「轉成遮罩重繪」把畫筆與畫圈轉成透明遮罩，開到手動配方的 Anima 局部重繪，並帶入原圖提示詞與角色。內建局部重繪改為遮罩外擴後重繪，再用柔邊遮罩貼回原圖，遮罩外的像素不再被 VAE 重新編碼。
+- **交給 Gemini**：視窗列出圖片、角色原作與四種提示詞範本（依原作修正、依標記修改、三視圖設定稿、元素拆解設定集），複製後貼到本機 Gemini；修好的圖貼回後存成同角色的修正素材，記住來源圖並自動填 caption。剪貼簿無法寫入時改為下載圖片或選取提示詞。
+
+生成 worker 的模型核對與成品登錄抽成共用函式，放大與一般生成共用。另外修正新對話草稿重設時，多人場景的其他出場角色與工作流 ID 沒有清掉，帶入的新對話會殘留上一次的角色。[只放大不重畫](03-generation/upscale.md) · [交給 Gemini 精修](03-generation/gemini-handoff.md) · [圖片標記](04-assets-and-refs/image-annotations.md) · [手動配方](03-generation/manual-recipe.md) · [圖片生成](03-generation/generation.md) · [大圖縮放](02-interfaces/image-zoom.md) · [桌面設定與圖片檢視](02-interfaces/settings.md) · [後端 API](02-interfaces/api.md) · [資料表與儲存](01-architecture/storage.md) · [原始碼導覽](01-architecture/source-map.md) · [訓練素材](05-training/training-assets.md) · [快速開始](06-operations/getting-started.md) · [待確認事項](06-operations/issues.md) · [總索引](README.md)
+
+## 2026-11-30｜加入訓練素材時自動填 caption
+
+從我的產出按「加入訓練素材」原本只複製圖片，caption 要再到訓練素材手動補齊。現在新建素材時，後端同時排入一個帶 `fillEmpty` 的 WD14 標註任務，完成後直接把建議寫進空白的 caption；同一張產出重複加入不會再排任務。提示文字改為「已加入訓練素材，正在自動填 caption」。原因是精修後的產出要能更快收進訓練資料。[我的產出與挑片](04-assets-and-refs/outputs.md) · [訓練素材與標註](05-training/training-assets.md) · [跨功能流程](01-architecture/flows.md) · [後端 API 一覽](02-interfaces/api.md)
+
 ## 2026-11-30｜以 GPL-3.0 開源，模型可只裝單一組
 
 專案以 GPL-3.0 授權開源，根目錄新增 `LICENSE`，README 與快速開始都說明授權範圍不含模型權重。安裝說明原本把 Anima 列為必裝。實際上三組生成模型的安裝與驗證彼此獨立，所以改成至少安裝一組即可，並列出各組的安裝指令、大小與可用功能。只裝 Krea 2 Turbo 時，參考圖、圖生圖、遮罩重繪、LoRA 訓練與 WD14 標註都無法使用。[快速開始](06-operations/getting-started.md) · [專案 README](../README.md)

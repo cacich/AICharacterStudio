@@ -242,6 +242,27 @@ def apply_character_defaults(p, profile):
 
 
 
+UPSCALE = "upscale"
+UPSCALE_SCALES = (2, 4)
+
+
+def upscale_request(p, char):
+    """驗證只放大任務：來源必須是該角色的圖片，輸出不超過匯入上限 50 MP。"""
+    models = model_config(ROOT, "upscale-models.json")
+    key = p.setdefault("upscaleModel", next(iter(models)))
+    if key not in models:
+        raise ValueError("未知的放大模型")
+    if p.get("scale") not in UPSCALE_SCALES:
+        raise ValueError("放大倍率只能是 2 或 4")
+    p["mode"] = UPSCALE
+    source = get(p.get("reference"), "image", p.get("referenceCharacter") or char)
+    width, height = source["data"].get("width") or 0, source["data"].get("height") or 0
+    if width * height * p["scale"] ** 2 > 50000000:
+        raise ValueError(f"放大後約 {width * p['scale']} × {height * p['scale']}，超過 50 MP 上限，請改用較小倍率")
+    p.update(width=width * p["scale"], height=height * p["scale"])
+    return source
+
+
 def generation_references(p, char):
     refs = {}
     mode = p.get("mode", "text")
@@ -680,6 +701,9 @@ def action(op, p, *, use_character_defaults=True):
         if p["task"] == "train":
             snap=get(p["snapshot"],"snapshot")
             if snap["character"]!=char and not snap["data"].get("imageIds"): raise ValueError("快照所屬角色不符")
+        if p["task"] == "generate" and p.get("baseModel") == UPSCALE:
+            upscale_request(p, char)
+            return save("job", char, p, "queued")
         if p["task"] == "generate":
             if p.get("workflowId"):
                 wf=get(p["workflowId"],"workflow")["data"]

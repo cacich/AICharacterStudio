@@ -11,33 +11,13 @@ REF = PROFILE["reference"]["file"]
 STYLE = "anima-greg-rutkowski-style.safetensors"
 BOOST = "anima-highres-aesthetic-boost.safetensors"
 NEGATIVE = "worst quality, low quality, blurry, jpeg artifacts, artist name"
+# 局部重繪：遮罩外擴與柔邊的像素數
+INPAINT_GROW = 6
+INPAINT_FEATHER = 12
 
 
-def build(
-    *,
-    prompt,
-    base_model="anima",
-    negative=NEGATIVE,
-    mode="text",
-    image="reference.png",
-    outfit_image=None,
-    pose_image=None,
-    pose_denoise=0.78,
-    seed=42,
-    width=512,
-    height=512,
-    steps=30,
-    cfg=4.5,
-    sampler="er_sde",
-    scheduler="simple",
-    batch=1,
-    denoise=0.65,
-    loras=(),
-    guidance=4.5,
-    reference_strength=1.0,
-    refinement=None,
-    output="studio/image",
-):
+def _graph():
+    """Return the API dict, canvas nodes/links and a node() helper that fills both."""
     api, nodes, links = {}, [], []
 
     def node(kind, position, widgets, connections=(), outputs=(), widget_values=None):
@@ -72,6 +52,49 @@ def build(
             }
         )
         return index
+
+    return api, nodes, links, node
+
+
+def _canvas(nodes, links):
+    return {
+        "last_node_id": len(nodes),
+        "last_link_id": len(links),
+        "nodes": nodes,
+        "links": links,
+        "groups": [],
+        "config": {},
+        "extra": {},
+        "version": 0.4,
+    }
+
+
+def build(
+    *,
+    prompt,
+    base_model="anima",
+    negative=NEGATIVE,
+    mode="text",
+    image="reference.png",
+    outfit_image=None,
+    pose_image=None,
+    pose_denoise=0.78,
+    seed=42,
+    width=512,
+    height=512,
+    steps=30,
+    cfg=4.5,
+    sampler="er_sde",
+    scheduler="simple",
+    batch=1,
+    denoise=0.65,
+    loras=(),
+    guidance=4.5,
+    reference_strength=1.0,
+    refinement=None,
+    output="studio/image",
+):
+    api, nodes, links, node = _graph()
 
     profile = GENERATION_MODELS[base_model] if base_model != "anima" else None
     if profile and (mode != "text" or outfit_image or pose_image or (loras and base_model != "krea2-turbo")):
@@ -208,11 +231,14 @@ def build(
             ["LATENT"],
         )
         if mode == "inpaint":
+            # 遮罩略為外擴，讓重繪範圍蓋過筆刷邊緣；解碼後再用柔邊遮罩把結果貼回原圖
+            grown = node("GrowMask", (x, 1130), {"expand": INPAINT_GROW, "tapered_corners": True},
+                         [("mask", source, 1, "MASK")], ["MASK"])
             latent = node(
                 "SetLatentNoiseMask",
                 (x, 940),
                 {},
-                [("samples", latent, 0, "LATENT"), ("mask", source, 1, "MASK")],
+                [("samples", latent, 0, "LATENT"), ("mask", grown, 0, "MASK")],
                 ["LATENT"],
             )
     else:
@@ -262,23 +288,25 @@ def build(
         x += 370
         decoded = node("VAEDecode", (x+740, 240), {},
                        [("samples", sampled, 0, "LATENT"), ("vae", vae, 0, "VAE")], ["IMAGE"])
+    if mode == "inpaint":
+        drawn = node("MaskToImage", (x + 740, 520), {}, [("mask", grown, 0, "MASK")], ["IMAGE"])
+        blurred = node("ImageBlur", (x + 740, 700), {"blur_radius": INPAINT_FEATHER, "sigma": INPAINT_FEATHER / 2},
+                       [("image", drawn, 0, "IMAGE")], ["IMAGE"])
+        soft = node("ImageToMask", (x + 740, 880), {"channel": "red"}, [("image", blurred, 0, "IMAGE")], ["MASK"])
+        decoded = node(
+            "ImageCompositeMasked", (x + 1110, 520),
+            {"x": 0, "y": 0, "resize_source": False},
+            [("destination", source, 0, "IMAGE"), ("source", decoded, 0, "IMAGE"), ("mask", soft, 0, "MASK")],
+            ["IMAGE"],
+        )
+        x += 370
     node(
         "SaveImage",
         (x + 1110, 240),
         {"filename_prefix": output},
         [("images", decoded, 0, "IMAGE")],
     )
-    canvas = {
-        "last_node_id": len(nodes),
-        "last_link_id": len(links),
-        "nodes": nodes,
-        "links": links,
-        "groups": [],
-        "config": {},
-        "extra": {},
-        "version": 0.4,
-    }
-    return api, canvas
+    return api, _canvas(nodes, links)
 
 
 if __name__ == "__main__":

@@ -30,7 +30,7 @@ Go HTTP 與 Python 目錄、執行器、工作流和媒體處理。
 
 模型與 Python 環境設定；檔案用途見[操作頁](../06-operations/operations.md)。
 
-[reference-galleries](../../configs/reference-galleries)、[anima-base-v1.json](../../configs/anima-base-v1.json)、[comfy-env.constraints.txt](../../configs/comfy-env.constraints.txt)、[generation-models.json](../../configs/generation-models.json)、[krea-loras.json](../../configs/krea-loras.json)、[models.json](../../configs/models.json)、[official-loras.json](../../configs/official-loras.json)、[paths.yaml](../../configs/paths.yaml)、[tagger.json](../../configs/tagger.json)、[trainer-env.constraints.txt](../../configs/trainer-env.constraints.txt)。
+[reference-galleries](../../configs/reference-galleries)、[anima-base-v1.json](../../configs/anima-base-v1.json)、[comfy-env.constraints.txt](../../configs/comfy-env.constraints.txt)、[generation-models.json](../../configs/generation-models.json)、[krea-loras.json](../../configs/krea-loras.json)、[models.json](../../configs/models.json)、[official-loras.json](../../configs/official-loras.json)、[paths.yaml](../../configs/paths.yaml)、[tagger.json](../../configs/tagger.json)、[upscale-models.json](../../configs/upscale-models.json)、[trainer-env.constraints.txt](../../configs/trainer-env.constraints.txt)。
 
 ## `desktop/`
 
@@ -54,7 +54,7 @@ Vue 啟動、共用樣式、根視圖與型別。
 
 ## `desktop/ui/src/components/`
 
-[AccentPicker.vue](../../desktop/ui/src/components/AccentPicker.vue)、[ErrorDetails.vue](../../desktop/ui/src/components/ErrorDetails.vue)、[FeatureArt.vue](../../desktop/ui/src/components/FeatureArt.vue)、[FeatureCard.vue](../../desktop/ui/src/components/FeatureCard.vue)、[ImageAnnotationEditor.vue](../../desktop/ui/src/components/ImageAnnotationEditor.vue)、[ImageContextMenu.vue](../../desktop/ui/src/components/ImageContextMenu.vue)、[ImagePreview.vue](../../desktop/ui/src/components/ImagePreview.vue)、[LobbyView.vue](../../desktop/ui/src/components/LobbyView.vue)、[OutputViewer.vue](../../desktop/ui/src/components/OutputViewer.vue)、[SettingsPanel.vue](../../desktop/ui/src/components/SettingsPanel.vue)、[TaskToasts.vue](../../desktop/ui/src/components/TaskToasts.vue)（右下角任務完成通知）、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)。
+[AccentPicker.vue](../../desktop/ui/src/components/AccentPicker.vue)、[ErrorDetails.vue](../../desktop/ui/src/components/ErrorDetails.vue)、[FeatureArt.vue](../../desktop/ui/src/components/FeatureArt.vue)、[FeatureCard.vue](../../desktop/ui/src/components/FeatureCard.vue)、[GeminiHandoff.vue](../../desktop/ui/src/components/GeminiHandoff.vue)（交給 Gemini 精修）、[ImageAnnotationEditor.vue](../../desktop/ui/src/components/ImageAnnotationEditor.vue)、[ImageContextMenu.vue](../../desktop/ui/src/components/ImageContextMenu.vue)、[ImagePreview.vue](../../desktop/ui/src/components/ImagePreview.vue)、[LobbyView.vue](../../desktop/ui/src/components/LobbyView.vue)、[OutputViewer.vue](../../desktop/ui/src/components/OutputViewer.vue)、[SettingsPanel.vue](../../desktop/ui/src/components/SettingsPanel.vue)、[TaskToasts.vue](../../desktop/ui/src/components/TaskToasts.vue)（右下角任務完成通知）、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)。
 
 ## `desktop/ui/src/components/assets/`
 

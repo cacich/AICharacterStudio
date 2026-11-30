@@ -467,7 +467,7 @@ const en: Messages = {
       reuse: 'Back to Generate',
       promote: 'Add to training assets',
       promoted: 'In training assets',
-      promotedToast: 'Copied to training assets',
+      promotedToast: 'Added to training assets; auto-captioning',
       close: 'Close',
       prompt: 'Prompt',
       negative: 'Negative prompt',

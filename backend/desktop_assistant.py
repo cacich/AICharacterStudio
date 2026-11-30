@@ -69,12 +69,29 @@ def assistant_options(cfg):
     effort = cfg.get("effort") or ""
     if model and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}", model):
         raise ValueError("請輸入有效的模型 ID")
-    levels = {"codex": ("low", "medium", "high", "xhigh"),
-              "claude": ("low", "medium", "high", "max"),
-              "gemini": ("low", "medium", "high")}
+    levels = {
+        "codex": ("low", "medium", "high", "xhigh"),
+        "claude": ("low", "medium", "high", "max"),
+        "gemini": ("low", "medium", "high", "xhigh") if cfg.get("via") != "api" else ("low", "medium", "high"),
+    }
     if effort and effort not in levels[cfg["id"]]:
         raise ValueError("此助手不支援所選的推理強度")
     return model, effort
+
+
+def agy_stream_result(output):
+    result = None
+    for line in output.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict) and event.get("event") == "result" and isinstance(event.get("result"), dict):
+            result = event["result"]
+    return result
 
 
 def gemini_thinking(model, effort):
@@ -144,25 +161,30 @@ def cli_command(kind, target, root):
     home = Path.home()
     local = Path(os.environ.get("LOCALAPPDATA", home / "AppData/Local"))
     roaming = Path(os.environ.get("APPDATA", home / "AppData/Roaming"))
+    binary = "agy" if kind == "gemini" else kind
+    default_targets = {"gemini", "agy"} if kind == "gemini" else {kind}
     choices = []
-    if target and target != kind:
+    if target and target.casefold() not in default_targets:
         custom = Path(target)
         if not custom.is_absolute() or custom.name.casefold() not in {
-            kind + ".exe",
-            kind + ".cmd",
+            binary + ".exe",
+            binary + ".cmd",
         }:
             raise ValueError("請輸入 CLI 名稱或對應執行檔的完整路徑")
         if not custom.is_file():
-            raise ValueError(f"指定的 {kind} CLI 路徑不存在或無法讀取：{custom}。請更新助手設定中的路徑，或填入 {kind} 自動搜尋。")
+            label = "Antigravity (agy)" if kind == "gemini" else kind
+            raise ValueError(f"指定的 {label} CLI 路徑不存在或無法讀取：{custom}。請更新助手設定中的路徑，或填入 {binary} 自動搜尋。")
         choices = [custom]
     else:
-        found = shutil.which(kind + ".exe") or shutil.which(kind)
+        found = shutil.which(binary + ".exe") or shutil.which(binary)
         if found:
             choices.append(Path(found))
         if kind == "codex" and os.environ.get("CODEX_APP_RUNTIME_CLI_PATH"):
             choices.append(Path(os.environ["CODEX_APP_RUNTIME_CLI_PATH"]))
+        if kind == "gemini":
+            choices.append(local / "agy/bin/agy.exe")
         choices.extend(
-            [home / ".local/bin" / (kind + ".exe"), roaming / "npm" / (kind + ".cmd")]
+            [home / ".local/bin" / (binary + ".exe"), roaming / "npm" / (binary + ".cmd")]
         )
         if kind == "claude":
             found = list(local.glob("Claude-Data/*/claude-code/*/*/claude.exe")) + list(
@@ -171,24 +193,8 @@ def cli_command(kind, target, root):
                 )
             )
             choices += sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
-        if kind == "gemini":
-            manifest = (
-                root
-                / "runtime/assistant-cli/node_modules/@google/gemini-cli/package.json"
-            )
-            if manifest.is_file():
-                entry = json.loads(manifest.read_text("utf8"))["bin"]
-                entry = entry.get("gemini") if isinstance(entry, dict) else entry
-                choices.append(manifest.parent / entry)
     for path in choices:
         if not path.is_file():
-            continue
-        if (
-            kind == "gemini"
-            and path.name.lower() == "gemini.exe"
-            and "google" in [p.lower() for p in path.parts]
-            and path.with_name("resources.pak").is_file()
-        ):
             continue
         if path.suffix.lower() in (".js", ".mjs", ".cjs"):
             node = shutil.which("node")
@@ -200,6 +206,8 @@ def cli_command(kind, target, root):
         bundled = windows_codex_cli()
         if bundled:
             return [str(bundled)]
+    if kind == "gemini":
+        raise ValueError("找不到 Antigravity CLI (agy)。請先安裝 Antigravity CLI，或在助手設定指定 agy.exe 的完整路徑。")
     raise ValueError("找不到 " + kind + " CLI，請在助手設定指定 CLI 的完整路徑。")
 
 
@@ -582,23 +590,39 @@ def run_provider(cfg, selected, effort, text, imgs, s):
                         + "\n"
                     )
             else:
+                agy_settings = {
+                    "agentMode": "",
+                    "toolPermission": "request-review",
+                    "allowNonWorkspaceAccess": False,
+                    "permissions": {
+                        "allow": ["read_file"] if files else [],
+                        "deny": ["command(*)", "write_file(*)", "edit_file(*)"],
+                    },
+                }
                 args = [
                     *command,
-                    "-p",
-                    "Read the prompt from stdin.",
+                    "--input-format",
+                    "stream-json",
                     "--output-format",
-                    "json",
+                    "stream-json",
+                    "--disable-slash-commands",
+                    "--settings",
+                    json.dumps(agy_settings, separators=(",", ":")),
                 ]
-                text += "\n" + " ".join("@" + f.name for f in files)
+                use_effort = bool(effort and "orchestrator" not in selected.lower())
                 if selected:
-                    args += ["--model", selected]
-                if effort:
-                    thinking = gemini_thinking(selected, effort)
-                    directory = Path(tmp) / ".gemini"
-                    directory.mkdir()
-                    override = {"match": {"model": selected}, "modelConfig": {"generateContentConfig": {"thinkingConfig": thinking}}}
-                    (directory / "settings.json").write_text(json.dumps({"modelConfigs": {"customOverrides": [override]}}), encoding="utf8")
-                    env["GEMINI_CLI_TRUST_WORKSPACE"] = "true"
+                    model_arg = re.sub(r"-(low|medium|high|xhigh|max)$", "", selected) if use_effort else selected
+                    args += ["--model", model_arg]
+                if use_effort:
+                    args += ["--effort", effort]
+                if files:
+                    file_list = ", ".join(f.name for f in files)
+                    text += (
+                        f"\n\nAttached reference image files in the current working directory (in order): {file_list}. "
+                        "Read each attached image file with read_file to inspect the pixels before answering "
+                        "(this is the only permitted tool call; do not invoke any other tools or modify files)."
+                    )
+                text = json.dumps({"event": "user", "message": {"content": text}}, ensure_ascii=False) + "\n"
             run = subprocess.run(
                 args,
                 input=text,
@@ -610,18 +634,22 @@ def run_provider(cfg, selected, effort, text, imgs, s):
                 timeout=150,
                 creationflags=subprocess.CREATE_NO_WINDOW,
             )
+            cli_label = "Antigravity (agy)" if kind == "gemini" else kind
             if run.returncode:
-                detail = (run.stderr + "\n" + run.stdout).strip()
-                if kind == "gemini" and "no longer supported for gemini code assist" in detail.lower():
-                    raise ValueError("Gemini CLI 已停止支援目前的個人版 Code Assist 登入。個人帳戶的命令列工具已遷移至 Antigravity CLI。繼續使用 gemini 指令需要受支援的付費 Gemini API 金鑰或 Code Assist Standard／Enterprise 帳戶。")
-                if re.search(r"\b429\b|RESOURCE_EXHAUSTED|resource has been exhausted", detail, re.I):
-                    raise quota_error(kind)
+                agy_error = ""
+                if kind == "gemini":
+                    res = agy_stream_result(run.stdout)
+                    agy_error = (res or {}).get("error") or ""
+                detail = (agy_error or (run.stderr + "\n" + run.stdout)).strip()
+                if re.search(r"\b429\b|RESOURCE_EXHAUSTED|resource has been exhausted|quota", detail, re.I):
+                    raise quota_error(cli_label)
                 if any(
                     token in detail.lower()
                     for token in (
                         "auth login",
                         "not logged",
                         "authentication method",
+                        "authentication required",
                         "set an auth method",
                         "not authenticated",
                         "please log in",
@@ -629,18 +657,28 @@ def run_provider(cfg, selected, effort, text, imgs, s):
                     )
                 ):
                     raise ValueError(
-                        kind
+                        cli_label
                         + " CLI 尚未通過帳戶驗證。請按「登入助手」完成登入，再測試連線。"
                     )
                 message = "\n".join(line for line in detail.splitlines() if line.strip() and not line.startswith("Warning:"))
-                raise ValueError(kind + " CLI 呼叫失敗：" + (message or detail)[-450:])
+                raise ValueError(cli_label + " CLI 呼叫失敗：" + (message or detail)[-450:])
             value = (
                 (Path(tmp) / "reply.txt").read_text("utf8")
                 if kind == "codex"
                 else run.stdout
             )
             if kind == "gemini":
-                value = json.loads(value)["response"]
+                res = agy_stream_result(value)
+                if not res:
+                    raise ValueError("Antigravity (agy) CLI 未回傳結果")
+                if res.get("status") != "SUCCESS":
+                    detail = (res.get("error") or res.get("status") or "未知錯誤").strip()
+                    if re.search(r"\b429\b|RESOURCE_EXHAUSTED|resource has been exhausted|quota", detail, re.I):
+                        raise quota_error(cli_label)
+                    if "authentication required" in detail.lower() or "not authenticated" in detail.lower():
+                        raise ValueError(cli_label + " CLI 尚未通過帳戶驗證。請按「登入助手」完成登入，再測試連線。")
+                    raise ValueError(cli_label + " CLI 呼叫失敗：" + detail[-450:])
+                value = res.get("response", "")
             if kind == "claude" and files:
                 value = next(
                     (

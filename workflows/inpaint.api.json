@@ -60,12 +60,10 @@
     }
   },
   "8": {
-    "class_type": "SetLatentNoiseMask",
+    "class_type": "GrowMask",
     "inputs": {
-      "samples": [
-        "7",
-        0
-      ],
+      "expand": 6,
+      "tapered_corners": true,
       "mask": [
         "4",
         1
@@ -73,6 +71,19 @@
     }
   },
   "9": {
+    "class_type": "SetLatentNoiseMask",
+    "inputs": {
+      "samples": [
+        "7",
+        0
+      ],
+      "mask": [
+        "8",
+        0
+      ]
+    }
+  },
+  "10": {
     "class_type": "KSampler",
     "inputs": {
       "seed": 42,
@@ -94,16 +105,16 @@
         0
       ],
       "latent_image": [
-        "8",
+        "9",
         0
       ]
     }
   },
-  "10": {
+  "11": {
     "class_type": "VAEDecode",
     "inputs": {
       "samples": [
-        "9",
+        "10",
         0
       ],
       "vae": [
@@ -112,12 +123,62 @@
       ]
     }
   },
-  "11": {
+  "12": {
+    "class_type": "MaskToImage",
+    "inputs": {
+      "mask": [
+        "8",
+        0
+      ]
+    }
+  },
+  "13": {
+    "class_type": "ImageBlur",
+    "inputs": {
+      "blur_radius": 12,
+      "sigma": 6.0,
+      "image": [
+        "12",
+        0
+      ]
+    }
+  },
+  "14": {
+    "class_type": "ImageToMask",
+    "inputs": {
+      "channel": "red",
+      "image": [
+        "13",
+        0
+      ]
+    }
+  },
+  "15": {
+    "class_type": "ImageCompositeMasked",
+    "inputs": {
+      "x": 0,
+      "y": 0,
+      "resize_source": false,
+      "destination": [
+        "4",
+        0
+      ],
+      "source": [
+        "11",
+        0
+      ],
+      "mask": [
+        "14",
+        0
+      ]
+    }
+  },
+  "16": {
     "class_type": "SaveImage",
     "inputs": {
       "filename_prefix": "studio/image",
       "images": [
-        "10",
+        "15",
         0
       ]
     }

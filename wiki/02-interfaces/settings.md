@@ -38,7 +38,7 @@ Windows 視窗最上方的選單、分頁與「＋」用來導覽、切換與新
 
 在圖片生成對話點選已送出的附件，會開啟半透明黑色背景的檢視器。多圖可用圖片兩側的箭頭、左右方向鍵或 A、D 切換同一則訊息的附件，Esc 關閉。點選細節可放大，再點回到初始大小，也可用滾輪縮放及按住拖曳。[大圖縮放與拖曳](image-zoom.md)
 
-使用共用檢視器時，底部「標記」可編輯圖片副本。[圖片標記](../04-assets-and-refs/image-annotations.md)列出各入口的儲存方式。
+使用共用檢視器時，底部「標記」可編輯圖片副本，「放大 ×2／×4」排入[只放大不重畫](../03-generation/upscale.md)，「交給 Gemini」開啟[Gemini 精修](../03-generation/gemini-handoff.md)。[圖片標記](../04-assets-and-refs/image-annotations.md)列出各入口的儲存方式。
 
 偏好存 `localStorage` 的 `character-studio-ui:settings`，多個分頁即時同步；WebView2 使用自己的資料目錄。共用檢視入口辨識 `data-image-zoom`／`data-image-gallery`，部分功能另用專屬 viewer。右鍵複製寫入 PNG，開位置走 `POST /api/desktop` 的 `revealImage`。
 

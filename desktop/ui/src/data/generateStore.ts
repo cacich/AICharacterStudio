@@ -476,7 +476,7 @@ const state = reactive({
   assistants: [
     { id: 'claude', name: 'Claude', via: 'cli', target: 'claude', connected: true },
     { id: 'codex', name: 'Codex', via: 'cli', target: 'codex', connected: true },
-    { id: 'gemini', name: 'Gemini', via: 'api', target: '', connected: false },
+    { id: 'gemini', name: 'Gemini', via: 'cli', target: 'agy', connected: false },
   ] as Assistant[],
   /** target：帶進了哪一場對話（或草稿），只有在那一場才顯示提示與復原 */
   carried: null as { parts: CarriedPart[]; before: string; target: string } | null,
@@ -1555,7 +1555,10 @@ function clearDraftCarry() {
 }
 
 function resetDraft() {
-  Object.assign(state.draft.recipe, initialRecipe())
+  const fresh = initialRecipe()
+  // 選填欄位（例如多人場景的 castIds、工作流 ID）不在初始配方裡，Object.assign 蓋不掉，要另外清掉
+  for (const key of Object.keys(state.draft.recipe) as (keyof Recipe)[]) if (!(key in fresh)) delete state.draft.recipe[key]
+  Object.assign(state.draft.recipe, fresh)
   clearDraftCarry()
   if (state.carried?.target === DRAFT_ID) state.carried = null
 }
@@ -1595,7 +1598,7 @@ function applyDraft(recipe: Recipe, draft: GenerateDraft): CarriedPart {
  * 使用者可以先選快速提示或自己打字，按開始才建立對話。
  */
 function consumeHandoff() {
-  if (!handoff.generate && !handoff.generateLora && !handoff.generateCharacter && !handoff.generateWorkflow) return false
+  if (!handoff.generate && !handoff.generateLora && !handoff.generateCharacter && !handoff.generateWorkflow && !handoff.generateInpaint) return false
   const w = state.draft
   const before = snapshot(w)
   const assistant = w.assistant
@@ -1638,12 +1641,26 @@ function consumeHandoff() {
     parts.push({ kind: 'lora', label: draft.name })
   }
 
+  const inpaint = handoff.generateInpaint
+  if (inpaint) {
+    // 標記轉成的遮罩：直接開手動配方的 Anima 局部重繪，遮罩圖放在來源圖槽，可再用「繪製遮罩」調整
+    setModel('anima', recipe)
+    setMode('inpaint', recipe)
+    const url = imageUrl(inpaint.id)
+    recipe.images.source = { hue: 0, seed: thumb(url), ratio: inpaint.ratio, label: inpaint.label, from: 'upload', url, strength: SLOT_STRENGTH.source, tags: [] }
+    if (inpaint.characterId && characters.find(inpaint.characterId)) recipe.characterId = inpaint.characterId
+    if (inpaint.positive) recipe.positive = inpaint.positive
+    if (inpaint.negative) recipe.negative = inpaint.negative
+    parts.push({ kind: 'params', label: inpaint.label })
+  }
+
   handoff.generate = null
   handoff.generateLora = null
   handoff.generateCharacter = null
   handoff.generateWorkflow = null
+  handoff.generateInpaint = null
   state.activeId = null
-  genPrefs.way = 'ai'
+  genPrefs.way = inpaint ? 'manual' : 'ai'
   if (!parts.length) return false
   state.carried = { parts, before, target: DRAFT_ID }
   return true

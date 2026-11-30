@@ -46,6 +46,8 @@ keywords: [索引, 導覽, 關鍵字]
 - [工作流管理](03-generation/workflows.md) — 管理工作流匯入、版本與生成接線。
 - [對話中的 LoRA 建議與確認](03-generation/lora-proposals.md) — 確認對話建議的權重、強度與理由。
 - [版本比較與評估](03-generation/comparison.md) — 在相同採樣條件下比較版本成效。
+- [只放大不重畫](03-generation/upscale.md) — 用放大模型放大圖片，不重畫內容。
+- [交給 Gemini 精修](03-generation/gemini-handoff.md) — 複製圖片與提示詞給 Gemini 修圖再匯回。
 
 ## 素材、角色與參考
 

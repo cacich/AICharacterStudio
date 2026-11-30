@@ -35,7 +35,7 @@ function save(file: File, image: ViewerImage) {
   </div>
   </slot>
   <Teleport to="body">
-    <OutputViewer v-if="selected" dim-background :id="selected" :images="available" :save-annotation="save" :save-label="saveLabel" @select="open" @close="selected = ''" />
+    <OutputViewer v-if="selected" dim-background :id="selected" :images="available" :save-annotation="save" :save-label="saveLabel" no-tools @select="open" @close="selected = ''" />
   </Teleport>
 </template>
 

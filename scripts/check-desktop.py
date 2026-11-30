@@ -74,6 +74,38 @@ def check(work):
     op("cull", id=out, state="trash")
     copy = op("promote", id=out)
     assert op("promote", id=out) == copy
+    # Promotion queues one WD14 job that fills the new asset's empty caption; repeating it does not queue another.
+    tags = [json.loads(row["data"]) for row in s.db.execute("select data from records where kind='job' and character=?", (a,))
+            if json.loads(row["data"]).get("task") == "tag" and copy in json.loads(row["data"]).get("ids", [])]
+    assert len(tags) == 1 and tags[0]["fillEmpty"] is True and tags[0]["ids"] == [copy]
+    # Upscale-only jobs: validated scale, output size from the source, owned by the source's character.
+    src = pic(a, 4)
+    with s.db:
+        job = op("upscale", id=src, scale=2)
+    queued = s.get(job)
+    assert queued["character"] == a and queued["status"] == "queued"
+    assert {k: queued["data"][k] for k in ("baseModel", "mode", "reference", "scale", "width", "height")} == {
+        "baseModel": "upscale", "mode": "upscale", "reference": src, "scale": 2, "width": 140, "height": 140}
+    for bad in (3, None):
+        try:
+            with s.db:
+                op("upscale", id=src, scale=bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("invalid upscale scale accepted")
+    # External refinement hand-off: context lists the character, refined result becomes a Corrected asset with auto caption.
+    context = op("handoffContext", id=src)
+    assert context["character"]["id"] == a and all(r["id"] != src for r in context["references"])
+    import base64, io
+    buffer = io.BytesIO()
+    Image.new("RGB", (90, 60), (200, 120, 40)).save(buffer, "PNG")
+    with s.db:
+        refined = op("importRefined", id=src, bytes=base64.b64encode(buffer.getvalue()).decode(), name="refined.png", template="fix")
+    data = s.get(refined)["data"]
+    assert s.get(refined)["character"] == a and data["source"] == "Corrected" and data["refinedFrom"] == src
+    assert any(json.loads(r[0]).get("ids") == [refined] and json.loads(r[0]).get("fillEmpty")
+               for r in s.db.execute("select data from records where kind='job' and character=?", (a,)))
     action("deleteImages", character=a, ids=[out])
     purge_files(s.db, work, work / "comfy")
     assert (

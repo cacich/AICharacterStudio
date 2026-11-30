@@ -1,6 +1,6 @@
 {
-  "last_node_id": 11,
-  "last_link_id": 13,
+  "last_node_id": 16,
+  "last_link_id": 20,
   "nodes": [
     {
       "id": 1,
@@ -22,7 +22,7 @@
           "name": "MODEL",
           "type": "MODEL",
           "links": [
-            7
+            8
           ],
           "slot_index": 0
         }
@@ -91,7 +91,7 @@
           "type": "VAE",
           "links": [
             4,
-            12
+            13
           ],
           "slot_index": 0
         }
@@ -123,7 +123,8 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
-            3
+            3,
+            17
           ],
           "slot_index": 0
         },
@@ -131,7 +132,7 @@
           "name": "MASK",
           "type": "MASK",
           "links": [
-            6
+            5
           ],
           "slot_index": 1
         }
@@ -170,7 +171,7 @@
           "name": "CONDITIONING",
           "type": "CONDITIONING",
           "links": [
-            8
+            9
           ],
           "slot_index": 0
         }
@@ -208,7 +209,7 @@
           "name": "CONDITIONING",
           "type": "CONDITIONING",
           "links": [
-            9
+            10
           ],
           "slot_index": 0
         }
@@ -251,7 +252,7 @@
           "name": "LATENT",
           "type": "LATENT",
           "links": [
-            5
+            6
           ],
           "slot_index": 0
         }
@@ -263,6 +264,46 @@
     },
     {
       "id": 8,
+      "type": "GrowMask",
+      "pos": [
+        370,
+        1130
+      ],
+      "size": [
+        320,
+        142
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mask",
+          "type": "MASK",
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            7,
+            14
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "GrowMask"
+      },
+      "widgets_values": [
+        6,
+        true
+      ]
+    },
+    {
+      "id": 9,
       "type": "SetLatentNoiseMask",
       "pos": [
         370,
@@ -273,18 +314,18 @@
         120
       ],
       "flags": {},
-      "order": 7,
+      "order": 8,
       "mode": 0,
       "inputs": [
         {
           "name": "samples",
           "type": "LATENT",
-          "link": 5
+          "link": 6
         },
         {
           "name": "mask",
           "type": "MASK",
-          "link": 6
+          "link": 7
         }
       ],
       "outputs": [
@@ -292,7 +333,7 @@
           "name": "LATENT",
           "type": "LATENT",
           "links": [
-            10
+            11
           ],
           "slot_index": 0
         }
@@ -303,7 +344,7 @@
       "widgets_values": []
     },
     {
-      "id": 9,
+      "id": 10,
       "type": "KSampler",
       "pos": [
         740,
@@ -314,28 +355,28 @@
         345
       ],
       "flags": {},
-      "order": 8,
+      "order": 9,
       "mode": 0,
       "inputs": [
         {
           "name": "model",
           "type": "MODEL",
-          "link": 7
+          "link": 8
         },
         {
           "name": "positive",
           "type": "CONDITIONING",
-          "link": 8
+          "link": 9
         },
         {
           "name": "negative",
           "type": "CONDITIONING",
-          "link": 9
+          "link": 10
         },
         {
           "name": "latent_image",
           "type": "LATENT",
-          "link": 10
+          "link": 11
         }
       ],
       "outputs": [
@@ -343,7 +384,7 @@
           "name": "LATENT",
           "type": "LATENT",
           "links": [
-            11
+            12
           ],
           "slot_index": 0
         }
@@ -362,51 +403,10 @@
       ]
     },
     {
-      "id": 10,
+      "id": 11,
       "type": "VAEDecode",
       "pos": [
         1110,
-        240
-      ],
-      "size": [
-        320,
-        120
-      ],
-      "flags": {},
-      "order": 9,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "samples",
-          "type": "LATENT",
-          "link": 11
-        },
-        {
-          "name": "vae",
-          "type": "VAE",
-          "link": 12
-        }
-      ],
-      "outputs": [
-        {
-          "name": "IMAGE",
-          "type": "IMAGE",
-          "links": [
-            13
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "VAEDecode"
-      },
-      "widgets_values": []
-    },
-    {
-      "id": 11,
-      "type": "SaveImage",
-      "pos": [
-        1480,
         240
       ],
       "size": [
@@ -418,9 +418,213 @@
       "mode": 0,
       "inputs": [
         {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 12
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 13
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            18
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 12,
+      "type": "MaskToImage",
+      "pos": [
+        1110,
+        520
+      ],
+      "size": [
+        320,
+        120
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mask",
+          "type": "MASK",
+          "link": 14
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            15
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MaskToImage"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 13,
+      "type": "ImageBlur",
+      "pos": [
+        1110,
+        700
+      ],
+      "size": [
+        320,
+        142
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            16
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ImageBlur"
+      },
+      "widgets_values": [
+        12,
+        6.0
+      ]
+    },
+    {
+      "id": 14,
+      "type": "ImageToMask",
+      "pos": [
+        1110,
+        880
+      ],
+      "size": [
+        320,
+        120
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 16
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            19
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ImageToMask"
+      },
+      "widgets_values": [
+        "red"
+      ]
+    },
+    {
+      "id": 15,
+      "type": "ImageCompositeMasked",
+      "pos": [
+        1480,
+        520
+      ],
+      "size": [
+        320,
+        229
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "destination",
+          "type": "IMAGE",
+          "link": 17
+        },
+        {
+          "name": "source",
+          "type": "IMAGE",
+          "link": 18
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "link": 19
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            20
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ImageCompositeMasked"
+      },
+      "widgets_values": [
+        0,
+        0,
+        false
+      ]
+    },
+    {
+      "id": 16,
+      "type": "SaveImage",
+      "pos": [
+        1850,
+        240
+      ],
+      "size": [
+        320,
+        120
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
           "name": "images",
           "type": "IMAGE",
-          "link": 13
+          "link": 20
         }
       ],
       "outputs": [],
@@ -467,73 +671,129 @@
     ],
     [
       5,
+      4,
+      1,
+      8,
+      0,
+      "MASK"
+    ],
+    [
+      6,
       7,
       0,
-      8,
+      9,
       0,
       "LATENT"
     ],
     [
-      6,
-      4,
-      1,
+      7,
       8,
+      0,
+      9,
       1,
       "MASK"
     ],
     [
-      7,
+      8,
       1,
       0,
-      9,
+      10,
       0,
       "MODEL"
     ],
     [
-      8,
+      9,
       5,
       0,
-      9,
+      10,
       1,
       "CONDITIONING"
     ],
     [
-      9,
+      10,
       6,
       0,
-      9,
+      10,
       2,
       "CONDITIONING"
     ],
     [
-      10,
-      8,
-      0,
-      9,
-      3,
-      "LATENT"
-    ],
-    [
       11,
       9,
       0,
       10,
-      0,
+      3,
       "LATENT"
     ],
     [
       12,
+      10,
+      0,
+      11,
+      0,
+      "LATENT"
+    ],
+    [
+      13,
       3,
       0,
-      10,
+      11,
       1,
       "VAE"
     ],
     [
-      13,
-      10,
+      14,
+      8,
       0,
+      12,
+      0,
+      "MASK"
+    ],
+    [
+      15,
+      12,
+      0,
+      13,
+      0,
+      "IMAGE"
+    ],
+    [
+      16,
+      13,
+      0,
+      14,
+      0,
+      "IMAGE"
+    ],
+    [
+      17,
+      4,
+      0,
+      15,
+      0,
+      "IMAGE"
+    ],
+    [
+      18,
       11,
+      0,
+      15,
+      1,
+      "IMAGE"
+    ],
+    [
+      19,
+      14,
+      0,
+      15,
+      2,
+      "MASK"
+    ],
+    [
+      20,
+      15,
+      0,
+      16,
       0,
       "IMAGE"
     ]

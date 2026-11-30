@@ -1,5 +1,6 @@
 <script lang="ts">
 import { genPrefs, useGenerateStore, type Assistant } from '../../data/generateStore'
+import { effortChoices, modelChoices } from '../generate/assistantChoices'
 
 export interface AssistantChoice {
   assistant: string
@@ -13,9 +14,14 @@ export interface AssistantChoice {
 export const CHARACTER_AI_PRESETS: Record<string, { model: string; effort: string }> = {
   claude: { model: 'claude-opus-5-5', effort: 'high' },
   codex: { model: 'gpt-6.2-sol', effort: 'high' },
+  gemini: { model: 'gemini-4-neon', effort: 'high' },
 }
 
 export function presetFor(assistant: string): Pick<AssistantChoice, 'model' | 'effort'> {
+  if (assistant === 'gemini') {
+    const found = useGenerateStore().state.assistants.find((a) => a.id === 'gemini')
+    if (found && found.via !== 'cli') return { model: '', effort: '' }
+  }
   return { ...(CHARACTER_AI_PRESETS[assistant] ?? { model: '', effort: '' }) }
 }
 
@@ -31,7 +37,11 @@ export function defaultChoice(): AssistantChoice {
 export function assistantConfig(choice: AssistantChoice): Assistant | null {
   const found = useGenerateStore().state.assistants.find((a) => a.id === choice.assistant && a.connected)
   if (!found) return null
-  return { ...found, model: choice.model.trim() || found.model, effort: choice.effort || found.effort }
+  const model = choice.model.trim() || found.model || ''
+  const allowedEfforts = effortChoices(found.id, model, found.via)
+  const inheritedEffort = found.effort && allowedEfforts.includes(found.effort) ? found.effort : ''
+  const effort = choice.effort || inheritedEffort
+  return { ...found, model, effort }
 }
 </script>
 
@@ -39,7 +49,6 @@ export function assistantConfig(choice: AssistantChoice): Assistant | null {
 import { computed, watch } from 'vue'
 import { text as genText } from '../../i18n/sections/generate'
 import { text as t } from '../../i18n/sections/characters'
-import { effortChoices, modelChoices } from '../generate/assistantChoices'
 import UiSelect from '../../../../../frontend/src/components/UiSelect.vue'
 
 /** 助手、模型、推理強度三個選項；角色的 AI 填寫與試產比對共用 */
@@ -48,7 +57,7 @@ const gen = useGenerateStore()
 const assistants = computed(() => gen.state.assistants.filter((a) => a.connected))
 const current = computed(() => assistants.value.find((a) => a.id === choice.value.assistant))
 const models = computed(() => modelChoices(current.value?.id, current.value?.via))
-const efforts = computed(() => effortChoices(current.value?.id, choice.value.model.trim() || current.value?.model || ''))
+const efforts = computed(() => effortChoices(current.value?.id, choice.value.model.trim() || current.value?.model || '', current.value?.via))
 
 // 換助手時帶入該助手的預設模型與強度；強度不適用目前的模型時清掉
 watch(() => choice.value.assistant, (id) => Object.assign(choice.value, presetFor(id)))

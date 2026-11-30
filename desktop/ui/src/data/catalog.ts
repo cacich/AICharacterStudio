@@ -25,7 +25,7 @@ const charName=(id:string)=>row(id)?.data.name||id
 const ms=(r:RecordRow)=>r.created*1000
 const reverseSource=(s:string)=>decode(sourceCode,s,'own') as TrainAsset['source']
 const urlKey=(id:string)=>id?thumb(imageUrl(id)):0
-const modelLabel = (key: ModelKey) => generationModelLabel(key || 'anima')
+const modelLabel = (key: ModelKey) => (key as string) === 'upscale' ? '放大（不重畫）' : generationModelLabel(key || 'anima')
 const loraBaseLabel = (base:string) => base === 'krea2-turbo' ? 'Krea 2' : 'Anima'
 function numericStrength(value: unknown): number | null {
   if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null
@@ -398,6 +398,11 @@ function workflowProgress(job: RecordRow, graph?: JobGraph) {
  return Math.min(.99, finished / total)
 }
 const claimingReviews = new Set<string>()
+/**
+ * 只讀進度的輪詢看到任務完成時，成品圖片紀錄要等下一次同步才進目錄。
+ * 這段期間的成品 ID 記在這裡，避免把剛完成的圖誤判成「成品已移除」。
+ */
+const awaitingOutputs = new Set<string>()
 function rounds(){
  const g=useGenerateStore().state
  for(const s of [g.draft,...g.sessions] as Session[])for(const r of s.rounds)for(const im of r.images){
@@ -409,6 +414,7 @@ function rounds(){
  const wasPending = im.jobStatus === 'running' || im.jobStatus === 'queued'
  im.jobStatus=job.status
  const id=job.data.result?.[0],out=row(id)
+ if (!out && id && awaitingOutputs.has(id)) { im.progress=.99; continue }
  if (out && wasPending) r.feedback.open=true
  if(out && !['cancelled','failed','stopped','interrupted'].includes(job.status) && im.failure) delete im.failure
  if(out&&im.id!==id){im.id=id;im.art=urlKey(id);im.done=true;im.progress=1;im.seed=job.data.seed??im.seed}
@@ -418,7 +424,8 @@ function rounds(){
  }
  else if(['cancelled','failed','stopped','interrupted'].includes(job.status)){
    const message=job.data.error||job.status
-   if(im.failure!==message){im.failure=message;fail(message)}
+   // 只在這次看著任務從排隊或執行中轉為失敗時跳提示；重新整理或開啟頁面時讀到的舊失敗只標在該張圖上
+   if(im.failure!==message){im.failure=message;if(wasPending)fail(message)}
  }
  else if(job.status === 'running') im.progress=workflowProgress(job, graphs[job.id])
  else if(job.status === 'queued') im.progress=0
@@ -510,7 +517,8 @@ async function updateCatalog(domains:Set<string>) {
         const previous = row(job.id)
         if (previous && JSON.stringify(jobLoraUsage(previous)) !== JSON.stringify(jobLoraUsage(job))) changed.add('jobLoras')
         if (!previous || previous.character !== job.character || previous.data.workflowId !== job.data.workflowId) changed.add('job')
-        if (Array.isArray(job.data.result) && job.data.result.some((id:string)=>!row(id))) pendingDomains.add('image')
+        const missing = Array.isArray(job.data.result) ? job.data.result.filter((id:string)=>!row(id)) : []
+        if (missing.length) { pendingDomains.add('image'); for (const id of missing) awaitingOutputs.add(id) }
       }
       records = [...updates.values(),...records.filter(r=>!updates.has(r.id))].sort((a,b)=>b.created-a.created)
     } else {
@@ -526,6 +534,8 @@ async function updateCatalog(domains:Set<string>) {
     signatures.set(kind,signature)
   }
   rows.value = records
+  // 讀過圖片紀錄後，還找不到的成品才算真的被移除
+  if (!progressOnly && (snapshot || readAll || recordKinds.includes('image'))) awaitingOutputs.clear()
   if (m) prefs=m
   if (f) files=f
   if (arts) { artItems=arts; setArtworkVersions(arts) }

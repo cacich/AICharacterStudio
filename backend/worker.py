@@ -17,11 +17,15 @@ import traceback
 import psutil
 import requests
 from samplers import split_sampler
-from studio import initialize, ROOT, WORK, get, update, save, inside, digest, image_record, generation_references, krea_lora_name, KREA_LORAS
+from studio import initialize, ROOT, WORK, get, update, save, inside, digest, image_record, generation_references, krea_lora_name, KREA_LORAS, upscale_request, UPSCALE
 
 sys.path.insert(0, str(ROOT / "scripts"))
 from workflow import build, BASE, REF, PROFILE, GENERATION_MODELS
 from gpu_lock import local_lock
+
+# 只放大：分塊大小與重疊（輸入像素）
+UPSCALE_TILE = 512
+UPSCALE_OVERLAP = 32
 
 URL = "http://127.0.0.1:8189"
 SCRIPTS = ROOT / "scripts"
@@ -146,6 +150,8 @@ class Job:
     def generate(self):
         self.service("start")
         p = self.p
+        if p.get("baseModel") == UPSCALE:
+            return self.upscale()
         mode = p.get("mode", "text")
         base_model = p.get("baseModel", "anima")
         profile = GENERATION_MODELS[base_model]
@@ -233,24 +239,7 @@ class Job:
             recipe["loras"].append(
                 (lora["name"], check_num(lora, "strength", 1, -3, 3))
             )
-        db.execute(
-            "create table if not exists verified_models(path text primary key, size integer, mtime integer, sha256 text)"
-        )
-        for model in sources:
-            file = ROOT / "shared_models" / model["path"]
-            stat = file.stat()
-            row = db.execute(
-                "select sha256 from verified_models where path=? and size=? and mtime=?",
-                (str(file), stat.st_size, stat.st_mtime_ns),
-            ).fetchone()
-            sha = row[0] if row else digest(file)
-            if sha.lower() != model["sha256"].lower():
-                raise ValueError("模型 SHA-256 不符：" + file.name)
-            with db:
-                db.execute(
-                    "insert or replace into verified_models values(?,?,?,?)",
-                    (str(file), stat.st_size, stat.st_mtime_ns, sha),
-                )
+        self.verify(sources)
         lineage = []
         for slot, row in refs.items():
             if slot == "outfit" and p.get("outfitGuide") == "description":
@@ -299,6 +288,31 @@ class Job:
         (self.folder / "recipe.json").write_text(
             json.dumps(provenance, indent=2, ensure_ascii=False), encoding="utf8"
         )
+        return self.run(api, canvas, lineage, recipe["seed"])
+
+    def verify(self, sources):
+        """核對要用到的模型檔 SHA-256；同一檔案大小與修改時間沒變時沿用上次結果。"""
+        db.execute(
+            "create table if not exists verified_models(path text primary key, size integer, mtime integer, sha256 text)"
+        )
+        for model in sources:
+            file = ROOT / "shared_models" / model["path"]
+            stat = file.stat()
+            row = db.execute(
+                "select sha256 from verified_models where path=? and size=? and mtime=?",
+                (str(file), stat.st_size, stat.st_mtime_ns),
+            ).fetchone()
+            sha = row[0] if row else digest(file)
+            if sha.lower() != model["sha256"].lower():
+                raise ValueError("模型 SHA-256 不符：" + file.name)
+            with db:
+                db.execute(
+                    "insert or replace into verified_models values(?,?,?,?)",
+                    (str(file), stat.st_size, stat.st_mtime_ns, sha),
+                )
+
+    def run(self, api, canvas, lineage, seed=None):
+        """送出圖給 ComfyUI、等候完成，把輸出登錄成這個角色的生成圖片。"""
         ready = threading.Event()
         threading.Thread(target=self.watch_progress, args=(ready,), daemon=True).start()
         ready.wait(3)
@@ -314,7 +328,7 @@ class Job:
         if not r.ok:
             raise ValueError(r.text)
         pid = r.json()["prompt_id"]
-        self.report(prompt_id=pid, seed=recipe["seed"])
+        self.report(prompt_id=pid, **({} if seed is None else {"seed": seed}))
         while True:
             if self.cancel.exists():
                 requests.post(
@@ -344,29 +358,96 @@ class Job:
                     r.raise_for_status()
                     tmp = self.folder / "output.png"
                     tmp.write_bytes(r.content)
-                    details = {
-                        "job": self.id,
-                        "parameters": p.copy(),
-                        "recipePath": (self.folder / "recipe.json")
-                        .relative_to(WORK)
-                        .as_posix(),
-                    }
-                    if lineage:
-                        details["lineage"] = lineage
-                    output.append(
-                        image_record(
-                            self.char,
-                            tmp,
-                            img["filename"],
-                            "Synthetic",
-                            "ComfyUI",
-                            details,
-                        )
-                    )
-                    tmp.unlink()
+                    output.append(self.register(tmp, img["filename"], lineage, "ComfyUI"))
         if not output:
             raise RuntimeError("ComfyUI 未輸出圖片")
         return output
+
+    def register(self, tmp, filename, lineage, origin):
+        """把產出檔登錄成這個角色的生成圖片，連回任務與 recipe.json，再刪掉暫存檔。"""
+        details = {
+            "job": self.id,
+            "parameters": self.p.copy(),
+            "recipePath": (self.folder / "recipe.json").relative_to(WORK).as_posix(),
+        }
+        if lineage:
+            details["lineage"] = lineage
+        key = image_record(self.char, tmp, filename, "Synthetic", origin, details)
+        tmp.unlink()
+        return key
+
+    def upscale(self):
+        """只放大不重畫：在這個程序直接用放大模型分塊放大，不經過擴散採樣。
+
+        ComfyUI 的動態顯存載入讓放大節點每塊要跑一分鐘以上，直接用 spandrel 只要一秒左右，
+        所以不送 ComfyUI；顯存不夠時先請 ComfyUI 卸載模型。
+        """
+        import numpy as np
+        import torch
+        from PIL import Image
+        from spandrel import ModelLoader
+
+        p = self.p
+        source = upscale_request(p, self.char)
+        item = model_config(ROOT, "upscale-models.json")[p["upscaleModel"]]
+        weights = ROOT / "shared_models" / item["path"]
+        if not weights.is_file():
+            raise ValueError(f"缺少放大模型 shared_models/{item['path']}，請從 {item['url']} 下載後放到該位置")
+        self.verify([item])
+        (self.folder / "recipe.json").write_text(json.dumps({
+            "upscale": {"model": p["upscaleModel"], "scale": p["scale"], "width": p["width"], "height": p["height"],
+                        "tile": UPSCALE_TILE, "overlap": UPSCALE_OVERLAP},
+            "models": [item],
+            "reference": p.get("reference"),
+            "visualReferences": {"reference": {"id": source["id"], "character": source["character"],
+                                               "origin": source["data"]["origin"], "sha256": source["data"]["sha256"]}},
+        }, indent=2, ensure_ascii=False), encoding="utf8")
+        if not torch.cuda.is_available():
+            raise RuntimeError("找不到可用的 CUDA 顯示卡，無法放大")
+        if torch.cuda.mem_get_info()[0] < 3 * 2**30:
+            try:
+                requests.post(URL + "/free", json={"unload_models": True, "free_memory": True}, timeout=30)
+            except requests.RequestException:
+                pass
+        model = ModelLoader().load_from_file(str(weights))
+        half = bool(getattr(model, "supports_half", False))
+        net = model.model.cuda().eval().to(torch.float16 if half else torch.float32)
+        factor = int(model.scale)
+        with Image.open(inside(source["data"]["path"])) as im:
+            pixels = np.asarray(im.convert("RGB"), dtype=np.float32) / 255
+        height, width = pixels.shape[:2]
+        out = np.zeros((height * factor, width * factor, 3), np.float32)
+        weight = np.zeros((height * factor, width * factor, 1), np.float32)
+        step = UPSCALE_TILE - UPSCALE_OVERLAP
+        boxes = [(x, y) for y in range(0, max(height - UPSCALE_OVERLAP, 1), step)
+                 for x in range(0, max(width - UPSCALE_OVERLAP, 1), step)]
+        self.report(step=0, totalSteps=len(boxes))
+        for index, (x, y) in enumerate(boxes, 1):
+            if self.cancel.exists():
+                raise InterruptedError("已取消放大")
+            x1, y1 = min(x + UPSCALE_TILE, width), min(y + UPSCALE_TILE, height)
+            tile = torch.from_numpy(pixels[y:y1, x:x1].transpose(2, 0, 1)[None].copy()).cuda()
+            with torch.inference_mode():
+                result = net(tile.half() if half else tile).float().clamp(0, 1)
+            result = result[0].permute(1, 2, 0).cpu().numpy()
+            # 重疊處用線性漸變權重相加，避免分塊接縫
+            th, tw = result.shape[:2]
+            ramp = UPSCALE_OVERLAP * factor
+            wy = np.minimum(np.minimum(np.arange(th) + 1, np.arange(th)[::-1] + 1) / ramp, 1) if th > 2 * ramp else np.ones(th)
+            wx = np.minimum(np.minimum(np.arange(tw) + 1, np.arange(tw)[::-1] + 1) / ramp, 1) if tw > 2 * ramp else np.ones(tw)
+            mask = (wy[:, None] * wx[None, :])[..., None].astype(np.float32)
+            out[y * factor:y * factor + th, x * factor:x * factor + tw] += result * mask
+            weight[y * factor:y * factor + th, x * factor:x * factor + tw] += mask
+            self.report(step=index, totalSteps=len(boxes))
+        del net, model
+        torch.cuda.empty_cache()
+        image = Image.fromarray((out / np.maximum(weight, 1e-6) * 255).round().clip(0, 255).astype(np.uint8))
+        if p["scale"] != factor:
+            image = image.resize((p["width"], p["height"]), Image.Resampling.LANCZOS)
+        tmp = self.folder / "output.png"
+        image.save(tmp)
+        name = Path(source["data"].get("name") or source["id"]).stem + f"-x{p['scale']}.png"
+        return [self.register(tmp, name, source["data"].get("lineage") or [], item["label"])]
 
     def tag(self):
         ids = self.p.get("ids", [])

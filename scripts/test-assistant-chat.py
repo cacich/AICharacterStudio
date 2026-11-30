@@ -254,6 +254,64 @@ class CollaborationTests(unittest.TestCase):
             dispatch(dict(payload,items=[{"seed":14}]),self.studio)
         self.assertEqual(self.studio.db.execute("select count(*) from jobs").fetchone()[0],2)
 
+    def test_gemini_cli_uses_antigravity_stream_json_and_options(self):
+        import subprocess
+        from desktop_assistant import assistant_options, cli_command, run_provider
+
+        agy = self.studio.ROOT / "agy/bin/agy.exe"
+        agy.parent.mkdir(parents=True)
+        agy.write_bytes(b"")
+        with patch.dict("os.environ", {"LOCALAPPDATA": str(self.studio.ROOT)}), patch("shutil.which", return_value=None):
+            self.assertEqual(cli_command("gemini", "agy", self.studio.ROOT), [str(agy)])
+            self.assertEqual(cli_command("gemini", "gemini", self.studio.ROOT), [str(agy)])
+            self.assertEqual(cli_command("gemini", str(agy), self.studio.ROOT), [str(agy)])
+        with self.assertRaises(ValueError):
+            cli_command("gemini", "C:/nonexistent/gemini.exe", self.studio.ROOT)
+
+        self.assertEqual(assistant_options({"id": "gemini", "via": "cli", "model": "gemini-4-neon", "effort": "xhigh"}), ("gemini-4-neon", "xhigh"))
+        with self.assertRaises(ValueError):
+            assistant_options({"id": "gemini", "via": "api", "model": "gemini-2.5-flash", "effort": "xhigh"})
+
+        captured = {}
+        def fake_run(args, input, cwd, env, encoding, errors, capture_output, timeout, creationflags):
+            captured["args"] = args
+            captured["input"] = input
+            captured["files"] = sorted(p.name for p in Path(cwd).iterdir())
+            out = "\n".join([
+                json.dumps({"event": "init", "init": {"model": "gemini-4-neon"}}),
+                json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": '{"kind":"answer","note":"ok"}'}}),
+            ])
+            return subprocess.CompletedProcess(args, 0, stdout=out, stderr="")
+
+        with patch("desktop_assistant.cli_command", return_value=[str(agy)]), patch("subprocess.run", side_effect=fake_run):
+            reply = run_provider({"id": "gemini", "via": "cli", "target": "agy"}, "gemini-4-neon-high", "xhigh", "hello", [b"imgbytes"], self.studio)
+        self.assertEqual(reply, '{"kind":"answer","note":"ok"}')
+        self.assertIn("--input-format", captured["args"])
+        self.assertIn("stream-json", captured["args"])
+        self.assertIn("--disable-slash-commands", captured["args"])
+        idx = captured["args"].index("--model")
+        self.assertEqual(captured["args"][idx + 1], "gemini-4-neon")
+        eidx = captured["args"].index("--effort")
+        self.assertEqual(captured["args"][eidx + 1], "xhigh")
+        self.assertEqual(captured["files"], ["ref0.jpg"])
+        sent = json.loads(captured["input"])
+        self.assertEqual(sent["event"], "user")
+        self.assertIn("ref0.jpg", sent["message"]["content"])
+        self.assertIn("read_file", sent["message"]["content"])
+
+        # Orchestrator omits --effort even when effort is passed
+        with patch("desktop_assistant.cli_command", return_value=[str(agy)]), patch("subprocess.run", side_effect=fake_run):
+            run_provider({"id": "gemini", "via": "cli", "target": "agy"}, "gemini-pro-orchestrator-neon", "high", "hello", [], self.studio)
+        self.assertNotIn("--effort", captured["args"])
+
+        # Auth error from stream-json result envelope
+        def fake_auth_error(args, **kwargs):
+            out = json.dumps({"event": "result", "result": {"status": "ERROR", "error": "authentication required"}})
+            return subprocess.CompletedProcess(args, 1, stdout=out, stderr="")
+        with patch("desktop_assistant.cli_command", return_value=[str(agy)]), patch("subprocess.run", side_effect=fake_auth_error):
+            with self.assertRaisesRegex(ValueError, "尚未通過帳戶驗證"):
+                run_provider({"id": "gemini", "via": "cli", "target": "agy"}, "gemini-4-neon", "low", "hi", [], self.studio)
+
 
 if __name__ == "__main__":
     unittest.main()

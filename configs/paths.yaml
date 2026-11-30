@@ -4,3 +4,4 @@ studio:
   text_encoders: text_encoders
   vae: vae
   loras: loras
+  upscale_models: upscale_models

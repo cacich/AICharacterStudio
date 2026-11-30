@@ -467,7 +467,7 @@ const zhTW: Messages = {
       reuse: '帶回圖片生成',
       promote: '加入訓練素材',
       promoted: '已加入訓練素材',
-      promotedToast: '已複製一份到訓練素材',
+      promotedToast: '已加入訓練素材，正在自動填 caption',
       close: '關閉',
       prompt: '提示詞',
       negative: '負向提示詞',
