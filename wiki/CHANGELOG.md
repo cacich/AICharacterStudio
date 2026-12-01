@@ -40,6 +40,12 @@ keywords: [歷史, 變更紀錄, 更新]
 
 只安裝生成環境時，worker 原先會因缺少訓練控制工具而在出圖前退出。現在只有 LoRA 訓練任務會載入該工具，缺少時會在該筆任務顯示原因。[圖片生成](03-generation/generation.md) · [LoRA 訓練與 checkpoint](05-training/training.md)
 
+## 2026-12-01｜LoRA 一覽與訓練工作台的轉場，新增參考視窗改版
+
+LoRA 一覽按「訓練新 LoRA」原本直接換畫面，和一覽進詳情的封面放大落差很大。現在以「收線再展開」銜接：卡片依序收成主色線，工作台的各區塊再從線張開；返回一覽時倒過來做且較快，從詳情按「接續訓練」則是詳情淡出後展開工作台。精簡動態直接換頁。[轉場與動態效果](02-interfaces/motion.md) · [LoRA 訓練](05-training/training.md)
+
+參考資源的「新增參考」視窗原本只有一行說明和瀏覽器預設的選檔按鈕。版面改成和匯入工作流一致：斜體標題、拖放區（可拖放、貼上或選檔）、預覽與讀取結果兩欄、以顏色標示有沒有讀到內嵌生成資訊，並可「換一張」。拖放區樣式搬到共用的 `shared/dropZone.css`，匯入工作流改用同一份。介面字串新增 `refs.dropTitle`、`dropAccepts`、`browse`、`another`、`embedded`、`noEmbeddedTitle`、`saveTo`，移除 `pasteHint`。[參考資源與外部作品](04-assets-and-refs/references.md) · [原始碼導覽](01-architecture/source-map.md)
+
 ## 2026-12-01｜Windows 版開啟時的啟動畫面，大廳箭頭與窄視窗入口
 
 第一次開啟 Windows 版時，外殼在檢查並啟動本機服務、建立瀏覽元件的期間原本是一片空白；現在由外殼畫出和網頁端載入畫面同樣設計的啟動畫面，列出正在做的步驟，網頁載入後原地接手。外殼也會記住上次的深淺色，啟動時不再先閃一下淺色。網頁端載入畫面的背景格線原本會撐出捲軸，一併修正。[桌面設定、導覽與圖片檢視](02-interfaces/settings.md) · [原始碼導覽](01-architecture/source-map.md)

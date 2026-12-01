@@ -114,7 +114,7 @@ Vue 啟動、共用樣式、根視圖與型別。
 
 HTTP 傳輸、目錄同步通知、表單欄位比對、生成模型設定、主題捲軸與跨功能共用的樣式，由桌面各功能共用。`scrollbars.css` 由 `style.css` 匯入；其餘 `*.css` 由用到的元件自己 import，直接開任何一個功能時樣式都在。
 
-[api.ts](../../desktop/ui/src/shared/api.ts)、[assetTiles.css](../../desktop/ui/src/shared/assetTiles.css)（素材與產出圖格 `.otile*`、來源標籤 `.ttile__source`）、[catalogSync.ts](../../desktop/ui/src/shared/catalogSync.ts)、[controls.css](../../desktop/ui/src/shared/controls.css)（`.gen-ibtn`、`.gen-input`／`.gen-area`、`.lform__check`）、[fieldDraft.ts](../../desktop/ui/src/shared/fieldDraft.ts)、[generationModels.ts](../../desktop/ui/src/shared/generationModels.ts)（讀取 `configs/generation-models.json`）、[http.ts](../../desktop/ui/src/shared/http.ts)、[loraRows.css](../../desktop/ui/src/shared/loraRows.css)（LoRA 組合的列，`.gman__loras` 等）、[scrollbars.css](../../desktop/ui/src/shared/scrollbars.css)。
+[api.ts](../../desktop/ui/src/shared/api.ts)、[assetTiles.css](../../desktop/ui/src/shared/assetTiles.css)（素材與產出圖格 `.otile*`、來源標籤 `.ttile__source`）、[catalogSync.ts](../../desktop/ui/src/shared/catalogSync.ts)、[controls.css](../../desktop/ui/src/shared/controls.css)（`.gen-ibtn`、`.gen-input`／`.gen-area`、`.lform__check`）、[dropZone.css](../../desktop/ui/src/shared/dropZone.css)（拖放或選檔的區塊 `.dropzone*`，匯入工作流與新增參考共用）、[fieldDraft.ts](../../desktop/ui/src/shared/fieldDraft.ts)、[generationModels.ts](../../desktop/ui/src/shared/generationModels.ts)（讀取 `configs/generation-models.json`）、[http.ts](../../desktop/ui/src/shared/http.ts)、[loraRows.css](../../desktop/ui/src/shared/loraRows.css)（LoRA 組合的列，`.gman__loras` 等）、[scrollbars.css](../../desktop/ui/src/shared/scrollbars.css)。
 
 ## `desktop/ui/src/shared/components/`
 

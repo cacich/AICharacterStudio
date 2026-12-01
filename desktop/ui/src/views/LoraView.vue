@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { escapeOwnedByOverlay } from '../composables/escape'
 import LoraDetail from '../components/lora/LoraDetail.vue'
 import LoraLibrary from '../components/lora/LoraLibrary.vue'
 import TrainBench from '../components/lora/TrainBench.vue'
-import { viewMorph } from '../composables/motion'
+import { DURATION, EASE, viewMorph, wait } from '../composables/motion'
+import { isReducedMotion } from '../composables/useSettings'
 import { goTo, resetSubBar, route, subBar, travel } from '../composables/subRoute'
 import { useToast } from '../composables/useToast'
 import ConfirmationDialog from '../components/ConfirmationDialog.vue'
@@ -34,7 +35,103 @@ function navigate(parts: string[], morphId?: string, back = false) {
 }
 
 const openLora = (item: Lora) => navigate([item.id], item.id)
-const backToLibrary = () => navigate([], lora.value?.id, true)
+
+/* ---------- 一覽／詳情 ↔ 訓練工作台：收線再展開 ----------
+   離開的畫面每一塊上下收成一條主色線、線往左收掉；換頁後新畫面的每一塊先拉出一條線，再上下張開。
+   和彈窗「一條線張開成視窗」是同一個語彙。返回時較快。 */
+const root = ref<HTMLElement>()
+let folding = false
+
+const FOLD = {
+  enter: { fold: 200, span: 140, retract: 150, extend: 140, open: 260, step: 30 },
+  back: { fold: 150, span: 90, retract: 110, extend: 120, open: 220, step: 16 },
+}
+const LINE = 'inset(calc(50% - 1px) 0)'
+
+/** 畫面上看得到的那幾塊（捲到外面的不必動） */
+function onScreen(selector: string, limit = 40) {
+  const host = root.value
+  if (!host) return []
+  const box = host.getBoundingClientRect()
+  return [...host.querySelectorAll<HTMLElement>(selector)]
+    .filter((el) => {
+      const r = el.getBoundingClientRect()
+      return r.width > 0 && r.height > 0 && r.bottom > box.top && r.top < box.bottom
+    })
+    .slice(0, limit)
+}
+
+async function fold(apply: () => void, back: boolean, outs: HTMLElement[], fades: Element[], pickIns: () => { blocks: HTMLElement[]; fades: Element[] }) {
+  if (folding) return
+  const host = root.value
+  if (!host || isReducedMotion()) return apply()
+  folding = true
+  const T = back ? FOLD.back : FOLD.enter
+  const layer = document.createElement('div')
+  layer.className = 'lora__lines'
+  host.append(layer)
+  const running: Animation[] = []
+  const run = (el: Element, frames: Keyframe[], timing: KeyframeAnimationOptions) => running.push(el.animate(frames, { fill: 'both', easing: EASE.io, ...timing }))
+  /** 在這一塊的正中間放一條主色線 */
+  const lineOf = (el: HTMLElement) => {
+    const box = host.getBoundingClientRect()
+    const r = el.getBoundingClientRect()
+    const line = document.createElement('i')
+    line.style.cssText = `left:${r.left - box.left}px;top:${r.top - box.top + r.height / 2 - 1}px;width:${r.width}px`
+    layer.append(line)
+    return line
+  }
+  try {
+    // 收：每一塊收成線，線再往左收掉
+    const outStep = outs.length > 1 ? Math.min(24, T.span / (outs.length - 1)) : 0
+    outs.forEach((el, i) => {
+      const delay = i * outStep
+      const line = lineOf(el)
+      run(el, [{ clipPath: 'inset(0)' }, { clipPath: LINE, offset: 0.92 }, { clipPath: 'inset(50% 0)' }], { duration: T.fold, delay })
+      run(line, [{ opacity: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1 }], { duration: T.fold, delay, easing: 'linear' })
+      run(line, [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: T.retract, delay: delay + T.fold })
+    })
+    for (const el of fades) run(el, [{ opacity: 1 }, { opacity: 0 }], { duration: DURATION.fast, easing: 'linear' })
+    await wait(outs.length ? (outs.length - 1) * outStep + T.fold : DURATION.fast)
+
+    apply()
+    await nextTick()
+
+    // 展：先拉出一條線，再上下張開
+    const next = pickIns()
+    const inStep = next.blocks.length > 1 ? Math.min(T.step, (T.step * 7) / (next.blocks.length - 1)) : 0
+    next.blocks.forEach((el, i) => {
+      const delay = i * inStep
+      const line = lineOf(el)
+      run(line, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: T.extend, delay, easing: EASE.out })
+      run(line, [{ opacity: 1 }, { opacity: 0 }], { duration: T.open * 0.5, delay: delay + T.extend, easing: 'linear' })
+      run(el, [{ clipPath: LINE, opacity: 0 }, { clipPath: LINE, opacity: 1, offset: 0.06 }, { clipPath: 'inset(0)', opacity: 1 }], { duration: T.open, delay: delay + T.extend, easing: EASE.out })
+    })
+    for (const el of next.fades) run(el, [{ opacity: 0 }, { opacity: 1 }], { duration: DURATION.base, delay: T.extend, easing: 'linear' })
+    await wait((next.blocks.length ? (next.blocks.length - 1) * inStep + T.extend + T.open : DURATION.base + T.extend) + 20)
+  } finally {
+    // 收尾：動畫全部放掉，clip-path 不留在元件上
+    for (const animation of running) animation.cancel()
+    layer.remove()
+    folding = false
+  }
+}
+
+const benchParts = () => ({ blocks: onScreen('.tb__steps li, .tb__sec, .tb__summary'), fades: [] })
+const libraryParts = () => ({ blocks: onScreen('.lcard'), fades: onScreen('.llib__bar, .llib__head') })
+
+/** 進訓練工作台；from 是接續訓練的來源 LoRA（從詳情頁進來） */
+function openTrain(from?: string) {
+  const go = () => goTo('lora', 'train', ...(from ? [from] : []))
+  if (mode.value === 'library') return fold(go, false, onScreen('.lcard'), onScreen('.llib__bar, .llib__head'), benchParts)
+  // 詳情頁沒有成排的卡片可收：整頁淡出，再展開工作台
+  fold(go, false, [], onScreen('.ld').slice(0, 1), benchParts)
+}
+
+function backToLibrary() {
+  if (mode.value === 'train') return fold(() => goTo('lora'), true, onScreen('.tb__steps li, .tb__sec, .tb__summary'), [], libraryParts)
+  navigate([], lora.value?.id, true)
+}
 
 /* ---------- 訓練工作台：設定到一半要離開時先問 ---------- */
 const bench = ref<InstanceType<typeof TrainBench>>()
@@ -105,7 +202,7 @@ onBeforeUnmount(() => {
 <template>
   <!-- 頂列右側：訓練新 LoRA（只在一覽顯示） -->
   <Teleport defer to="#sub-bar-tools">
-    <button v-if="mode === 'library'" class="btn btn--solid" type="button" @click="navigate(['train'])">
+    <button v-if="mode === 'library'" class="btn btn--solid" type="button" @click="openTrain()">
       <span>
         <svg viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 2v10M2 7h10" /></svg>
         {{ m.lora.train }}
@@ -113,7 +210,7 @@ onBeforeUnmount(() => {
     </button>
   </Teleport>
 
-  <div class="lora reveal" style="--i: 2">
+  <div ref="root" class="lora reveal" style="--i: 2">
     <!-- 第二層：一覽。進第三層時只是藏起來，回來時篩選與捲動位置都還在 -->
     <LoraLibrary v-show="mode === 'library'" :morph="morph" @open="openLora" />
 
@@ -126,7 +223,7 @@ onBeforeUnmount(() => {
       :morph="morph === lora.id"
       @notify="notify"
       @send="sendToGenerate(lora)"
-      @continue="navigate(['train', lora.id])"
+      @continue="openTrain(lora.id)"
       @refs="showInReferences(lora)"
     />
 
@@ -164,6 +261,22 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow: hidden;
   border-top: 1px solid var(--line);
+}
+
+/* ---------- 一覽 ↔ 訓練工作台：收線再展開時疊在上面的主色線 ---------- */
+.lora__lines {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lora__lines i {
+  position: absolute;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: left center;
 }
 
 /* ---------- 一覽 ↔ 詳情：封面放大／縮回（其餘畫面的淡入淡出在 style.css） ---------- */

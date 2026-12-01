@@ -12,7 +12,7 @@ worker 開始訓練時才載入 `runtime/trainer/tools/run_control_cli.py`，用
 
 ## 入口
 
-桌面 LoRA 一覽 → 訓練新 LoRA，`/desktop/#/lora/train`；接續版本為 `/desktop/#/lora/train/<id>`。從[訓練素材](training-assets.md)按「建立快照」也會來到這裡，並直接開啟[快照建立器](datasets.md)、預選該角色，返回鈕顯示「回到訓練素材」。
+桌面 LoRA 一覽 → 訓練新 LoRA，`/desktop/#/lora/train`（一覽與工作台之間以「收線再展開」銜接，見[轉場與動態效果](../02-interfaces/motion.md)）；接續版本為 `/desktop/#/lora/train/<id>`。從[訓練素材](training-assets.md)按「建立快照」也會來到這裡，並直接開啟[快照建立器](datasets.md)、預選該角色，返回鈕顯示「回到訓練素材」。
 
 ## 使用流程
 

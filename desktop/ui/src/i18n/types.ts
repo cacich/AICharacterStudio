@@ -106,7 +106,13 @@ export interface Messages {
   /** 參考資源 */
   refs: {
     addArtwork: string
-    pasteHint: string
+    dropTitle: string
+    dropAccepts: string
+    browse: string
+    another: string
+    embedded: string
+    noEmbeddedTitle: string
+    saveTo: string
     readMeta: string
     resource: { selectMissing: string; install: string; downloading: string; installed: string; missing: string; download: string; candidate: string; search: string }
     noEmbedded: string

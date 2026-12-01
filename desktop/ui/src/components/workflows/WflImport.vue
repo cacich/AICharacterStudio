@@ -9,6 +9,7 @@ import type { LibraryWorkflow } from '../../data/refsStore'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/workflows'
 import MiniGraph from '../refs/MiniGraph.vue'
+import '../../shared/dropZone.css'
 
 const emit = defineEmits<{
   close: []
@@ -166,7 +167,7 @@ onBeforeUnmount(() => window.clearTimeout(timer))
       <!-- 第一步：拖放或選檔 -->
       <template v-if="stage !== 'ready'">
         <label
-          class="wfli__drop"
+          class="dropzone wfli__drop"
           :class="{ 'is-over': dragging, 'is-reading': stage === 'reading' }"
           @dragenter.prevent="dragging = true"
           @dragover.prevent="dragging = true"
@@ -183,12 +184,12 @@ onBeforeUnmount(() => window.clearTimeout(timer))
           <template v-if="stage === 'reading'">
             <b class="wfli__name">{{ readingName }}</b>
             <span role="status">{{ t.import.reading }}</span>
-            <i class="wfli__scan" />
+            <i class="dropzone__scan" />
           </template>
           <template v-else>
             <b>{{ t.import.drop }}</b>
             <span>{{ t.import.accepts }}</span>
-            <span class="btn wfli__browse"><span>{{ t.import.browse }}</span></span>
+            <span class="btn dropzone__browse"><span>{{ t.import.browse }}</span></span>
           </template>
         </label>
 
@@ -339,106 +340,6 @@ onBeforeUnmount(() => window.clearTimeout(timer))
 .wfli__head button:hover {
   background: var(--accent);
   color: var(--on-accent);
-}
-
-/* ---------- 拖放區 ---------- */
-.wfli__drop {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 26px 20px 24px;
-  overflow: hidden;
-  border: 1px dashed var(--line-strong);
-  text-align: center;
-  color: var(--text-3);
-  background: repeating-linear-gradient(-55deg, transparent 0 10px, color-mix(in srgb, var(--text) 3%, transparent) 10px 11px);
-  cursor: pointer;
-  transition:
-    border-color 0.2s,
-    background-color 0.2s,
-    color 0.2s;
-}
-
-.wfli__drop input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.wfli__drop:hover,
-.wfli__drop:focus-within,
-.wfli__drop.is-over {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.wfli__drop:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-.wfli__drop.is-over {
-  border-style: solid;
-  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
-.wfli__drop b {
-  margin-top: 6px;
-  font-size: 15.5px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.wfli__drop > span {
-  font-size: 12.5px;
-  color: var(--text-2);
-}
-
-.wfli__drop .wfli__browse {
-  display: inline-flex;
-  align-items: center;
-  margin-top: 12px;
-  font-size: 13px;
-  color: var(--text);
-  /* 整塊都是選檔的範圍，按鈕只是提示 */
-  pointer-events: none;
-}
-
-.wfli__drop:hover .wfli__browse {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.wfli__drop.is-reading {
-  border-style: solid;
-  border-color: var(--accent);
-  color: var(--accent);
-  cursor: progress;
-}
-
-/* 讀取中：一道斜的光掃過去 */
-.wfli__scan {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 34%;
-  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--accent) 22%, transparent), transparent);
-  transform: skewX(-10deg);
-  animation: wfli-scan 0.85s var(--ease-io) infinite;
-  pointer-events: none;
-}
-
-@keyframes wfli-scan {
-  from {
-    translate: -120% 0;
-  }
-  to {
-    translate: 320% 0;
-  }
 }
 
 .wfli__name {

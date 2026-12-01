@@ -1,0 +1,98 @@
+/* 拖放或選檔的區塊：匯入工作流、新增參考共用。整塊都是選檔範圍，裡面的按鈕只是提示。 */
+.dropzone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 26px 20px 24px;
+  overflow: hidden;
+  border: 1px dashed var(--line-strong);
+  text-align: center;
+  color: var(--text-3);
+  background: repeating-linear-gradient(-55deg, transparent 0 10px, color-mix(in srgb, var(--text) 3%, transparent) 10px 11px);
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    background-color 0.2s,
+    color 0.2s;
+}
+
+.dropzone input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.dropzone:hover,
+.dropzone:focus-within,
+.dropzone.is-over {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.dropzone:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.dropzone.is-over {
+  border-style: solid;
+  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.dropzone b {
+  margin-top: 6px;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.dropzone > span {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.dropzone .dropzone__browse {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--text);
+  pointer-events: none;
+}
+
+.dropzone:hover .dropzone__browse {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.dropzone.is-reading {
+  border-style: solid;
+  border-color: var(--accent);
+  color: var(--accent);
+  cursor: progress;
+}
+
+/* 讀取中：一道斜的光掃過去。放在任何 position: relative、overflow: hidden 的區塊裡都能用 */
+.dropzone__scan {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 34%;
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--accent) 22%, transparent), transparent);
+  transform: skewX(-10deg);
+  animation: dropzone-scan 0.85s var(--ease-io) infinite;
+  pointer-events: none;
+}
+
+@keyframes dropzone-scan {
+  from {
+    translate: -120% 0;
+  }
+  to {
+    translate: 320% 0;
+  }
+}
