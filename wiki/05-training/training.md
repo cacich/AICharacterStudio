@@ -8,6 +8,8 @@ keywords: [LoRA訓練, checkpoint, 接續訓練, 模型註冊]
 
 從快照訓練 Anima LoRA，登錄最終權重、中間版本與可恢復的訓練狀態。
 
+worker 開始訓練時才載入 `runtime/trainer/tools/run_control_cli.py`，用來讀取訓練進度與送出安全停止指令。缺少此工具時，該筆訓練任務會提示安裝訓練環境。
+
 ## 入口
 
 桌面 LoRA 一覽 → 訓練新 LoRA，`/desktop/#/lora/train`；接續版本為 `/desktop/#/lora/train/<id>`。從[訓練素材](training-assets.md)按「建立快照」也會來到這裡，並直接開啟[快照建立器](datasets.md)、預選該角色，返回鈕顯示「回到訓練素材」。

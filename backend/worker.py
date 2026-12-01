@@ -31,8 +31,6 @@ URL = "http://127.0.0.1:8189"
 SCRIPTS = ROOT / "scripts"
 TRAIN = ROOT / "runtime/trainer"
 TRAINPY = ROOT / "runtime/trainer-env/Scripts/python.exe"
-sys.path.insert(0, str(TRAIN / "tools"))
-from run_control_cli import send_command, read_json
 
 
 def check_num(p, key, default, low, high, integer=False):
@@ -509,6 +507,14 @@ class Job:
         return ids
 
     def train(self):
+        sys.path.insert(0, str(TRAIN / "tools"))
+        try:
+            import run_control_cli
+        except ModuleNotFoundError as exc:
+            if exc.name != "run_control_cli":
+                raise
+            raise RuntimeError("缺少 LoRA 訓練工具 runtime/trainer/tools/run_control_cli.py，請安裝訓練環境。") from exc
+
         p = self.p
         snap = get(p["snapshot"], "snapshot")["data"]
         manifest = inside(snap["path"])
@@ -690,12 +696,12 @@ class Job:
                 with socket.socket() as s:
                     if s.connect_ex(("127.0.0.1", 8189)) == 0:
                         raise RuntimeError("生成服務仍在佔用工作站連接埠")
-                self.run_trainer(args, steps)
+                self.run_trainer(args, steps, run_control_cli)
         finally:
             self.service("start")
         out = self.folder / "character.safetensors"
         state_dir = self.folder / "character-state"
-        control = read_json(str(self.folder / "character_run/status.json")) or {}
+        control = run_control_cli.read_json(str(self.folder / "character_run/status.json")) or {}
         if control.get("state") == "stopped":
             out = Path(control["last_checkpoint"]["path"])
             state_dir = Path(control["last_state"]["path"])
@@ -739,7 +745,7 @@ class Job:
                 )
             return key
 
-    def run_trainer(self, args, steps):
+    def run_trainer(self, args, steps, run_control_cli):
         log = self.folder / "console.log"
         with log.open("wb") as fp:
             child = subprocess.Popen(
@@ -764,7 +770,7 @@ class Job:
         losses = {}
         stop_sent = False
         while True:
-            status = read_json(str(control_dir / "status.json"))
+            status = run_control_cli.read_json(str(control_dir / "status.json"))
             if status:
                 progress = status["progress"]
                 step = progress["global_step"]
@@ -785,7 +791,7 @@ class Job:
                     and not stop_sent
                     and status["state"] in ("starting", "running")
                 ):
-                    send_command(
+                    run_control_cli.send_command(
                         str(control_dir),
                         {"command": "stop", "save": True, "save_state": True},
                     )
