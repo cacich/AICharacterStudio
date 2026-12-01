@@ -68,10 +68,9 @@ keywords: [轉場, 動畫, 動態效果, 精簡動態, 跟隨系統]
 
 ## 限制
 
-- 一般網頁版（`frontend`）沒有套用這組參數，只和桌面共用捲軸樣式與大圖縮放元件。
 - 封面放大使用 View Transitions；瀏覽器不支援時直接換畫面。
 - 寬度在 900px 以下時，角色頁不播放立繪飛行。
 
 ## 程式入口
 
-[motion.ts](../../desktop/ui/src/composables/motion.ts)、[lobbyPresentation.ts](../../desktop/ui/src/composables/lobbyPresentation.ts)、[useSettings.ts](../../desktop/ui/src/composables/useSettings.ts)、[App.vue](../../desktop/ui/src/App.vue)、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)、[CharactersView.vue](../../desktop/ui/src/views/CharactersView.vue)、[LoraView.vue](../../desktop/ui/src/views/LoraView.vue)、[WorkflowsView.vue](../../desktop/ui/src/views/WorkflowsView.vue)、[AssetsView.vue](../../desktop/ui/src/views/AssetsView.vue)、[flip.ts](../../desktop/ui/src/components/generate/flip.ts)、[style.css](../../desktop/ui/src/style.css)、[escape.ts](../../desktop/ui/src/composables/escape.ts)、[UiSelect.vue](../../frontend/src/components/UiSelect.vue)。
+[motion.ts](../../desktop/ui/src/composables/motion.ts)、[lobbyPresentation.ts](../../desktop/ui/src/composables/lobbyPresentation.ts)、[useSettings.ts](../../desktop/ui/src/composables/useSettings.ts)、[App.vue](../../desktop/ui/src/App.vue)、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)、[CharactersView.vue](../../desktop/ui/src/views/CharactersView.vue)、[LoraView.vue](../../desktop/ui/src/views/LoraView.vue)、[WorkflowsView.vue](../../desktop/ui/src/views/WorkflowsView.vue)、[AssetsView.vue](../../desktop/ui/src/views/AssetsView.vue)、[flip.ts](../../desktop/ui/src/components/generate/flip.ts)、[style.css](../../desktop/ui/src/style.css)、[escape.ts](../../desktop/ui/src/composables/escape.ts)、[UiSelect.vue](../../desktop/ui/src/shared/components/UiSelect.vue)。

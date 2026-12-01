@@ -10,17 +10,17 @@ keywords: [圖片生成, 圖生圖, 文生圖, 遮罩, 多人場景]
 
 ## 入口
 
-桌面大廳 `/desktop/#/generate`。AI 協作與手動配方在同一頁切換。一般網頁 `/#/generate` 使用目前角色。
+桌面大廳 `/desktop/#/generate`。AI 協作與手動配方在同一頁切換。
 
 ## 使用流程
 
-網頁版首次開啟配方時，Anima 的步數、CFG 與採樣器取自共用模型設定。[生成模型設定](../../configs/generation-models.json)
+各模型的預設步數、CFG、採樣器與尺寸上限取自共用模型設定。[生成模型設定](../../configs/generation-models.json) · [設定讀取](../../desktop/ui/src/shared/generationModels.ts)
 
 1. 從桌面 AI 對話設定或支援的手動配方參考槽，可開啟[動作與服飾圖庫](../04-assets-and-refs/reference-galleries.md)搜尋及選圖。選角色與模型，指定工作流、正負提示詞、尺寸、採樣器、steps、CFG、seed 及 LoRA。模板、分欄提示詞及變體批次的操作見[手動配方](manual-recipe.md)。在 inpaint 模式選取來源圖後，可開啟遮罩編輯器。
 2. AI 模式可開新對話、貼圖、用 Enter 送出或 Shift+Enter 換行。只有輸入框右下的「送出」（新對話為「開始對話」）與「交給AI」會把訊息送給助手；其他按鈕都只把文字填進輸入框，可再補充或修改：工作內容設定視窗的「填入對話框」會把角色、工作流、參考圖與服裝等設定套到新對話並填入說明，對話中的「再試一次」「保持構圖換個表情」「這個方向批量 8 張」填入對應指令，改編預設填入方向。助手回覆提案後可比較提示詞差異、回復版本或轉到手動配方微調。回覆若附 LoRA 建議，先檢視原因與強度，按確認或略過後即可從該卡送出生成。
 3. 從其他功能帶進圖片生成時一律開新對話：參考資源與 LoRA 的「帶入圖片生成」、我的產出的「帶回圖片生成」、任務紀錄的「重用參數」、工作流的「用這個工作流生成」及角色的「用這個角色生成」，都會清空新對話草稿、放入帶來的內容，停在「從一句描述開始」畫面；進行中的對話不受影響。「目前的設定」列出帶入的角色、工作流、風格參考（參考原圖）、動作參考與服裝圖，帶入的參數顯示在下方，頂端提示可復原。可自己打字，或從靈感與工作內容開始，按「開始對話」才建立對話；從參考資源帶入時以原圖檔名為對話標題。
 4. 從參考資源帶入原圖時，新對話畫面與進行中的對話一樣，可選「保留構圖、替換角色」，指定新角色與服裝來源。除了原圖與角色服裝，也可從服裝庫選圖。按「放入輸入框」後可編輯換角要求。送出時，系統把參考原圖放在第一張，若有角色肖像則附在第二張。助手先回傳[生成方案卡](collaborative-generation.md)。在卡上選單張或批量，或用明確指令排程。若要像素層級的圖生圖，請查看下表的模式條件。
-5. 按單張或批量生成。桌面送 `POST /api/desktop`（`op=queueRound`），網頁送 `POST /api/enqueue`；Go 依序執行。每輪依 `jobId` 對應產出、即時預覽、整個圖的估計進度與失敗原因，配方側欄可進任務監控。任務完成後，成品圖片紀錄要等下一次同步才進目錄，這段期間該張維持「匯入中」的進度，不會標成「成品已移除」；讀過圖片紀錄後仍找不到，才算成品已被刪除。任務在畫面上從排隊或執行中轉為失敗時，左下角跳出錯誤提示；重新整理或開啟頁面時讀到的舊失敗只標在該張圖上，不再跳提示。
+5. 按單張或批量生成。桌面送 `POST /api/desktop`（`op=queueRound`）；Go 依序執行。每輪依 `jobId` 對應產出、即時預覽、整個圖的估計進度與失敗原因，配方側欄可進任務監控。任務完成後，成品圖片紀錄要等下一次同步才進目錄，這段期間該張維持「匯入中」的進度，不會標成「成品已移除」；讀過圖片紀錄後仍找不到，才算成品已被刪除。任務在畫面上從排隊或執行中轉為失敗時，左下角跳出錯誤提示；重新整理或開啟頁面時讀到的舊失敗只標在該張圖上，不再跳提示。
 6. 可對結果提供意見、開大圖、用同一配方再生成。對話、版本及輪次由 `desktop_meta` 的 `sessions` 保存。
 
 帶入作品後也可從輸入框底部選擇[風格、鏡位或光影預設](../04-assets-and-refs/reference-discussion.md)，在同一場討論中決定新畫面。
@@ -56,6 +56,6 @@ keywords: [圖片生成, 圖生圖, 文生圖, 遮罩, 多人場景]
 
 ## 程式入口
 
-[GenerateView.vue](../../desktop/ui/src/views/GenerateView.vue)、[GenManual.vue](../../desktop/ui/src/components/generate/GenManual.vue)、[GenThread.vue](../../desktop/ui/src/components/generate/GenThread.vue)、[generateStore.ts](../../desktop/ui/src/data/generateStore.ts)、[production.ts](../../desktop/ui/src/data/production.ts)、[GenerateView.vue](../../frontend/src/views/GenerateView.vue)、[workflow.py](../../scripts/workflow.py)、[desktop_workflow.py](../../backend/desktop_workflow.py)、[worker.py](../../backend/worker.py)。
+[GenerateView.vue](../../desktop/ui/src/views/GenerateView.vue)、[GenManual.vue](../../desktop/ui/src/components/generate/GenManual.vue)、[GenThread.vue](../../desktop/ui/src/components/generate/GenThread.vue)、[generateStore.ts](../../desktop/ui/src/data/generateStore.ts)、[production.ts](../../desktop/ui/src/data/production.ts)、[workflow.py](../../scripts/workflow.py)、[desktop_workflow.py](../../backend/desktop_workflow.py)、[worker.py](../../backend/worker.py)。
 
-兩套介面與 worker 依 `configs/generation-models.json` 讀取模型顯示名稱、採樣預設及尺寸上限。桌面既有對話仍可使用原本的模型簡稱，提交任務時轉成後端模型 ID。
+桌面介面與 worker 依 `configs/generation-models.json` 讀取模型顯示名稱、採樣預設及尺寸上限。桌面既有對話仍可使用原本的模型簡稱，提交任務時轉成後端模型 ID。

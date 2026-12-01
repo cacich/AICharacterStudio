@@ -10,7 +10,7 @@ keywords: [工作流, ComfyUI, 版本, LoRA載入節點, 移除LoRA]
 
 ## 入口
 
-`/desktop/#/workflows` → 工作流卡 → `/desktop/#/workflows/<groupId>`。網頁版在 `/#/library` 匯入角色所屬工作流。
+`/desktop/#/workflows` → 工作流卡 → `/desktop/#/workflows/<groupId>`。
 
 ## 使用流程
 
@@ -30,7 +30,7 @@ keywords: [工作流, ComfyUI, 版本, LoRA載入節點, 移除LoRA]
 
 ## 資料與其他功能的關聯
 
-桌面以 `POST /api/desktop` 的 `inspectFlow` 解析、`workflowSave` 儲存（可附 `dropLoras`）、`workflowStripLoras` 移除 LoRA 另存新版本、`workflowEdit` 編輯版本。儲存時寫 `workspace/workflows/<id>.json` 與全域 `workflow` 列；網頁 `POST /api/workflow` 寫 `workspace/characters/<id>/workflows/`。生成排程保存版本 ID 與檔案 SHA-256，執行時再檢查並綁定實際參數。
+桌面以 `POST /api/desktop` 的 `inspectFlow` 解析、`workflowSave` 儲存（可附 `dropLoras`）、`workflowStripLoras` 移除 LoRA 另存新版本、`workflowEdit` 編輯版本。儲存時寫 `workspace/workflows/<id>.json` 與全域 `workflow` 列。後端另保留寫入 `workspace/characters/<id>/workflows/` 的 `POST /api/workflow`，目前沒有介面呼叫。生成排程保存版本 ID 與檔案 SHA-256，執行時再檢查並綁定實際參數。
 
 ## 限制與已知問題
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ReferenceGallery, { type GallerySelection } from '../../../../../frontend/src/components/ReferenceGallery.vue'
+import ReferenceGallery, { type GallerySelection } from '../../shared/components/ReferenceGallery.vue'
 import {live} from '../../data/workstation'
 import {desk,fileBytes,row,imageUrl,externalUrl,thumb as registerImage} from '../../data/production'
 import { computed, nextTick, reactive, ref, watch } from 'vue'

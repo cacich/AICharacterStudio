@@ -22,7 +22,7 @@ Studio 的網址是 `http://127.0.0.1:8190`。Go 檢查 Host；帶 Origin 的請
 | `GET /api/artworks/image`、`GET /api/artworks/thumb`、`GET /api/artworks/metadata` | `name` 相對檔名 | 分別取原圖、JPEG 縮圖、解析出的 JSON。支援 ETag；名稱無效或檔案不存在回 404。 |
 | `POST /api/artworks/open-folder` | JSON 請求 | 開啟作品資料夾；成功回 JSON `true`。 |
 | `GET /events` | WebSocket upgrade | 約每兩秒回傳 `active`、`time` 及可讀取的 `versions`。active 為等待與執行中任務合計，versions 為資料庫分類版本。 |
-| `GET /desktop/`、`GET /` | 靜態路徑 | 分別提供桌面 Vue 封裝與一般網頁發行檔。 |
+| `GET /desktop/`、`GET /` | 靜態路徑 | `/desktop/` 提供 `Windows版/web` 的桌面 Vue 封裝；`/` 以 302 轉址到 `/desktop/`，其他非 API 的根路徑回 404。 |
 
 ## 業務操作
 
@@ -38,14 +38,14 @@ Studio 的網址是 `http://127.0.0.1:8190`。Go 檢查 Host；帶 Origin 的請
 | `snapshot` | `character,name`、各來源重複次數；指定選圖時附 `imageIds,validationIds,trigger` | 複製圖檔與標註，回快照 ID。 |
 | `export` | `character,id` | 驗證快照並準備或重建 ZIP，回快照 ID；再讀 `field=archive`。 |
 | `template` | `character` 與提示詞模板內容 | 保存 `template` 並回 ID。 |
-| `workflow` | `character,name,version,json`（物件） | 判別 canvas/API，存角色工作流及 SHA-256，回版本 ID。 |
+| `workflow` | `character,name,version,json`（物件） | 判別 canvas/API，存角色工作流及 SHA-256，回版本 ID。目前沒有介面呼叫。 |
 | `register` | `character,file,version,source,license` 及類別 | 檢查 Anima 權重後寫 `lora`，回 ID。 |
 | `enqueue` | `character,task` 與該任務參數 | 驗證後建立 `queued` 的 generate/train/tag 工作，回 job ID。 |
 | `retry` | `character,id` | 取原 job，移除執行結果與進度等欄位，依原參數建新 job，不重套角色預設。 |
 | `cancel` | `character,id` | 等待中直接取消；執行中寫 `.cancel`，回原 ID。 |
 | `checkpoint` | `character,id`（訓練 job） | 對 trainer 送 `save`、`save_state`，回控制命令結果。 |
 | `checkpointModel` | `character,id`（父 model）、`file` | 將列在父模型中的 checkpoint 登錄成可生成的子版本，回 ID。 |
-| `evaluation` | `character,versions,note,issues,strength` 等 | 新增角色的版本評估，回 ID。 |
+| `evaluation` | `character,versions,note,issues,strength` 等 | 新增角色的版本評估，回 ID。目前沒有介面呼叫。 |
 | `desktop` | `op` 與下列各操作欄位 | 桌面功能分派。 |
 
 ## 桌面子操作

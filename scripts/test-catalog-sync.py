@@ -149,22 +149,6 @@ def native_check(root, pw, handle, studio, image_id, deletions):
             assert deletion.value.ok, deletion.value.text()
             expect(bt).to_have_class(re.compile("is-keep"))
             assert deletions==[0] and studio.get(image_id)["data"]["cull"]=="keep", deletions
-            with pw.chromium.launch(executable_path=EDGE,headless=True) as edge:
-                web=edge.new_page()
-                web.goto(f"http://127.0.0.1:{port}/#/projects")
-                name=web.get_by_label("角色名稱",exact=True)
-                expect(name).to_have_value("Before")
-                name.fill("Separate browser")
-                web.get_by_role("button",name="儲存角色").click()
-                b.evaluate("location.hash='/characters'")
-                expect(b.get_by_text("Separate browser",exact=True).first).to_be_visible(timeout=20000)
-                web.evaluate("location.hash='/gallery'")
-                web.locator(f'input[value="{image_id}"]').check()
-                b.evaluate("location.hash='/assets/outputs'")
-                bt.hover()
-                bt.locator("button.is-star").click()
-                expect(web.get_by_label("收藏",exact=True).last).to_be_checked(timeout=20000)
-            print("PASS native WebView2 and independent browser synchronize in both directions")
             print("PASS native WebView2 tabs: switch away from confirmation, keep in other tab, switch back and safely confirm")
             with b.expect_event("close"):
                 bar.click(4)
@@ -289,8 +273,9 @@ def check(root, desktop, native=False):
                 return route.fulfill(json={"result":result})
             if path.startswith("/files/"):
                 return route.fulfill(status=204)
-            folder = desktop if path.startswith("/desktop/") else ROOT / "frontend/dist"
-            file = folder / (path.removeprefix("/desktop/").lstrip("/") or "index.html")
+            if not path.startswith("/desktop/"):
+                return route.fulfill(status=404)
+            file = desktop / (path.removeprefix("/desktop/") or "index.html")
             if file.is_file():
                 return route.fulfill(path=file,content_type=mimetypes.guess_type(file.name)[0] or "application/octet-stream")
             return route.fulfill(status=404)
@@ -370,32 +355,11 @@ def check(root, desktop, native=False):
             assert deletions == [0] and studio.get(image_id)["data"]["cull"] == "keep", (deletions,errors)
             assert original_file.exists()
             print("PASS same-tab navigation, cross-tab keep / undo, guarded trash confirmation")
-            web = page_at("#/gallery")
-            web.locator(f'input[value="{image_id}"]').check()
-            area = web.locator("details textarea")
-            expect(area).to_have_value(caption)
-            area.fill("web edit")
-            # Edit a different field through the desktop's actual UI while the web draft is dirty.
-            tile.hover()
-            tile.locator("button.is-star").click()
-            favorite = web.get_by_label("收藏",exact=True).last
-            expect(favorite).to_be_checked()
-            expect(area).to_have_value("web edit")
-            web.get_by_role("button",name="套用審核").click()
-            expect(web.get_by_text("已儲存",exact=True)).to_be_visible()
-            assert reviews[-1]["caption"] == "web edit" and "favorite" not in reviews[-1]
-            web.evaluate("location.hash='/projects'")
-            name=web.get_by_label("角色名稱",exact=True)
-            expect(name).to_have_value("Before")
             with studio.db:
                 studio.action("character",{"id":char,"name":"From CLI"})
-            expect(name).to_have_value("From CLI",timeout=20000)
             outputs.evaluate("location.hash='/characters'")
             expect(outputs.get_by_text("From CLI",exact=True).first).to_be_visible(timeout=12000)
-            name.fill("From web")
-            web.get_by_role("button",name="儲存角色").click()
-            expect(outputs.get_by_text("From web",exact=True).first).to_be_visible(timeout=10000)
-            print("PASS web dirty-field reconciliation, desktop/web character updates, external SQLite write")
+            print("PASS external SQLite write reaches the desktop character list")
             outputs.evaluate("location.hash='/assets/outputs'")
             tile.hover()
             tile.locator("button.is-trash").click()
@@ -417,35 +381,8 @@ def check(root, desktop, native=False):
             expect(gen.locator(".gses__text strong").first).to_have_text("Renamed in another tab")
             assert not errors, errors
             print("PASS rename of an open conversation propagates to its other tab")
-            # Switch the web project while the first upload is being read.
-            with studio.db:
-                other = studio.action("character", dict(name="Other", game="Fixture", trigger="other"))
-            web.evaluate("location.hash='/gallery'")
-            switch = web.get_by_label("目前專案")
-            expect(switch.locator(f'option[value="{other}"]')).to_have_count(1,timeout=20000)
-            web.evaluate("""() => {
-              const original = FileReader.prototype.readAsDataURL;
-              FileReader.prototype.readAsDataURL = function(blob) {
-                FileReader.prototype.readAsDataURL = original;
-                window.finishReading = () => original.call(this,blob);
-              }
-            }""")
-            source_bytes = root / "fixture-upload.png"
-            Image.new("RGB",(8,8)).save(source_bytes)
-            web.locator('input[type=file]').first.set_input_files([
-                {"name":name,"mimeType":"image/png","buffer":source_bytes.read_bytes()}
-                for name in ("batch-first.png","batch-second.png")])
-            web.wait_for_function("!!window.finishReading")
-            switch.select_option(other)
-            web.evaluate("finishReading()")
-            expect(web.get_by_text("圖片已匯入",exact=True)).to_be_visible()
-            uploaded = studio.db.execute("select character from records where kind='image' and json_extract(data,'$.name') like 'batch-%'").fetchall()
-            assert [r[0] for r in uploaded] == [char,char]
-            switch.select_option(char)
-            print("PASS batch import retains its original character")
             outputs.evaluate("location.hash='/workflows'")
             gen.evaluate("location.hash='/references'")
-            web.evaluate("location.hash='/datasets'")
             weights = page_at("desktop/#/lora")
             graph = (ROOT/"workflows/img2img.api.json").read_text("utf8")
             flow_id=dispatch(dict(op="workflowSave",name="Imported workflow",version="v1",json=graph),studio)
@@ -467,7 +404,6 @@ def check(root, desktop, native=False):
             expect(outputs.get_by_role("heading",name="Imported workflow")).to_be_visible(timeout=20000)
             dispatch(dict(op="workflowEdit",action="rename",id=flow_id,name="Renamed workflow"),studio)
             expect(outputs.get_by_role("heading",name="Renamed workflow")).to_be_visible(timeout=20000)
-            expect(web.get_by_role("heading",name="Available snapshot")).to_be_visible()
             expect(weights.get_by_role("heading",name="catalog-weight")).to_be_visible(timeout=25000)
             card = weights.locator(".lcard").filter(has=weights.get_by_role("heading",name="catalog-weight"))
             expect(card.get_by_text("用過 0 次")).to_be_visible()
@@ -491,7 +427,7 @@ def check(root, desktop, native=False):
             expect(preview).not_to_have_attribute("style",style,timeout=25000)
             check_export("replacement export")
             assert not errors, errors
-            print("PASS open workflow, snapshot, LoRA and artwork catalogs follow external edits and same-path replacement")
+            print("PASS open workflow, LoRA and artwork catalogs follow external edits and same-path replacement")
             browser.close()
         def versions():
             return dispatch({"op":"catalogVersions","files":True},studio)

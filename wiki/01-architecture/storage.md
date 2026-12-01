@@ -20,11 +20,11 @@ keywords: [SQLite, 資料表, 儲存路徑, 檔名]
 
 | 表 | 鍵及資料 | 寫入者／讀者 |
 | --- | --- | --- |
-| `records` | ID、角色擁有者、種類、資料、建立時間、狀態 | Studio 操作及 worker 寫；兩套 UI 由 `/api/records` 讀。 |
+| `records` | ID、角色擁有者、種類、資料、建立時間、狀態 | Studio 操作及 worker 寫；桌面介面由 `/api/records` 讀。 |
 | `desktop_meta` | `(kind,id)` 複合主鍵、`data` | 桌面 API 合併對話、模板、助手清單、作品收藏、指紋群名與 LoRA 覆寫；`kind=characterTest` 存各角色的試產原作圖與各輪比對紀錄（見[試產對照](../04-assets-and-refs/character-test.md)）。 |
 | `desktop_art` | 相對檔名 `id`、`stamp,payload` | 外部作品掃描寫，全文搜尋、K2 安裝讀。stamp 含解析版本、mtime 與大小。重新掃描及關鍵字搜尋時會清除已失效路徑的索引列。 |
 | `record_changes`、`catalog_identity` | 異動序號、紀錄 ID、種類、角色；資料庫識別值 | 每次新增、更新或刪除紀錄都在同一交易寫入，保留最近 4,096 項。所屬角色或種類改變時同時記錄原歸屬及新歸屬。識別值及序號共同組成同步游標。 |
-| `catalog_revision` | `domain,version` | 由 SQLite 觸發器在紀錄或桌面文件寫入交易中累加，供兩套介面發現異動。圖片的挑片版本另存於 `data.cullVersion`。 |
+| `catalog_revision` | `domain,version` | 由 SQLite 觸發器在紀錄或桌面文件寫入交易中累加，供桌面介面發現異動。圖片的挑片版本另存於 `data.cullVersion`。 |
 | `desktop_hash` | `path` 主鍵、`size,mtime,digest` | 桌面枚舉無已知雜湊的 LoRA 時快取檔案摘要。 |
 | `downloaded_k2` | `name` 主鍵、`profile` | 以實體相對檔名登錄 K2 權重，Studio 和 worker 讀取同一份資料。同名同雜湊重裝會保留既有別名與自訂強度。 |
 | `verified_models` | `path` 主鍵、`size,mtime,sha256` | 生成 worker 驗證模型時快取。 |
@@ -43,7 +43,7 @@ keywords: [SQLite, 資料表, 儲存路徑, 檔名]
 | `job` | `task` 為 generate/train/tag；`result` 的內容依工作而異，分別對應圖片清單、訓練結果或被標註圖片。失敗原因在 `error`。 |
 | `model`、`lora` | 訓練版本有 `job,snapshot,parent,registered,state`；登錄的外部 Anima LoRA 有 `registered,architecture,version,source,license,sha256`。 |
 | `workflow` | 名稱、版本、格式、路徑、SHA-256；桌面版本另記結構、來源與備註。 |
-| `template`、`evaluation` | 網頁角色的提示詞模板、比較評估。桌面模板放在 `desktop_meta`。 |
+| `template`、`evaluation` | 角色提示詞模板（`studio-character-shot` 技能經 `POST /api/template` 寫入）、版本評估（`POST /api/evaluation`，目前沒有介面呼叫）。桌面模板放在 `desktop_meta`。 |
 
 ## 磁碟布局
 
@@ -56,7 +56,7 @@ keywords: [SQLite, 資料表, 儲存路徑, 檔名]
 | `workspace/jobs/<jobId>/`、`workspace/jobs/<jobId>.cancel` | 生成／標註日誌、生成的 `recipe.json` 和 `preview.jpg`，或標註用 `tag-input/`；取消旗標獨立存放。 |
 | `runtime/comfyui/output/studio/<char>/<jobId>_<序號>_.png` | 工作站內建生成配方的 ComfyUI 輸出；收回後再登錄工作室圖片副本。 |
 | `workspace/characters/<char>/training_runs/<jobId>/` | 訓練 TOML、命令、`console.log`、`character_run/status.json`、sample、權重與訓練 state。 |
-| `workspace/workflows/<id>.json`、`workspace/characters/<char>/workflows/<id>.json` | 桌面全域／網頁角色版本。專案根 `workflows/` 則放內建範例。 |
+| `workspace/workflows/<id>.json`、`workspace/characters/<char>/workflows/<id>.json` | 桌面全域版本／角色版本（`POST /api/workflow` 寫入，目前沒有介面呼叫）。專案根 `workflows/` 則放內建範例。 |
 | `external_artworks/` | 外部作品原檔和子目錄；桌面新增依 `<整理後的原檔名>-<SHA256前16碼>.<ext>` 命名。索引使用相對路徑。 |
 | `shared_models/` | `diffusion_models/`、`text_encoders/`、`vae/`、`loras/`、`taggers/`、`upscale_models/`（[只放大](../03-generation/upscale.md)用的放大模型，登記在 `configs/upscale-models.json`）。K2 權重使用 `loras/K2/`；訓練註冊名 `character-<jobId>.safetensors`，checkpoint 註冊名 `ckpt-<sha256>.safetensors`。 |
 | `runtime/` | ComfyUI、trainer、個別 Python 環境、Go 執行檔、服務程序紀錄、鎖與日誌。 |

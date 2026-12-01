@@ -10,7 +10,7 @@ keywords: [任務監控, 歷史紀錄, 生成進度, 即時預覽, 重現]
 
 ## 入口
 
-`/desktop/#/jobs`；從生成對話右下角進入時是 `/desktop/#/jobs/from-generate/<sessionId>`。網頁版 `/#/jobs`。
+`/desktop/#/jobs`；從生成對話右下角進入時是 `/desktop/#/jobs/from-generate/<sessionId>`。
 
 ## 使用流程
 
@@ -20,7 +20,7 @@ keywords: [任務監控, 歷史紀錄, 生成進度, 即時預覽, 重現]
 
 ## 資料與其他功能的關聯
 
-`records(kind=job)` 是兩套介面的共同來源。桌面以 `POST /api/desktop`（`op=jobGraph`）讀取 `workspace/jobs/<jobId>/recipe.json` 的 API 圖，同端點的 `hardware` 提供硬體用量。worker 將 ComfyUI 節點事件、當前步、預覽時間、結果及錯誤寫回，`/files/<jobId>?field=log` 提供日誌。`POST /api/cancel` 會將等待中的任務改為 `cancelled`，對執行中的任務則以取消檔通知 worker。
+`records(kind=job)` 是任務畫面的資料來源。桌面以 `POST /api/desktop`（`op=jobGraph`）讀取 `workspace/jobs/<jobId>/recipe.json` 的 API 圖，同端點的 `hardware` 提供硬體用量。worker 將 ComfyUI 節點事件、當前步、預覽時間、結果及錯誤寫回，`/files/<jobId>?field=log` 提供日誌。`POST /api/cancel` 會將等待中的任務改為 `cancelled`，對執行中的任務則以取消檔通知 worker。
 
 ## 限制與已知問題
 
@@ -28,10 +28,10 @@ keywords: [任務監控, 歷史紀錄, 生成進度, 即時預覽, 重現]
 
 ## 程式入口
 
-[JobsView.vue](../../desktop/ui/src/views/JobsView.vue)、[HistoryPanel.vue](../../desktop/ui/src/components/jobs/HistoryPanel.vue)、[NodeGraph.vue](../../desktop/ui/src/components/jobs/NodeGraph.vue)、[catalog.ts](../../desktop/ui/src/data/catalog.ts)、[JobsView.vue](../../frontend/src/views/JobsView.vue)、[main.go](../../backend/main.go)、[worker.py](../../backend/worker.py)。
+[JobsView.vue](../../desktop/ui/src/views/JobsView.vue)、[HistoryPanel.vue](../../desktop/ui/src/components/jobs/HistoryPanel.vue)、[NodeGraph.vue](../../desktop/ui/src/components/jobs/NodeGraph.vue)、[catalog.ts](../../desktop/ui/src/data/catalog.ts)、[main.go](../../backend/main.go)、[worker.py](../../backend/worker.py)。
 
 展開歷史任務的日誌時，每八秒補讀追加內容。今日完成數使用目前日期的午夜為界。
 
 桌面在佇列有工作或剛清空時讀取活動任務。只有開啟監控頁才讀硬體狀態，多個分頁共用服務最近五秒的取樣。
 
-事件連線會帶回任務分類的版本。網頁與桌面按異動讀取任務進度及終態，連線中斷時仍有定期補查。[同步方式](catalog-sync.md)
+事件連線會帶回任務分類的版本。桌面按異動讀取任務進度及終態，連線中斷時仍有定期補查。[同步方式](catalog-sync.md)

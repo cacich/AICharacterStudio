@@ -1,6 +1,6 @@
 # AI Character Studio 工作規則
 
-本規則適用於本目錄及其子目錄。工作站同時有桌面版及網頁版；修改前先確認使用者操作的入口。
+本規則適用於本目錄及其子目錄。工作站唯一的操作介面是桌面版（`desktop/ui`，由 `desktop/host` 的 WebView2 外殼載入，也可用瀏覽器開啟 `http://127.0.0.1:8190/desktop/`）；修改前先確認使用者操作的入口。
 
 修改本專案任何檔案前，必須先讀[專案開發規範](wiki/01-architecture/development-standards.md)及修改目錄適用的 `AGENTS.md`，實作時遵守適用條款，交付前逐項核對。桌面彈窗一律走共用 `closeDialog()`，細節見[桌面前端工作規則](desktop/ui/AGENTS.md)。
 

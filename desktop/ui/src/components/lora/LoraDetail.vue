@@ -9,7 +9,7 @@ import { LORA_BASES, LORA_TYPES, useLorasStore, type Lora, type LoraSample, type
 import { text as coverText } from '../../i18n/sections/loraCover'
 import { text as sourceText } from '../../i18n/sections/loraSource'
 import { text as deleteText } from '../../i18n/sections/loraDelete'
-import { fieldDraft } from '../../../../../frontend/src/fieldDraft'
+import { fieldDraft } from '../../shared/fieldDraft'
 import { refreshCatalog, loraMetadata } from '../../data/catalog'
 import { useRefsStore } from '../../data/refsStore'
 import { messages } from '../../i18n'

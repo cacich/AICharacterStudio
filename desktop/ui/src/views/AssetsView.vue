@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue'
 import { escapeOwnedByOverlay } from '../composables/escape'
-import ReferenceGallery from '../../../../frontend/src/components/ReferenceGallery.vue'
+import ReferenceGallery from '../shared/components/ReferenceGallery.vue'
 import OutputsView from '../components/assets/OutputsView.vue'
 import TrainingAssets from '../components/assets/TrainingAssets.vue'
 import AssetThumbnail from '../components/assets/AssetThumbnail.vue'

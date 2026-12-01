@@ -10,7 +10,7 @@ keywords: [訓練素材, caption, 匯入, 移動素材, 驗證集]
 
 ## 入口
 
-`/desktop/#/assets/training`，或從角色檔案的訓練素材入口。網頁版素材畫廊為 `/#/gallery`。
+`/desktop/#/assets/training`，或從角色檔案的訓練素材入口。
 
 ## 使用流程
 
@@ -34,6 +34,6 @@ keywords: [訓練素材, caption, 匯入, 移動素材, 驗證集]
 
 ## 程式入口
 
-[TrainingAssets.vue](../../desktop/ui/src/components/assets/TrainingAssets.vue)、[CharacterSwitch.vue](../../desktop/ui/src/components/assets/CharacterSwitch.vue)、[CharacterPicker.vue](../../desktop/ui/src/components/assets/CharacterPicker.vue)、[AssetImportDialog.vue](../../desktop/ui/src/components/assets/AssetImportDialog.vue)、[AssetMoveDialog.vue](../../desktop/ui/src/components/assets/AssetMoveDialog.vue)、[training.ts](../../desktop/ui/src/i18n/sections/training.ts)、[image_move.py](../../backend/image_move.py)、[AssetDetailsPanel.vue](../../desktop/ui/src/components/assets/AssetDetailsPanel.vue)、[GalleryView.vue](../../frontend/src/views/GalleryView.vue)、[studio.py](../../backend/studio.py)、[worker.py](../../backend/worker.py)、[tagger.json](../../configs/tagger.json)。
+[TrainingAssets.vue](../../desktop/ui/src/components/assets/TrainingAssets.vue)、[CharacterSwitch.vue](../../desktop/ui/src/components/assets/CharacterSwitch.vue)、[CharacterPicker.vue](../../desktop/ui/src/components/assets/CharacterPicker.vue)、[AssetImportDialog.vue](../../desktop/ui/src/components/assets/AssetImportDialog.vue)、[AssetMoveDialog.vue](../../desktop/ui/src/components/assets/AssetMoveDialog.vue)、[training.ts](../../desktop/ui/src/i18n/sections/training.ts)、[image_move.py](../../backend/image_move.py)、[AssetDetailsPanel.vue](../../desktop/ui/src/components/assets/AssetDetailsPanel.vue)、[studio.py](../../backend/studio.py)、[worker.py](../../backend/worker.py)、[tagger.json](../../configs/tagger.json)。
 
 跨頁審核時只寫入實際改動欄位並核對其原值；不同欄位可以各自儲存。桌面自動存檔遇到衝突會顯示錯誤，保留該圖仍在編輯的內容。

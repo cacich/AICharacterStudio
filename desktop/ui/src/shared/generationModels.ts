@@ -1,4 +1,4 @@
-import profiles from "../../configs/generation-models.json";
+import profiles from "../../../../configs/generation-models.json";
 
 export const generationModels = profiles;
 export type ModelKey = keyof typeof generationModels;

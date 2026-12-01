@@ -49,7 +49,7 @@ export function assistantConfig(choice: AssistantChoice): Assistant | null {
 import { computed, watch } from 'vue'
 import { text as genText } from '../../i18n/sections/generate'
 import { text as t } from '../../i18n/sections/characters'
-import UiSelect from '../../../../../frontend/src/components/UiSelect.vue'
+import UiSelect from '../../shared/components/UiSelect.vue'
 
 /** 助手、模型、推理強度三個選項；角色的 AI 填寫與試產比對共用 */
 const choice = defineModel<AssistantChoice>({ required: true })

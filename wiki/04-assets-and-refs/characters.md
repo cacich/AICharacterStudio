@@ -10,7 +10,7 @@ keywords: [角色管理, 立繪, 顯示範圍, Trigger, LoRA預設]
 
 ## 入口
 
-桌面 `/desktop/#/characters` → 角色卡 → `/desktop/#/characters/<id>`。網頁角色專案為 `/#/projects`。
+桌面 `/desktop/#/characters` → 角色卡 → `/desktop/#/characters/<id>`。
 
 ## 使用流程
 
@@ -35,6 +35,6 @@ keywords: [角色管理, 立繪, 顯示範圍, Trigger, LoRA預設]
 
 ## 程式入口
 
-[CharacterFile.vue](../../desktop/ui/src/components/characters/CharacterFile.vue)、[CharacterLoraStack.vue](../../desktop/ui/src/components/characters/CharacterLoraStack.vue)、[CharacterWorks.vue](../../desktop/ui/src/components/characters/CharacterWorks.vue)、[PortraitFramer.vue](../../desktop/ui/src/components/characters/PortraitFramer.vue)、[CharacterAutofill.vue](../../desktop/ui/src/components/characters/CharacterAutofill.vue)、[CharacterTestTab.vue](../../desktop/ui/src/components/characters/CharacterTestTab.vue)、[desktop_assistant.py](../../backend/desktop_assistant.py)、[catalog.ts](../../desktop/ui/src/data/catalog.ts)、[ProjectsView.vue](../../frontend/src/views/ProjectsView.vue)、[studio.py](../../backend/studio.py)、[image_deletion.py](../../backend/image_deletion.py)。
+[CharacterFile.vue](../../desktop/ui/src/components/characters/CharacterFile.vue)、[CharacterLoraStack.vue](../../desktop/ui/src/components/characters/CharacterLoraStack.vue)、[CharacterWorks.vue](../../desktop/ui/src/components/characters/CharacterWorks.vue)、[PortraitFramer.vue](../../desktop/ui/src/components/characters/PortraitFramer.vue)、[CharacterAutofill.vue](../../desktop/ui/src/components/characters/CharacterAutofill.vue)、[CharacterTestTab.vue](../../desktop/ui/src/components/characters/CharacterTestTab.vue)、[desktop_assistant.py](../../backend/desktop_assistant.py)、[catalog.ts](../../desktop/ui/src/data/catalog.ts)、[studio.py](../../backend/studio.py)、[image_deletion.py](../../backend/image_deletion.py)。
 
 角色名稱、收藏、作品歸屬及立繪會在已開的陣容與選擇器更新。編輯角色只送出變動欄位，欄位已被其他分頁更改時會提示衝突。

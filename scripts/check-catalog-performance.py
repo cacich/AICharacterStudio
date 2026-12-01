@@ -10,7 +10,6 @@ from statistics import median
 import subprocess
 import sys
 from time import perf_counter, sleep
-from urllib.parse import parse_qs, urlsplit
 
 import requests
 
@@ -240,69 +239,21 @@ def browser_check(db, url, owner):
         pw.chromium.launch(channel="msedge", headless=True) as browser,
     ):
         desktop = browser.new_page(reduced_motion="reduce")
-        web = browser.new_page(reduced_motion="reduce")
-        web.add_init_script(
-            f"localStorage.setItem('studio.character', {json.dumps(owner)})"
-        )
-        web.add_init_script("""window.WebSocket = class extends WebSocket {
-            constructor(...args) { super(...args); window.testSocket = this }
-        }""")
         desktop.goto(url + "/desktop/#/characters")
         expect(desktop.get_by_text("Fixture 0", exact=True).first).to_be_attached(
             timeout=60000
         )
-        web.goto(url + "/#/jobs")
-        expect(web.locator(".empty-panel").first).to_be_visible()
         # An independent database writer sends no browser notification.
         with db:
             db.execute(
                 "update records set data=json_set(data,'$.name','Changed fixture') where id=?",
                 (owner,),
             )
-            db.execute(
-                "insert into records values('benchJob','job',?,?,99999,'done')",
-                (owner, '{"task":"tag"}'),
-            )
         start = perf_counter()
-        milliseconds = []
-        for page, selector in [
-            (desktop, "text=Changed fixture"),
-            (web, ".job-state .tone-success"),
-        ]:
-            limit = page.locator(selector).first
-            expect(limit).to_be_attached(timeout=15000)
-            milliseconds.append((perf_counter() - start) * 1000)
+        expect(desktop.locator("text=Changed fixture").first).to_be_attached(timeout=15000)
         print(
-            f"external commit to both views: {max(milliseconds):.0f} ms (desktop character + web job status)"
+            f"external commit to the desktop view: {(perf_counter() - start) * 1000:.0f} ms (character name)"
         )
-
-        # No second write or focus event will wake the page after this failed delta.
-        cursors = []
-
-        def interrupt_once(route):
-            params = parse_qs(urlsplit(route.request.url).query)
-            if params.get("scope") != ["project"]:
-                return route.continue_()
-            cursors.append(params.get("since"))
-            if len(cursors) == 1:
-                return route.fulfill(status=503, body="temporary catalog read failure")
-            route.continue_()
-
-        web.route("**/api/records?**", interrupt_once)
-        with db:
-            db.execute("update records set status='cancelled' where id='benchJob'")
-        expect(web.locator(".job-state .badge").first).to_have_text("cancelled", timeout=15000)
-        assert len(cursors) >= 2 and cursors[0] and cursors[0] == cursors[1], cursors
-        print("one failed records read recovered on the same cursor without a second write")
-
-        web.evaluate("window.testSocket.close()")
-        with db:
-            previous = db.execute("select version from catalog_revision where domain='job'").fetchone()[0]
-            db.execute("update records set status='stopped' where id='benchJob'")
-            db.execute("update catalog_revision set version=? where domain='job'", (previous,))
-            db.execute("update catalog_identity set epoch=lower(hex(randomblob(16)))")
-        expect(web.locator(".job-state .badge").first).to_have_text("stopped", timeout=15000)
-        print("reconnection detected a replaced catalog with matching revision numbers")
 
 
 if __name__ == "__main__":

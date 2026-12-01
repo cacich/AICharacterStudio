@@ -14,7 +14,7 @@ keywords: [跨功能, 資料流, 交接, 刪除, 重現]
 | 2. 準備素材 | [訓練素材](../05-training/training-assets.md)匯入原圖，或從[我的產出](../04-assets-and-refs/outputs.md)加入訓練素材。`image` 保存來源、原檔、縮圖、雜湊及 `lineage`。 | 素材審核按圖片 ID 編輯；標註任務只回填建議，帶 `fillEmpty` 時也填入空白 caption。從我的產出加入的素材會自動排入這種標註任務。 |
 | 3. 核准與分組 | 核對 caption、核准狀態與核心特徵錯誤，選訓練或驗證集。 | [快照](../05-training/datasets.md)使用明確選取的 ID 或角色已核准且勾選納入的圖片。 |
 | 4. 固定資料集 | 後端校驗重複與分割條件，複製圖片、將角色 Trigger 統一置於同名 caption 首位、manifest 和 ZIP，登錄 `snapshot`。 | `job.data.snapshot` 指到這個版本，即使後續再編輯素材也讀取快照副本。 |
-| 5. 訓練與註冊 | [訓練工作台](../05-training/training.md)送出 `task=train`，worker 驗證快照並產生權重。`model` 記錄 `snapshot`、`parent`、`job` 與 `registered`。 | [LoRA 一覽](../05-training/loras.md)及網頁版生成可引用已註冊的檔案，模型架構須符合所選工作流。 |
+| 5. 訓練與註冊 | [訓練工作台](../05-training/training.md)送出 `task=train`，worker 驗證快照並產生權重。`model` 記錄 `snapshot`、`parent`、`job` 與 `registered`。 | [LoRA 一覽](../05-training/loras.md)及圖片生成可引用已註冊的檔案，模型架構須符合所選工作流。 |
 | 6. 出圖 | [圖片生成](../03-generation/generation.md)送出配方。worker 保存實際工作圖、模型與 seed，新增產出 `image`，回寫 `job.data.result`。 | [任務監控](../06-operations/jobs.md)、角色作品及我的產出顯示同一張圖；再次加入訓練素材會建立具有來源關聯的獨立紀錄。 |
 
 角色的 Krea 2 預設組合與 Anima 訓練產物有各自的入口。要讓選角色時套用某個 Krea 2 權重，需在角色檔案明確保存對應設定；訓練結果的 `model.character` 表示歸屬，兩個欄位的用途不同。
@@ -44,7 +44,7 @@ keywords: [跨功能, 資料流, 交接, 刪除, 重現]
 
 從工作流另創場景時，模板的正負向與觸發詞可供助手使用。有參考原稿時一併使用其風格依據；只有工作流時可比對同工作流的圖庫範例。一般回合由助手直接提出完整方案；選用[精細複核](../03-generation/assistant-context.md)時會再檢查草稿。參考作品的文字與給助手看的圖片不會自動變成採樣輸入。
 
-從[圖庫](../04-assets-and-refs/reference-galleries.md)匯入圖片後，選擇器以同一筆全域參考紀錄回填姿勢或服裝。桌面 AI 對話可把選定圖片交給助手，手動配方與網頁生成依模型與模式將參考 ID 交給 worker。[生成用視覺參考](../04-assets-and-refs/visual-references.md)
+從[圖庫](../04-assets-and-refs/reference-galleries.md)匯入圖片後，選擇器以同一筆全域參考紀錄回填姿勢或服裝。桌面 AI 對話可把選定圖片交給助手，手動配方依模型與模式將參考 ID 交給 worker。[生成用視覺參考](../04-assets-and-refs/visual-references.md)
 
 ## 整理、刪除與重現的影響
 
@@ -54,7 +54,7 @@ keywords: [跨功能, 資料流, 交接, 刪除, 重現]
 - 訓練素材改歸其他角色或來源時由 `moveImages` 處理：新位置的檔案先複製並核對雜湊，同一筆交易撤銷目的地的待清理項目，再改紀錄的角色與路徑，舊檔與刪圖共用 `image_cleanup` 清理。圖片 ID 不變，對話與快照照常引用；舊角色指向該圖的立繪設定會清除，已結束的標註任務移除該 ID。
 - [工作流管理](../03-generation/workflows.md)以名稱集合版本，參考資源以圖結構指紋集合圖片。同一個指紋可用來找作品，實際排程引用的是工作流版本的紀錄 ID。
 - 工作流版本刪除時，資料庫交易同時刪版本列、登記 JSON 清理。進行中的引用會阻止刪除；已產出的圖片與任務歷史可繼續查閱。快照的未完成版本則由[資料集快照](../05-training/datasets.md)列出供人工診斷與清理。
-- 修改模型命名、圖片刪除或進度回報，請同時對照 [API](../02-interfaces/api.md)、[儲存](storage.md)及讀取該資料的兩套前端。
+- 修改模型命名、圖片刪除或進度回報，請同時對照 [API](../02-interfaces/api.md)、[儲存](storage.md)及讀取該資料的桌面介面。
 
 追查入口：[角色與快照寫入](../../backend/studio.py)、[訓練及輸出](../../backend/worker.py)、[桌面跨頁傳遞](../../desktop/ui/src/data/handoff.ts)、[刪除關聯](../../backend/image_deletion.py)、[移動素材](../../backend/image_move.py)。
 

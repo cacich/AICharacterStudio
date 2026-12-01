@@ -10,14 +10,14 @@ keywords: [LoRA訓練, checkpoint, 接續訓練, 模型註冊]
 
 ## 入口
 
-桌面 LoRA 一覽 → 訓練新 LoRA，`/desktop/#/lora/train`；接續版本為 `/desktop/#/lora/train/<id>`。網頁 `/#/training`。
+桌面 LoRA 一覽 → 訓練新 LoRA，`/desktop/#/lora/train`；接續版本為 `/desktop/#/lora/train/<id>`。
 
 ## 使用流程
 
 1. 選快照、模式及版本名。`fresh` 由基礎模型開始；`continued` 使用選定版本權重；`resume` 讀取父版本的訓練狀態，必須選同一快照。
 2. 確認訓練參數後送出 `POST /api/enqueue`（`task=train`）。worker 檢查 manifest、圖片和 caption，寫 dataset TOML 與訓練命令，協調 GPU 與 ComfyUI，啟動 Anima trainer。
 3. 到任務監控看步數、loss、日誌或安全停止。訓練進入可控制狀態後可要求同時儲存權重與 state。
-4. 完成後可看版本、sample、checkpoint；將指定 checkpoint 登錄為可用模型，或將訓練權重帶到生成及版本比較。
+4. 完成後可看版本、sample、checkpoint；將指定 checkpoint 登錄為可用模型，或將訓練權重帶到生成，在 LoRA 詳情以[效果預覽](loras.md)檢視。
 
 ## 資料與其他功能的關聯
 
@@ -29,6 +29,6 @@ keywords: [LoRA訓練, checkpoint, 接續訓練, 模型註冊]
 
 ## 程式入口
 
-[TrainBench.vue](../../desktop/ui/src/components/lora/TrainBench.vue)、[TrainingView.vue](../../frontend/src/views/TrainingView.vue)、[worker.py](../../backend/worker.py)、[studio.py](../../backend/studio.py)、[gpu_lock.py](../../scripts/gpu_lock.py)、[anima-base-v1.json](../../configs/anima-base-v1.json)。
+[TrainBench.vue](../../desktop/ui/src/components/lora/TrainBench.vue)、[worker.py](../../backend/worker.py)、[studio.py](../../backend/studio.py)、[gpu_lock.py](../../scripts/gpu_lock.py)、[anima-base-v1.json](../../configs/anima-base-v1.json)。
 
 快照、模型及 checkpoint 異動時會重新核對可選來源。有效的接續步數會保留。

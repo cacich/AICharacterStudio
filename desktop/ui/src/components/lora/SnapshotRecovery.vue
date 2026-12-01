@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { act } from '../../../../../frontend/src/api'
-import { onCatalogChange } from '../../../../../frontend/src/catalogSync'
+import { act } from '../../shared/api'
+import { onCatalogChange } from '../../shared/catalogSync'
 import { ref, watch, onBeforeUnmount } from 'vue'
 
 const props = defineProps<{ character?: string; revision: number }>()

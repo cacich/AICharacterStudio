@@ -6,7 +6,7 @@ keywords: [索引, 導覽, 關鍵字]
 
 # 工作站知識庫導覽索引
 
-這個本機工作站串接角色、參考圖、圖片生成、素材審核及 LoRA 訓練。桌面版與網頁版共用後端，Studio 保存資料與任務，ComfyUI 執行生成，AI 助手協助討論與調整配方。
+這個本機工作站串接角色、參考圖、圖片生成、素材審核及 LoRA 訓練。操作介面為桌面版（也可在瀏覽器開啟），Studio 保存資料與任務，ComfyUI 執行生成，AI 助手協助討論與調整配方。
 
 先從下列索引選與任務直接相關的頁面，再循頁內連結看程式碼。涉及跨功能交接、資料寫入、刪除或任務生命週期時，加讀「跨功能流程與資料交接」的相關段落。追查歷史時才讀[變更紀錄](CHANGELOG.md)。[專案工作規則](../AGENTS.md)
 
@@ -27,8 +27,6 @@ keywords: [索引, 導覽, 關鍵字]
 - [首頁背景](02-interfaces/lobby-background.md) — 設定大廳單張背景與幻燈片。
 - [功能入口卡片材質](02-interfaces/lobby-card-materials.md) — 調整背景取色與霧面半透明效果。
 - [從工作室選擇背景圖片](02-interfaces/background-picker.md) — 從生成與參考作品選取背景。
-- [一般網頁版入口](02-interfaces/web.md) — 查網頁路由與角色工作區入口。
-- [模型與工作流（網頁版）](02-interfaces/library.md) — 在網頁版管理角色模型與工作流。
 - [桌面設定、導覽與圖片檢視](02-interfaces/settings.md) — 調整桌面偏好、分頁與圖片檢視。
 - [轉場與動態效果](02-interfaces/motion.md) — 調整轉場節奏與精簡動態。
 - [任務完成通知](02-interfaces/notifications.md) — 背景任務完成時跳出通知。
@@ -45,7 +43,6 @@ keywords: [索引, 導覽, 關鍵字]
 - [手動配方、提示詞模板與批次變體](03-generation/manual-recipe.md) — 編排提示詞模板、採樣與批次變體。
 - [工作流管理](03-generation/workflows.md) — 管理工作流匯入、版本與生成接線。
 - [對話中的 LoRA 建議與確認](03-generation/lora-proposals.md) — 確認對話建議的權重、強度與理由。
-- [版本比較與評估](03-generation/comparison.md) — 在相同採樣條件下比較版本成效。
 - [只放大不重畫](03-generation/upscale.md) — 用放大模型放大圖片，不重畫內容。
 - [交給 Gemini 精修](03-generation/gemini-handoff.md) — 複製圖片與提示詞給 Gemini 修圖再匯回。
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onCatalogChange } from '../../../../../frontend/src/catalogSync'
+import { onCatalogChange } from '../../shared/catalogSync'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import AssistantOptions, { assistantConfig, defaultChoice } from './AssistantOptions.vue'
 import OutputViewer, { type ViewerImage } from '../OutputViewer.vue'

@@ -25,11 +25,11 @@ keywords: [手動配方, 提示詞模板, 批次變體, seed]
 
 從參考資源帶入後，「工作流」選單中的結構描述與「內建配方」會標示目前配方的模型。重選同一個結構描述會保留模型與採樣設定；改選已存工作流則套用該版本的設定。
 
-桌面模板由 `POST /api/desktop`（`op=meta`）保存於 `workspace/database/studio.sqlite` 的 `desktop_meta` 表，鍵為 `kind=templates, id=all`。生成任務寫入同一資料庫的 `records(kind=job)`。角色檔案提供核心提示詞；對話與手動介面共用目前配方。一般網頁版模板的歸屬另見[儲存說明](../01-architecture/storage.md)。
+桌面模板由 `POST /api/desktop`（`op=meta`）保存於 `workspace/database/studio.sqlite` 的 `desktop_meta` 表，鍵為 `kind=templates, id=all`。生成任務寫入同一資料庫的 `records(kind=job)`。角色檔案提供核心提示詞；對話與手動介面共用目前配方。資料庫中另有角色層級的 `template` 紀錄，見[儲存說明](../01-architecture/storage.md)。
 
 ## 限制與已知問題
 
-每個變體在介面可設 1 至 20 筆任務，展開後每輪上限 128 張，主提示詞須有內容。指定非負 seed 時，第一張用該值，之後逐張加一。要以**完全相同的 seed** 比較不同提示詞，可分次送出單張，或使用符合需求的[固定種子版本比較](comparison.md)。
+每個變體在介面可設 1 至 20 筆任務，展開後每輪上限 128 張，主提示詞須有內容。指定非負 seed 時，第一張用該值，之後逐張加一。要以**完全相同的 seed** 比較不同提示詞，可分次送出單張。比較同一 LoRA 不同強度的效果，可用 LoRA 詳情的[效果預覽](../05-training/loras.md)。
 
 ## 程式入口
 

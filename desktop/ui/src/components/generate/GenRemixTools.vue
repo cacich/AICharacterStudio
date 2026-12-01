@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import ReferenceGallery, { type GallerySelection } from '../../../../../frontend/src/components/ReferenceGallery.vue'
+import ReferenceGallery, { type GallerySelection } from '../../shared/components/ReferenceGallery.vue'
 import { maxChatAttachments } from '../../data/chatAttachment'
 import { closeDialog } from '../../composables/motion'
 import { useCharactersStore } from '../../data/charactersStore'

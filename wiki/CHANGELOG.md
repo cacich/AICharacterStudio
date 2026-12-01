@@ -8,6 +8,24 @@ keywords: [歷史, 變更紀錄, 更新]
 
 最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
 
+## 2026-12-01｜移除一般網頁版，桌面介面成為唯一入口
+
+工作站原本有兩套介面：`desktop/ui` 的桌面版，以及 `frontend/` 的一般網頁版（`http://127.0.0.1:8190/`）。兩套功能重疊，使用者容易開到舊介面，因此移除網頁版，只保留桌面介面。
+
+- **入口**：`http://127.0.0.1:8190/` 會轉址到 `/desktop/`，`Start.cmd` 也直接以瀏覽器開啟 `/desktop/`。WebView2 外殼不變。
+- **建置**：`build-studio.ps1` 改為建置 `desktop/ui`（含型別檢查），再把產物放到 `Windows版/web`。沒有 .NET SDK 也能用瀏覽器開啟完整介面；WebView2 外殼仍由 `desktop\build.ps1` 建置。
+- **共用程式**：桌面版原本引用 `frontend/src` 的 HTTP 傳輸、跨頁同步、表單比對、模型清單、捲軸樣式及 `UiSelect`、`ReferenceGallery`、`ImageZoomStage` 元件。這些檔案已搬到 `desktop/ui/src/shared/`，其餘網頁版檔案全部刪除。
+- **移除的功能**：網頁版獨有的版本比較矩陣與評估（`/#/compare`）、網頁模型與工作流頁、網頁批次匯圖與專案切換一併移除。後端 `POST /api/evaluation` 仍保留，但目前沒有介面呼叫。桌面 LoRA 詳情仍提供單一檔案的效果預覽。
+- **測試**：刪除只測網頁版的 `check-ui.py`、`check-artwork-copy.py`；`test-catalog-sync.py` 與 `check-catalog-performance.py` 移除操作網頁版的段落，桌面版的同步測試保留。
+
+刪除頁面：一般網頁版入口、模型與工作流（網頁版）、版本比較與評估。更新頁面：[總索引](README.md)、[整體架構](01-architecture/architecture.md)、[開發規範](01-architecture/development-standards.md)、[跨功能流程](01-architecture/flows.md)、[原始碼導覽](01-architecture/source-map.md)、[資料表與磁碟](01-architecture/storage.md)、[後端 API](02-interfaces/api.md)、[大圖縮放](02-interfaces/image-zoom.md)、[轉場與動態](02-interfaces/motion.md)、[圖片生成](03-generation/generation.md)、[手動配方](03-generation/manual-recipe.md)、[工作流管理](03-generation/workflows.md)、[角色管理](04-assets-and-refs/characters.md)、[動作與服飾一覽](04-assets-and-refs/reference-galleries.md)、[參考資源](04-assets-and-refs/references.md)、[生成用視覺參考](04-assets-and-refs/visual-references.md)、[資料集快照](05-training/datasets.md)、[LoRA 一覽](05-training/loras.md)、[中斷快照](05-training/snapshot-recovery.md)、[訓練素材](05-training/training-assets.md)、[LoRA 訓練](05-training/training.md)、[跨頁資料同步](06-operations/catalog-sync.md)、[快速開始](06-operations/getting-started.md)、[任務監控](06-operations/jobs.md)、[重建工作站](06-operations/migration.md)、[安裝與建置](06-operations/operations.md)、[已知問題](06-operations/issues.md)
+
+## 2026-12-01｜全新安裝時模型下載與桌面套件安裝失敗
+
+在只有 Windows PowerShell 5.1 的電腦執行 `download-models.ps1` 會立即失敗，`Join-Path` 回報無法轉換陣列。原因是 5.1 的 `ConvertFrom-Json` 會把整個 JSON 陣列當成單一物件輸出，腳本因此把整份清單當作一筆項目。現在逐筆展開後再處理，5.1 與 PowerShell 7 都能正常下載與驗證。
+
+`desktop/ui/package-lock.json` 缺少 `@emnapi/core`、`@emnapi/runtime` 兩個選用套件的項目，npm 11 會因此拒絕 `npm ci`，桌面建置在第一步就停止。已補齊，套件版本不變。[安裝、建置、啟停與診斷](06-operations/operations.md)
+
 ## 2026-12-01｜剛完成的圖誤判成已移除、舊失敗反覆跳提示
 
 圖片生成完成後，該張會短暫變成錯誤「成品已移除」，但圖其實已正常產出。原因是只讀進度的輪詢先看到任務完成，成品圖片紀錄要等下一次同步才進目錄，期間就被判成成品已刪除；這也可能讓等待全部完成的 AI 檢討提早開始。現在輪詢看到的成品 ID 會先記為匯入中，讀過圖片紀錄後還找不到才標成已移除。
@@ -102,7 +120,7 @@ GitHub 首頁顯示的 README 還停在早期只有網頁版與 Anima 的內容�
 
 素材搬移與快照匯出採用相同的標籤邊界，解決多行 caption 遺留舊角色或重複加入 Trigger。K2 跨來源重裝沿用同雜湊權重的別名與強度，刪除前核對路徑及使用者。網頁目錄暫時讀取失敗會沿用游標重試，重新連線時也核對資料庫身分。修正 LoRA 使用次數更新、參考作品群組重算、網頁初始模型參數及正式桌面打包預覽詞庫的問題。
 
-[跨功能流程](01-architecture/flows.md) · [儲存結構](01-architecture/storage.md) · [API](02-interfaces/api.md) · [網頁操作](02-interfaces/web.md) · [圖片生成](03-generation/generation.md) · [參考資源](04-assets-and-refs/references.md) · [訓練素材](05-training/training-assets.md) · [資料集快照](05-training/datasets.md) · [LoRA 一覽](05-training/loras.md) · [跨頁同步](06-operations/catalog-sync.md) · [建置與驗證](06-operations/operations.md)
+[跨功能流程](01-architecture/flows.md) · [儲存結構](01-architecture/storage.md) · [API](02-interfaces/api.md) · 網頁操作 · [圖片生成](03-generation/generation.md) · [參考資源](04-assets-and-refs/references.md) · [訓練素材](05-training/training-assets.md) · [資料集快照](05-training/datasets.md) · [LoRA 一覽](05-training/loras.md) · [跨頁同步](06-operations/catalog-sync.md) · [建置與驗證](06-operations/operations.md)
 
 ## 2026-11-29｜大目錄逐筆更新與實機出圖驗收
 
@@ -110,13 +128,13 @@ GitHub 首頁顯示的 README 還停在早期只有網頁版與 Anima 的內容�
 
 本機隔離實測使用 100 個角色、9,900 張素材。完整 HTTP 回應為 4,888,740 bytes，單筆異動的中位數為 570 bytes。外部寫入到兩個前景測試頁都顯示更新約 2.30 秒。RTX 4070 SUPER 的 Anima 512×512、8 步兩次測量，從 HTTP 排程至取回並解碼成品分別為 6.40 秒、3.20 秒。
 
-[整體架構與服務邊界](01-architecture/architecture.md) · [跨功能流程與資料交接](01-architecture/flows.md) · [資料表、磁碟與命名](01-architecture/storage.md) · [原始碼導覽](01-architecture/source-map.md) · [後端 API 一覽](02-interfaces/api.md) · [一般網頁版入口](02-interfaces/web.md) · [助手用量與方案複核](03-generation/assistant-context.md) · [對話方案、生成與成品檢視](03-generation/collaborative-generation.md) · [圖片生成](03-generation/generation.md) · [對話中的 LoRA 建議與確認](03-generation/lora-proposals.md) · [手動配方、提示詞模板與批次變體](03-generation/manual-recipe.md) · [工作流管理](03-generation/workflows.md) · [素材整理入口](04-assets-and-refs/assets.md) · [圖片標記](04-assets-and-refs/image-annotations.md) · [參考圖改編預設](04-assets-and-refs/reference-discussion.md) · [參考資源與外部作品](04-assets-and-refs/references.md) · [角色陣容篩選](04-assets-and-refs/roster-filters.md) · [資料集快照與匯出](05-training/datasets.md) · [LoRA 一覽與效果預覽](05-training/loras.md) · [任務監控、即時預覽與歷史](06-operations/jobs.md) · [跨頁資料同步與驗收](06-operations/catalog-sync.md) · [已知問題與待確認事項](06-operations/issues.md) · [安裝、建置、啟停與診斷](06-operations/operations.md)
+[整體架構與服務邊界](01-architecture/architecture.md) · [跨功能流程與資料交接](01-architecture/flows.md) · [資料表、磁碟與命名](01-architecture/storage.md) · [原始碼導覽](01-architecture/source-map.md) · [後端 API 一覽](02-interfaces/api.md) · 一般網頁版入口 · [助手用量與方案複核](03-generation/assistant-context.md) · [對話方案、生成與成品檢視](03-generation/collaborative-generation.md) · [圖片生成](03-generation/generation.md) · [對話中的 LoRA 建議與確認](03-generation/lora-proposals.md) · [手動配方、提示詞模板與批次變體](03-generation/manual-recipe.md) · [工作流管理](03-generation/workflows.md) · [素材整理入口](04-assets-and-refs/assets.md) · [圖片標記](04-assets-and-refs/image-annotations.md) · [參考圖改編預設](04-assets-and-refs/reference-discussion.md) · [參考資源與外部作品](04-assets-and-refs/references.md) · [角色陣容篩選](04-assets-and-refs/roster-filters.md) · [資料集快照與匯出](05-training/datasets.md) · [LoRA 一覽與效果預覽](05-training/loras.md) · [任務監控、即時預覽與歷史](06-operations/jobs.md) · [跨頁資料同步與驗收](06-operations/catalog-sync.md) · [已知問題與待確認事項](06-operations/issues.md) · [安裝、建置、啟停與診斷](06-operations/operations.md)
 
 ## 2026-11-29｜保留搬回原處的圖片，減少閒置目錄讀取
 
 訓練素材與生成產出可在清理完成前搬回原處，舊佇列也會保留現用檔案。修正網頁整批匯圖及桌面同名角色的快照歸屬。快照複製與封裝期間可繼續寫入其他紀錄。桌面改按分類與活動任務更新，共用模型設定、標籤處理、權重下載驗證及前端傳輸。正式與原型預覽分開建置。
 
-[整體架構](01-architecture/architecture.md) · [跨功能資料流](01-architecture/flows.md) · [資料儲存](01-architecture/storage.md) · [後端 API](02-interfaces/api.md) · [網頁入口](02-interfaces/web.md) · [圖片生成](03-generation/generation.md) · [手動配方](03-generation/manual-recipe.md) · [我的產出](04-assets-and-refs/outputs.md) · [參考資源](04-assets-and-refs/references.md) · [訓練素材](05-training/training-assets.md) · [資料集快照](05-training/datasets.md) · [中斷快照](05-training/snapshot-recovery.md) · [任務監控](06-operations/jobs.md) · [跨頁同步](06-operations/catalog-sync.md) · [待量測事項](06-operations/issues.md) · [建置與驗證](06-operations/operations.md) · [原始碼導覽](01-architecture/source-map.md) · [桌面設定](02-interfaces/settings.md) · [LoRA 管理](05-training/loras.md)
+[整體架構](01-architecture/architecture.md) · [跨功能資料流](01-architecture/flows.md) · [資料儲存](01-architecture/storage.md) · [後端 API](02-interfaces/api.md) · 網頁入口 · [圖片生成](03-generation/generation.md) · [手動配方](03-generation/manual-recipe.md) · [我的產出](04-assets-and-refs/outputs.md) · [參考資源](04-assets-and-refs/references.md) · [訓練素材](05-training/training-assets.md) · [資料集快照](05-training/datasets.md) · [中斷快照](05-training/snapshot-recovery.md) · [任務監控](06-operations/jobs.md) · [跨頁同步](06-operations/catalog-sync.md) · [待量測事項](06-operations/issues.md) · [建置與驗證](06-operations/operations.md) · [原始碼導覽](01-architecture/source-map.md) · [桌面設定](02-interfaces/settings.md) · [LoRA 管理](05-training/loras.md)
 
 ## 2026-11-29｜材質比例即時預覽並恢復入口懸停淡化
 
@@ -158,7 +176,7 @@ GitHub 首頁顯示的 README 還停在早期只有網頁版與 Anima 的內容�
 
 清空待刪除逐張核對確認時的版本與角色，生成及素材共用保留狀態。補上跨分頁的表單、文件、素材與檔案目錄更新，避免回蓋編輯或繼續使用已移除的項目。新增隔離資料庫與原生宿主驗收。
 
-[工作站知識庫導覽索引](README.md) · [跨頁資料同步與驗收](06-operations/catalog-sync.md) · [我的產出與挑片](04-assets-and-refs/outputs.md) · [已知問題與待確認事項](06-operations/issues.md) · [後端 API 一覽](02-interfaces/api.md) · [資料表、磁碟與命名](01-architecture/storage.md) · [跨功能流程與資料交接](01-architecture/flows.md) · [原始碼導覽](01-architecture/source-map.md) · [一般網頁版入口](02-interfaces/web.md) · [對話方案、生成與成品檢視](03-generation/collaborative-generation.md) · [工作流管理](03-generation/workflows.md) · [手動配方、提示詞模板與批次變體](03-generation/manual-recipe.md) · [角色管理](04-assets-and-refs/characters.md) · [試產對照](04-assets-and-refs/character-test.md) · [參考資源與外部作品](04-assets-and-refs/references.md) · [動作一覽與服飾一覽](04-assets-and-refs/reference-galleries.md) · [生成用角色、服裝與姿勢參考](04-assets-and-refs/visual-references.md) · [訓練素材與標註](05-training/training-assets.md) · [資料集快照與匯出](05-training/datasets.md) · [中斷快照診斷與清理](05-training/snapshot-recovery.md) · [LoRA 一覽與效果預覽](05-training/loras.md) · [LoRA 訓練與 checkpoint](05-training/training.md) · [任務監控、即時預覽與歷史](06-operations/jobs.md) · [驗證腳本](06-operations/operations.md)
+[工作站知識庫導覽索引](README.md) · [跨頁資料同步與驗收](06-operations/catalog-sync.md) · [我的產出與挑片](04-assets-and-refs/outputs.md) · [已知問題與待確認事項](06-operations/issues.md) · [後端 API 一覽](02-interfaces/api.md) · [資料表、磁碟與命名](01-architecture/storage.md) · [跨功能流程與資料交接](01-architecture/flows.md) · [原始碼導覽](01-architecture/source-map.md) · 一般網頁版入口 · [對話方案、生成與成品檢視](03-generation/collaborative-generation.md) · [工作流管理](03-generation/workflows.md) · [手動配方、提示詞模板與批次變體](03-generation/manual-recipe.md) · [角色管理](04-assets-and-refs/characters.md) · [試產對照](04-assets-and-refs/character-test.md) · [參考資源與外部作品](04-assets-and-refs/references.md) · [動作一覽與服飾一覽](04-assets-and-refs/reference-galleries.md) · [生成用角色、服裝與姿勢參考](04-assets-and-refs/visual-references.md) · [訓練素材與標註](05-training/training-assets.md) · [資料集快照與匯出](05-training/datasets.md) · [中斷快照診斷與清理](05-training/snapshot-recovery.md) · [LoRA 一覽與效果預覽](05-training/loras.md) · [LoRA 訓練與 checkpoint](05-training/training.md) · [任務監控、即時預覽與歷史](06-operations/jobs.md) · [驗證腳本](06-operations/operations.md)
 
 ## 2026-11-29｜統一桌面原生彈窗的關閉流程
 
@@ -436,7 +454,7 @@ GitHub 首頁顯示的 README 還停在早期只有網頁版與 Anima 的內容�
 
 換角選用的服裝圖會顯示在草稿和送出的訊息，方便核對、換圖或移除。角色以可搜尋及篩選的大圖卡清單選取，方便管理數百個角色。圖庫擴大預覽與說明區，將翻頁置於底部中央、套用置於右下，長內容可持續捲動。桌面及一般網頁的可見捲軸套用主題色。
 
-更新[參考圖改編預設](04-assets-and-refs/reference-discussion.md)、[圖庫](04-assets-and-refs/reference-galleries.md)、[視覺參考](04-assets-and-refs/visual-references.md)、[協作對話](03-generation/collaborative-generation.md)、[跨功能流程](01-architecture/flows.md)、[桌面設定](02-interfaces/settings.md)及[一般網頁版](02-interfaces/web.md)。
+更新[參考圖改編預設](04-assets-and-refs/reference-discussion.md)、[圖庫](04-assets-and-refs/reference-galleries.md)、[視覺參考](04-assets-and-refs/visual-references.md)、[協作對話](03-generation/collaborative-generation.md)、[跨功能流程](01-architecture/flows.md)、[桌面設定](02-interfaces/settings.md)及一般網頁版。
 
 ## 2026-11-27｜換角時可從服裝庫選圖
 
@@ -459,7 +477,7 @@ GitHub 首頁顯示的 README 還停在早期只有網頁版與 Anima 的內容�
 ## 2026-11-27｜大圖可點擊縮放、滾輪縮放與拖曳，標記支援快捷復原
 
 - 桌面與一般網頁可對準局部放大查看細節，拖曳平移，再點擊回到全圖。標記時可用 Ctrl+Z 逐筆復原，方便連續修正。
-- 新增[大圖縮放與拖曳](02-interfaces/image-zoom.md)，更新[導覽索引](README.md)、[桌面圖片檢視](02-interfaces/settings.md)、[一般網頁版入口](02-interfaces/web.md)、[成品檢視](03-generation/collaborative-generation.md)、[參考資源](04-assets-and-refs/references.md)與[圖片標記](04-assets-and-refs/image-annotations.md)。
+- 新增[大圖縮放與拖曳](02-interfaces/image-zoom.md)，更新[導覽索引](README.md)、[桌面圖片檢視](02-interfaces/settings.md)、一般網頁版入口、[成品檢視](03-generation/collaborative-generation.md)、[參考資源](04-assets-and-refs/references.md)與[圖片標記](04-assets-and-refs/image-annotations.md)。
 
 ## 2026-11-27｜依任務分類知識庫並縮短閱讀路徑
 
@@ -569,6 +587,6 @@ GitHub 首頁顯示的 README 還停在早期只有網頁版與 Anima 的內容�
 - **為什麼改**　讓不同時間接手的人能從同一份索引判斷變更會影響哪些介面、任務與資料，並把未決事項和現行行為分開查閱。
 - **更新頁面**　[總索引](README.md)及本頁，另建立以下主題頁。
 
-- **先了解工作站**　[架構、啟動與連線](01-architecture/architecture.md)、[跨功能資料流程](01-architecture/flows.md)、[一般網頁版入口](02-interfaces/web.md)。
-- **功能頁**　[功能大廳](02-interfaces/lobby.md)、[角色管理](04-assets-and-refs/characters.md)、[圖片生成](03-generation/generation.md)、[AI 協作助手](03-generation/assistants.md)、[生成用視覺參考](04-assets-and-refs/visual-references.md)、[工作流管理](03-generation/workflows.md)、[素材整理入口](04-assets-and-refs/assets.md)、[我的產出與挑片](04-assets-and-refs/outputs.md)、[訓練素材與標註](05-training/training-assets.md)、[資料集快照](05-training/datasets.md)、[LoRA 訓練與 checkpoint](05-training/training.md)、[LoRA 一覽與效果預覽](05-training/loras.md)、[參考資源與外部作品](04-assets-and-refs/references.md)、[任務監控與歷史](06-operations/jobs.md)、[版本比較與評估](03-generation/comparison.md)、[網頁版模型與工作流](02-interfaces/library.md)、[桌面設定與圖片檢視](02-interfaces/settings.md)、[角色建檔與分鏡命令列](02-interfaces/cli.md)。
+- **先了解工作站**　[架構、啟動與連線](01-architecture/architecture.md)、[跨功能資料流程](01-architecture/flows.md)、一般網頁版入口。
+- **功能頁**　[功能大廳](02-interfaces/lobby.md)、[角色管理](04-assets-and-refs/characters.md)、[圖片生成](03-generation/generation.md)、[AI 協作助手](03-generation/assistants.md)、[生成用視覺參考](04-assets-and-refs/visual-references.md)、[工作流管理](03-generation/workflows.md)、[素材整理入口](04-assets-and-refs/assets.md)、[我的產出與挑片](04-assets-and-refs/outputs.md)、[訓練素材與標註](05-training/training-assets.md)、[資料集快照](05-training/datasets.md)、[LoRA 訓練與 checkpoint](05-training/training.md)、[LoRA 一覽與效果預覽](05-training/loras.md)、[參考資源與外部作品](04-assets-and-refs/references.md)、[任務監控與歷史](06-operations/jobs.md)、版本比較與評估、網頁版模型與工作流、[桌面設定與圖片檢視](02-interfaces/settings.md)、[角色建檔與分鏡命令列](02-interfaces/cli.md)。
 - **維護與查詢**　[後端 API 一覽](02-interfaces/api.md)、[資料表與磁碟布局](01-architecture/storage.md)、[建置、設定與驗證腳本](06-operations/operations.md)、[原始碼導覽](01-architecture/source-map.md)、[已知問題與待確認事項](06-operations/issues.md)。

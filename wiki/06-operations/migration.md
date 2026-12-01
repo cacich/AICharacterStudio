@@ -18,7 +18,7 @@ Git repo 只保存工作站本身：程式、設定範本、腳本、內建工�
 | `shared_models/` | 基底模型、文字編碼器、VAE、標註器、官方與 K2 LoRA、自己訓練的 LoRA 與 checkpoint | 公開檔可重新下載。自己訓練、手動下載或改名的權重只能從舊電腦搬。 |
 | `workspace/` | SQLite 目錄（`database/studio.sqlite`）、角色原圖與縮圖、參考圖、資料集快照、訓練紀錄、任務日誌、桌面工作流版本、擴充圖庫索引 | 從舊電腦搬。 |
 | `external_artworks/` | 外部作品原檔 | 從舊電腦搬。 |
-| `Windows版/`、`desktop/ui/dist`、`frontend/dist`、`node_modules`、`desktop/packages`、`desktop/host/bin`、`desktop/host/obj` | 建置產物與套件快取 | 以建置腳本重新產生。 |
+| `Windows版/`、`desktop/ui/dist`、`node_modules`、`desktop/packages`、`desktop/host/bin`、`desktop/host/obj` | 建置產物與套件快取 | 以建置腳本重新產生。 |
 | `work/`、`review/`、`docs/*.docx` | 個人工作筆記、審查報告與含實際作品截圖的文件 | 需要時從舊電腦搬。 |
 
 ## 1. 安裝系統需求
@@ -28,7 +28,7 @@ Git repo 只保存工作站本身：程式、設定範本、腳本、內建工�
 | Windows 10／11 x64、NVIDIA GPU 與驅動 | `setup.ps1` 安裝 CUDA 13.0 版 PyTorch wheel，不需另裝 CUDA Toolkit，但驅動須支援該版 CUDA。`doctor.ps1` 以 `nvidia-smi` 檢查。 |
 | Git | clone 本專案；`setup.ps1` 也用 git 檢出鎖定版本的 ComfyUI、AnimaRef 與 kohya-ss/sd-scripts。 |
 | Python 3.11（加入 PATH） | `setup.ps1` 以 PATH 上的 `python -m venv` 建立兩個環境，現行機器使用 3.11.9。 |
-| Node.js 與 npm | 兩套前端以 `npm ci` 安裝，現行機器使用 Node 24.12.0、npm 11.6.2。 |
+| Node.js 與 npm | `desktop/ui` 以 `npm ci` 安裝，現行機器使用 Node 24.12.0、npm 11.6.2。 |
 | .NET SDK（可建置 `net6.0-windows`） | `desktop/build.ps1` 以 `dotnet restore`／`dotnet publish` 建置桌面外殼。 |
 | Microsoft Edge WebView2 Runtime | 桌面版執行需要；Windows 11 已內建。headless 瀏覽器測試另用 Edge。 |
 | Go | 不需手動安裝。`build-studio.ps1` 會下載並驗證 Go 1.27.4 到 `runtime/go`。 |
@@ -69,14 +69,14 @@ cd AICharacterStudio
 
 模型授權見 [安裝說明](../../docs/INSTALLATION.md)。
 
-## 5. 建置網頁、服務與桌面版
+## 5. 建置服務與桌面版
 
 ```powershell
 .\scripts\build-studio.ps1
 .\desktop\build.ps1
 ```
 
-`build-studio.ps1` 建置 `runtime/studio.exe` 並建置網頁前端。`desktop/build.ps1` 建置桌面介面與 .NET 外殼，發布到 `Windows版/`。建置前先關閉 `desktop/ui` 的開發伺服器。
+`build-studio.ps1` 建置 `runtime/studio.exe`，並把桌面介面建置到 `Windows版/web`，供瀏覽器開啟 `/desktop/`。`desktop/build.ps1` 建置桌面介面與 .NET 外殼，發布到 `Windows版/`。兩支腳本都會在 `desktop/ui` 執行 `npm ci`，建置前先關閉 `desktop/ui` 的開發伺服器。
 
 不想自行建置桌面版時，可改從 GitHub repo 的 Releases 下載 Windows 版 zip，解壓到專案根目錄，得到 `Windows版/`。桌面外殼以執行檔所在資料夾的上一層作為專案根目錄，所以 `Windows版/` 必須放在專案根目錄下。執行環境仍要用步驟 3 建立；外殼為 framework-dependent 發布，需安裝 .NET Desktop Runtime 6 或更新的主版本（`RollForward` 設為 `LatestMajor`）。
 
@@ -101,7 +101,7 @@ AI 助手的金鑰不在專案或 repo 內，需在新電腦重新設定：API �
 .\Start.cmd
 ```
 
-網頁版位於 `http://127.0.0.1:8190`，ComfyUI 位於 `http://127.0.0.1:8189`。桌面版執行 `Windows版\AI Image Studio.exe`，外殼會自動啟動 Studio 服務。確認角色、圖片與 LoRA 都能顯示後，可依[安裝、建置、啟停與診斷](operations.md)選擇驗證腳本，例如在 `backend` 執行 `go test -count=1 -v ./...`。
+瀏覽器會開啟 `http://127.0.0.1:8190/desktop/`，ComfyUI 位於 `http://127.0.0.1:8189`。桌面版執行 `Windows版\AI Image Studio.exe`，外殼會自動啟動 Studio 服務。確認角色、圖片與 LoRA 都能顯示後，可依[安裝、建置、啟停與診斷](operations.md)選擇驗證腳本，例如在 `backend` 執行 `go test -count=1 -v ./...`。
 
 ## 推送程式變更
 

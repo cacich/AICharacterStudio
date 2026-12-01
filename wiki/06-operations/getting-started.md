@@ -53,7 +53,7 @@ cd AICharacterStudio
 | --- | --- |
 | `doctor.ps1` | 列出記憶體、磁碟、GPU、工具與 Python／Torch 狀態，先確認缺什麼。 |
 | `setup.ps1` | 自動下載固定版本的 ComfyUI 與 AnimaRef 節點到 `runtime/`，建立 `comfy-env` 並安裝 PyTorch 與相依套件。不需要另外安裝 ComfyUI；已裝在別處的 ComfyUI 也不會被使用。 |
-| `build-studio.ps1` | 下載 Go，建置後端 `runtime/studio.exe` 與網頁版。 |
+| `build-studio.ps1` | 下載 Go，建置後端 `runtime/studio.exe`，並建置桌面介面到 `Windows版/web`，不需 .NET SDK 就能用瀏覽器開啟。 |
 
 ### 選擇要安裝的模型
 
@@ -100,7 +100,7 @@ K2 LoRA 不在安裝腳本內，可以從「參考資源」安裝，或自行放
 | 方式 | 操作 |
 | --- | --- |
 | 桌面版（建議） | 執行 `Windows版\AI Image Studio.exe`。外殼在服務未執行時會自動啟動 Studio。 |
-| 網頁版 | 雙擊專案根目錄的 `Start.cmd`，瀏覽器會開啟 `http://127.0.0.1:8190`。 |
+| 瀏覽器 | 雙擊專案根目錄的 `Start.cmd`，瀏覽器會以 `http://127.0.0.1:8190/desktop/` 開啟同一套桌面介面。沒有另外的網頁版。 |
 | 停止 | 雙擊 `Stop.cmd`。腳本會先檢查佇列中的任務，再關閉 Studio 與 ComfyUI。 |
 
 ComfyUI 不用手動開啟，生成任務開始時，工作站會自動啟動它。服務只監聽本機 `127.0.0.1`，區網其他電腦連不到。第一次生成時要載入模型，會比之後慢。
@@ -114,7 +114,7 @@ ComfyUI 不用手動開啟，生成任務開始時，工作站會自動啟動它
 3. **挑片**：在「素材整理 → 我的產出」篩選與挑片，把滿意的圖加入訓練素材。[我的產出與挑片](../04-assets-and-refs/outputs.md)
 4. **整理訓練素材**：在「訓練素材」匯入官方或其他來源的圖，審核、標註並指定驗證圖。[訓練素材與標註](../05-training/training-assets.md)
 5. **建立快照並訓練**：建立資料集快照，在「LoRA 一覽 → 訓練新 LoRA」選快照開始訓練，到「任務監控」看進度。[資料集快照](../05-training/datasets.md) · [LoRA 訓練](../05-training/training.md)
-6. **使用新 LoRA**：訓練完成後，把權重帶回圖片生成或版本比較。[LoRA 一覽](../05-training/loras.md) · [版本比較](../03-generation/comparison.md)
+6. **使用新 LoRA**：訓練完成後，在 LoRA 詳情用效果預覽比較強度，再把權重帶回圖片生成。[LoRA 一覽](../05-training/loras.md)
 
 不需要角色時，可以直接在圖片生成使用「自由創作」。
 

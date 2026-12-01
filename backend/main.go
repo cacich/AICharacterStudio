@@ -295,7 +295,8 @@ func main() {
 		reply(w, map[string]string{"service": "AICharacterStudio"})
 	})
 	mux.HandleFunc("GET /events", catalogEvents)
-	mux.Handle("/", http.FileServer(http.Dir(filepath.Join(root, "frontend", "dist"))))
+	// The desktop UI is the only interface; the bare address opens its lobby.
+	mux.Handle("GET /{$}", http.RedirectHandler("/desktop/", http.StatusFound))
 	log.Printf("Studio listening on http://127.0.0.1:8190")
 	server := http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !local(r) {

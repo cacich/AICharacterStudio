@@ -7,7 +7,7 @@ import { useGenerateStore } from '../../data/generateStore'
 import { text } from '../../i18n/sections/generate'
 import { closeSetup, genUi, notify } from './genUi'
 import { effortChoices as listEfforts, modelChoices as listModels } from './assistantChoices'
-import UiSelect from '../../../../../frontend/src/components/UiSelect.vue'
+import UiSelect from '../../shared/components/UiSelect.vue'
 
 const t = text
 const gen = useGenerateStore()

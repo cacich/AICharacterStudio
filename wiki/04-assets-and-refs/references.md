@@ -10,7 +10,7 @@ keywords: [參考資源, 參考圖庫, 配方, 外部作品]
 
 ## 入口
 
-桌面 `/desktop/#/references`，點縮圖看詳情；一般網頁對應 `/#/artworks`。生成表單另有服裝／姿勢選圖器。
+桌面 `/desktop/#/references`，點縮圖看詳情。生成表單另有服裝／姿勢選圖器。
 
 ## 使用流程
 
@@ -43,7 +43,7 @@ ComfyUI 工作流會沿正向與負向條件接線讀取提示詞。遇到 `K2Ed
 
 ## 程式入口
 
-[ReferencesView.vue](../../desktop/ui/src/views/ReferencesView.vue)、[RefDetail.vue](../../desktop/ui/src/components/refs/RefDetail.vue)、[referenceRemix.ts](../../desktop/ui/src/data/referenceRemix.ts)、[ArtworksView.vue](../../frontend/src/views/ArtworksView.vue)、[artworks.go](../../backend/artworks.go)、[artwork_metadata.py](../../backend/artwork_metadata.py)、[artwork_groups.py](../../backend/artwork_groups.py)、[reference_resources.py](../../backend/reference_resources.py)、[reference_download.py](../../backend/reference_download.py)、[gallery_picker.py](../../backend/gallery_picker.py)。
+[ReferencesView.vue](../../desktop/ui/src/views/ReferencesView.vue)、[RefDetail.vue](../../desktop/ui/src/components/refs/RefDetail.vue)、[referenceRemix.ts](../../desktop/ui/src/data/referenceRemix.ts)、[artworks.go](../../backend/artworks.go)、[artwork_metadata.py](../../backend/artwork_metadata.py)、[artwork_groups.py](../../backend/artwork_groups.py)、[reference_resources.py](../../backend/reference_resources.py)、[reference_download.py](../../backend/reference_download.py)、[gallery_picker.py](../../backend/gallery_picker.py)。
 
 同路徑作品換檔時，桌面以新檔案版本重讀詳情、縮圖與工作流。搜尋會重新比對目前目錄，包括作品總數相同的替換。
 

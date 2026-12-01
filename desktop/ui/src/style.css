@@ -1,4 +1,4 @@
-@import "../../../frontend/src/scrollbars.css";
+@import "./shared/scrollbars.css";
 
 /* ---------- 設計變數 ---------- */
 :root {

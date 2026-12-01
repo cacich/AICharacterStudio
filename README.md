@@ -16,8 +16,7 @@
 
 | 元件 | 位置 | 說明 |
 | --- | --- | --- |
-| 桌面版（主要入口） | `desktop/ui`（Vue）、`desktop/host`（C# WebView2） | 功能大廳與各工作區，發布到 `Windows版/`。 |
-| 網頁版 | `frontend/` | 以目前角色為範圍的網頁介面，位於 `http://127.0.0.1:8190`。 |
+| 桌面版（唯一介面） | `desktop/ui`（Vue）、`desktop/host`（C# WebView2） | 功能大廳與各工作區，發布到 `Windows版/`。同一套介面也可用瀏覽器開啟 `http://127.0.0.1:8190/desktop/`。 |
 | 後端 | `backend/`（Go `studio.exe` + Python） | 本機 HTTP／WebSocket、SQLite 目錄與任務佇列，Python 負責業務邏輯與 worker。 |
 | 生成引擎 | ComfyUI（由腳本安裝到 `runtime/`） | 監聽 `127.0.0.1:8189`，只放行 AnimaRef 自訂節點。 |
 
@@ -42,8 +41,8 @@ Go 不需要手動安裝，建置腳本會自動下載到 `runtime/go`。
 .\scripts\doctor.ps1                 # 檢查硬體與工具
 .\scripts\setup.ps1                  # 建立 ComfyUI 生成環境
 .\scripts\setup.ps1 -Trainer         # 建立 LoRA 訓練環境（選用）
-.\scripts\build-studio.ps1           # 建置後端與網頁版
-.\desktop\build.ps1                  # 建置桌面版到 Windows版/
+.\scripts\build-studio.ps1           # 建置後端與桌面介面（Windows版/web）
+.\desktop\build.ps1                  # 建置桌面外殼與介面到 Windows版/
 ```
 
 接著至少安裝一組生成模型，三組可以只裝需要的：
@@ -63,7 +62,7 @@ Go 不需要手動安裝，建置腳本會自動下載到 `runtime/go`。
 ## 啟動
 
 - **桌面版**：執行 `Windows版\AI Image Studio.exe`，外殼會在服務未執行時自動啟動 Studio 服務。
-- **網頁版**：雙擊 `Start.cmd`，瀏覽器會開啟 `http://127.0.0.1:8190`。
+- **瀏覽器**：雙擊 `Start.cmd`，瀏覽器會以 `http://127.0.0.1:8190/desktop/` 開啟同一套桌面介面。沒有另外的網頁版。
 - **停止**：雙擊 `Stop.cmd`，腳本會先檢查佇列，再關閉 Studio 與 ComfyUI。
 
 ## 文件

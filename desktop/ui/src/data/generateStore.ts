@@ -1,10 +1,10 @@
 import { loraPath, loraStem, loraKey, plainLoraName } from './loraNames'
-import { generationModels } from '../../../../frontend/src/generationModels'
+import { generationModels } from '../shared/generationModels'
 import { splitTags, joinTags } from './tags'
 import {generationCommand} from './chatGeneration'
 import {availableLoras, flowModes, flushStudioChanges} from './catalog'
 import { externalUrl, imageUrl, thumb } from './production'
-import type { GallerySelection } from '../../../../frontend/src/components/ReferenceGallery.vue'
+import type { GallerySelection } from '../shared/components/ReferenceGallery.vue'
 import { live, StudioRequestError } from './workstation'
 import { desk, row, owner, photo, fail } from './production'
 // 正式工作室透過後端保存對話與排程，預覽入口以本機示例呈現同一套操作。

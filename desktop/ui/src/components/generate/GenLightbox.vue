@@ -7,7 +7,7 @@ import { artwork } from '../refs/art'
 import { genUi } from './genUi'
 
 import OutputViewer from '../OutputViewer.vue'
-import ImageZoomStage from '../../../../../frontend/src/components/ImageZoomStage.vue'
+import ImageZoomStage from '../../shared/components/ImageZoomStage.vue'
 import { photo, row } from '../../data/production'
 
 const props = defineProps<{ saveAnnotation?: (file: File) => Promise<void> }>()

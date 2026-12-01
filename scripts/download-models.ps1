@@ -1,7 +1,9 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
-$items = @(Get-Content -Raw "$root/configs/models.json" | ConvertFrom-Json) + @(Get-Content -Raw "$root/configs/official-loras.json" | ConvertFrom-Json)
-$items += @(Get-Content -Raw "$root/configs/tagger.json" | ConvertFrom-Json)
+# Windows PowerShell 5.1 emits a JSON array from ConvertFrom-Json as one object; ForEach-Object unrolls it.
+$items = @('models.json', 'official-loras.json', 'tagger.json' | ForEach-Object {
+    Get-Content -Raw "$root/configs/$_" | ConvertFrom-Json | ForEach-Object { $_ }
+})
 foreach ($item in $items) {
     $target = Join-Path "$root/shared_models" $item.path
     if (Test-Path -LiteralPath $target) {

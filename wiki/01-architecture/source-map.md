@@ -10,10 +10,10 @@ keywords: [原始碼, 前端, 後端, 腳本, 設定檔]
 
 | 要查的問題 | 建議起點 |
 | --- | --- |
-| 頁面怎麼到另一頁、為何讀到這個角色？ | 桌面先看 `subRoute.ts`、`handoff.ts`、對應 View 與 `catalog.ts`，網頁先看 `workspace.ts`、`store.ts`。 |
+| 頁面怎麼到另一頁、為何讀到這個角色？ | 先看 `subRoute.ts`、`handoff.ts`、對應 View 與 `catalog.ts`。 |
 | 列表上的狀態或圖與任務不同？ | 比對 `production.ts`、`catalog.ts`、`main.go` 與 `worker.py`。 |
 | 匯入後的工作流、外部圖或 LoRA 為何找不到？ | 查 `artwork_metadata.py`、`reference_resources.py`、`desktop_workflow.py` 與 `configs/`，確認是資料庫 ID、作品相對檔名或模型相對路徑。 |
-| 執行檔與修改後的 Vue 畫面對不上？ | 分別核對 `desktop/build.ps1` 與 `scripts/build-studio.ps1` 的輸出目錄。 |
+| 執行檔與修改後的 Vue 畫面對不上？ | 兩支建置腳本都把 `desktop/ui/dist` 發行到 `Windows版/web`；核對 `desktop/build.ps1` 或 `scripts/build-studio.ps1` 是否在修改後重新執行。 |
 | 轉場太快、太慢或想關掉動畫？ | 桌面節奏與共用寫法在 `motion.ts`，動態效果設定在 `useSettings.ts`，大廳入口轉場在 `App.vue`；說明見[轉場與動態效果](../02-interfaces/motion.md)。 |
 
 ## 專案根目錄
@@ -102,29 +102,21 @@ Vue 啟動、共用樣式、根視圖與型別。
 
 [characters.ts](../../desktop/ui/src/i18n/sections/characters.ts)、[generate.ts](../../desktop/ui/src/i18n/sections/generate.ts)、[snapshot.ts](../../desktop/ui/src/i18n/sections/snapshot.ts)、[workflows.ts](../../desktop/ui/src/i18n/sections/workflows.ts)。
 
+## `desktop/ui/src/shared/`
+
+HTTP 傳輸、目錄同步通知、表單欄位比對、生成模型設定與主題捲軸，由桌面各功能共用。`scrollbars.css` 由 `style.css` 匯入。
+
+[api.ts](../../desktop/ui/src/shared/api.ts)、[catalogSync.ts](../../desktop/ui/src/shared/catalogSync.ts)、[fieldDraft.ts](../../desktop/ui/src/shared/fieldDraft.ts)、[generationModels.ts](../../desktop/ui/src/shared/generationModels.ts)（讀取 `configs/generation-models.json`）、[http.ts](../../desktop/ui/src/shared/http.ts)、[scrollbars.css](../../desktop/ui/src/shared/scrollbars.css)。
+
+## `desktop/ui/src/shared/components/`
+
+多個功能共用的下拉選單、圖庫及大圖縮放元件。
+
+[ImageZoomStage.vue](../../desktop/ui/src/shared/components/ImageZoomStage.vue)（大圖縮放與拖曳）、[ReferenceGallery.vue](../../desktop/ui/src/shared/components/ReferenceGallery.vue)（動作與服飾圖庫）、[UiSelect.vue](../../desktop/ui/src/shared/components/UiSelect.vue)（共用下拉選單，可輸入或單選，清單顯示在最上層）。
+
 ## `desktop/ui/src/views/`
 
 [AssetsView.vue](../../desktop/ui/src/views/AssetsView.vue)、[CharactersView.vue](../../desktop/ui/src/views/CharactersView.vue)、[GenerateView.vue](../../desktop/ui/src/views/GenerateView.vue)、[JobsView.vue](../../desktop/ui/src/views/JobsView.vue)、[LoraView.vue](../../desktop/ui/src/views/LoraView.vue)、[ReferencesView.vue](../../desktop/ui/src/views/ReferencesView.vue)、[WorkflowsView.vue](../../desktop/ui/src/views/WorkflowsView.vue)。
-
-## `frontend/`
-
-[index.html](../../frontend/index.html)、[package-lock.json](../../frontend/package-lock.json)、[package.json](../../frontend/package.json)、[tsconfig.json](../../frontend/tsconfig.json)、[vite.config.ts](../../frontend/vite.config.ts)。
-
-## `frontend/src/`
-
-網頁的 Router、Pinia、配方選項與跨頁表單。`scrollbars.css` 的主題捲軸也由桌面 `style.css` 匯入。
-
-[App.vue](../../frontend/src/App.vue)、[generationModels.ts](../../frontend/src/generationModels.ts)、[main.ts](../../frontend/src/main.ts)、[scrollbars.css](../../frontend/src/scrollbars.css)、[store.ts](../../frontend/src/store.ts)、[style.css](../../frontend/src/style.css)、[workspace.ts](../../frontend/src/workspace.ts)。
-
-## `frontend/src/components/`
-
-網頁版預覽、審核、圖庫選擇及顯示元件。`ImageZoomStage.vue`、`ReferenceGallery.vue` 也由桌面版直接引用。
-
-[AssetViewer.vue](../../frontend/src/components/AssetViewer.vue)、[DeleteImagesDialog.vue](../../frontend/src/components/DeleteImagesDialog.vue)、[ImageZoomStage.vue](../../frontend/src/components/ImageZoomStage.vue)、[Lightbox.vue](../../frontend/src/components/Lightbox.vue)、[LossTrace.vue](../../frontend/src/components/LossTrace.vue)、[StateBadge.vue](../../frontend/src/components/StateBadge.vue)、[StudioIcon.vue](../../frontend/src/components/StudioIcon.vue)、[StudioPanel.vue](../../frontend/src/components/StudioPanel.vue)、[ReferenceGallery.vue](../../frontend/src/components/ReferenceGallery.vue)、[UiSelect.vue](../../frontend/src/components/UiSelect.vue)（共用下拉選單，可輸入或單選，清單顯示在最上層）、[VisualReferencePicker.vue](../../frontend/src/components/VisualReferencePicker.vue)。
-
-## `frontend/src/views/`
-
-[ArtworksView.vue](../../frontend/src/views/ArtworksView.vue)、[CompareView.vue](../../frontend/src/views/CompareView.vue)、[DatasetsView.vue](../../frontend/src/views/DatasetsView.vue)、[GalleryView.vue](../../frontend/src/views/GalleryView.vue)、[GenerateView.vue](../../frontend/src/views/GenerateView.vue)、[JobsView.vue](../../frontend/src/views/JobsView.vue)、[LibraryView.vue](../../frontend/src/views/LibraryView.vue)、[ProjectsView.vue](../../frontend/src/views/ProjectsView.vue)、[TrainingView.vue](../../frontend/src/views/TrainingView.vue)。
 
 ## `runtime/`
 
@@ -136,7 +128,7 @@ Vue 啟動、共用樣式、根視圖與型別。
 
 環境準備、啟停、建置、驗證與工作圖生成，執行效果見[操作頁](../06-operations/operations.md)。
 
-[build-studio.ps1](../../scripts/build-studio.ps1)、[check-artwork-copy.py](../../scripts/check-artwork-copy.py)、[check-character-assist.py](../../scripts/check-character-assist.py)、[check-dataset.py](../../scripts/check-dataset.py)、[build-reference-catalogs.py](../../scripts/build-reference-catalogs.py)、[check-reference-galleries.py](../../scripts/check-reference-galleries.py)、[check-desktop.py](../../scripts/check-desktop.py)、[check-image-deletion.py](../../scripts/check-image-deletion.py)、[check-image-move.py](../../scripts/check-image-move.py)、[check-ui.py](../../scripts/check-ui.py)、[check-workflows.py](../../scripts/check-workflows.py)、[comfy-service.py](../../scripts/comfy-service.py)、[doctor.ps1](../../scripts/doctor.ps1)、[download-models.ps1](../../scripts/download-models.ps1)、[gpu_lock.py](../../scripts/gpu_lock.py)、[install-generation-model.py](../../scripts/install-generation-model.py)、[setup.ps1](../../scripts/setup.ps1)、[smoke-generation.py](../../scripts/smoke-generation.py)、[smoke-studio.py](../../scripts/smoke-studio.py)、[start.ps1](../../scripts/start.ps1)、[stop.ps1](../../scripts/stop.ps1)、[studio-service.py](../../scripts/studio-service.py)、[test-assistant-chat.py](../../scripts/test-assistant-chat.py)、[test-desktop-asset-thumbnails.py](../../scripts/test-desktop-asset-thumbnails.py)、[test-desktop-collaboration.py](../../scripts/test-desktop-collaboration.py)、[test-workflow-loras.py](../../scripts/test-workflow-loras.py)、[verify-iteration.py](../../scripts/verify-iteration.py)、[workflow.py](../../scripts/workflow.py)。
+[build-studio.ps1](../../scripts/build-studio.ps1)、[check-character-assist.py](../../scripts/check-character-assist.py)、[check-dataset.py](../../scripts/check-dataset.py)、[build-reference-catalogs.py](../../scripts/build-reference-catalogs.py)、[check-reference-galleries.py](../../scripts/check-reference-galleries.py)、[check-desktop.py](../../scripts/check-desktop.py)、[check-image-deletion.py](../../scripts/check-image-deletion.py)、[check-image-move.py](../../scripts/check-image-move.py)、[check-workflows.py](../../scripts/check-workflows.py)、[comfy-service.py](../../scripts/comfy-service.py)、[doctor.ps1](../../scripts/doctor.ps1)、[download-models.ps1](../../scripts/download-models.ps1)、[gpu_lock.py](../../scripts/gpu_lock.py)、[install-generation-model.py](../../scripts/install-generation-model.py)、[setup.ps1](../../scripts/setup.ps1)、[smoke-generation.py](../../scripts/smoke-generation.py)、[smoke-studio.py](../../scripts/smoke-studio.py)、[start.ps1](../../scripts/start.ps1)、[stop.ps1](../../scripts/stop.ps1)、[studio-service.py](../../scripts/studio-service.py)、[test-assistant-chat.py](../../scripts/test-assistant-chat.py)、[test-desktop-asset-thumbnails.py](../../scripts/test-desktop-asset-thumbnails.py)、[test-desktop-collaboration.py](../../scripts/test-desktop-collaboration.py)、[test-workflow-loras.py](../../scripts/test-workflow-loras.py)、[verify-iteration.py](../../scripts/verify-iteration.py)、[workflow.py](../../scripts/workflow.py)。
 
 ## `skills/studio-character-project/agents/`
 
@@ -168,6 +160,6 @@ Vue 啟動、共用樣式、根視圖與型別。
 
 [aniframe.api.json](../../workflows/aniframe.api.json)、[aniframe.workflow.json](../../workflows/aniframe.workflow.json)、[img2img.api.json](../../workflows/img2img.api.json)、[img2img.workflow.json](../../workflows/img2img.workflow.json)、[inpaint.api.json](../../workflows/inpaint.api.json)、[inpaint.workflow.json](../../workflows/inpaint.workflow.json)、[multi-lora.api.json](../../workflows/multi-lora.api.json)、[multi-lora.workflow.json](../../workflows/multi-lora.workflow.json)、[reference.api.json](../../workflows/reference.api.json)、[reference.workflow.json](../../workflows/reference.workflow.json)、[text.api.json](../../workflows/text.api.json)、[text.workflow.json](../../workflows/text.workflow.json)。
 
-[catalog_sync.py](../../backend/catalog_sync.py) 管理版本與文件合併。[catalogSync.ts](../../frontend/src/catalogSync.ts) 提供兩版共用通知與斷線補查。[fieldDraft.ts](../../frontend/src/fieldDraft.ts) 比對表單欄位。[test-catalog-sync.py](../../scripts/test-catalog-sync.py) 驗證隔離資料庫、網頁與原生桌面分頁。
+[catalog_sync.py](../../backend/catalog_sync.py) 管理版本與文件合併。[catalogSync.ts](../../desktop/ui/src/shared/catalogSync.ts) 提供跨分頁通知與斷線補查。[fieldDraft.ts](../../desktop/ui/src/shared/fieldDraft.ts) 比對表單欄位。[test-catalog-sync.py](../../scripts/test-catalog-sync.py) 以隔離資料庫驗證桌面介面與原生桌面分頁。
 
-[catalog_schema.py](../../backend/catalog_schema.py) 負責共用遷移，[catalog.go](../../backend/catalog.go) 提供版本查詢及跨分頁取樣快取。[model_config.py](../../backend/model_config.py) 讀取模型設定，[lora_names.py](../../backend/lora_names.py) 區分檔案路徑與比對別名。兩套前端共用 [api.ts](../../frontend/src/api.ts) 的 HTTP 傳輸及讀檔，桌面標籤與權重名稱分別在 [tags.ts](../../desktop/ui/src/data/tags.ts) 和 [loraNames.ts](../../desktop/ui/src/data/loraNames.ts)。
+[catalog_schema.py](../../backend/catalog_schema.py) 負責共用遷移，[catalog.go](../../backend/catalog.go) 提供版本查詢及跨分頁取樣快取。[model_config.py](../../backend/model_config.py) 讀取模型設定，[lora_names.py](../../backend/lora_names.py) 區分檔案路徑與比對別名。桌面介面以 [api.ts](../../desktop/ui/src/shared/api.ts) 處理 HTTP 傳輸及讀檔，桌面標籤與權重名稱分別在 [tags.ts](../../desktop/ui/src/data/tags.ts) 和 [loraNames.ts](../../desktop/ui/src/data/loraNames.ts)。

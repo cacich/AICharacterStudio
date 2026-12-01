@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
 $go="$root/runtime/go/bin/go.exe"
 if (!(Test-Path $go)) {
@@ -15,11 +15,18 @@ try {
     & $go build -o "$root/runtime/studio.exe" .
     if ($LASTEXITCODE) {throw 'Backend build failed'}
 } finally { Pop-Location }
-Push-Location "$root/frontend"
+Push-Location "$root/desktop/ui"
 try {
     & npm.cmd ci --no-audit --no-fund
     if ($LASTEXITCODE) {throw 'npm ci failed'}
+    & .\node_modules\.bin\vue-tsc.cmd --noEmit
+    if ($LASTEXITCODE) {throw 'TypeScript check failed'}
     & npm.cmd run build
-    if ($LASTEXITCODE) {throw 'Frontend build failed'}
+    if ($LASTEXITCODE) {throw 'Desktop UI build failed'}
 } finally { Pop-Location }
+# Studio serves Windows版/web at /desktop/, so a browser can open the UI without building the .NET shell.
+$web="$root/Windows版/web"
+if (Test-Path $web) { Remove-Item -Recurse -Force $web }
+New-Item -ItemType Directory -Force $web | Out-Null
+Copy-Item -Recurse "$root/desktop/ui/dist/*" $web
 

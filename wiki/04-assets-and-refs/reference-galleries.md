@@ -6,7 +6,7 @@ keywords: [動作一覽, 服飾一覽, 姿勢庫, 服裝庫, 匯入]
 
 # 動作一覽與服飾一覽
 
-兩個圖庫提供離線的素材索引、搜尋與選圖。姿勢按動作和視角編目，服裝使用不含人物的二次元穿搭參考。已載入本機的圖片可在兩套產圖介面重複選用。
+兩個圖庫提供離線的素材索引、搜尋與選圖。姿勢按動作和視角編目，服裝使用不含人物的二次元穿搭參考。已載入本機的圖片可在桌面各選圖入口重複選用。
 
 ## 入口與操作
 
@@ -32,6 +32,6 @@ Windows 下以 `runtime\comfy-env\Scripts\python.exe scripts/build-reference-cat
 
 ## 涉及檔案與關聯
 
-[共用圖庫元件](../../frontend/src/components/ReferenceGallery.vue) 經 `POST /api/desktop` 的 `referenceGallery` 與 `referenceGalleryImport` 讀取目錄及建立圖片關聯。[圖庫後端](../../backend/reference_gallery.py) 在本機合併索引與參考圖紀錄。[桌面](../../desktop/ui/src/components/generate/GenImagePicker.vue)與[一般網頁](../../frontend/src/components/VisualReferencePicker.vue)讀取同一份參考圖。選用後的模型限制見[生成用視覺參考](visual-references.md)。
+[共用圖庫元件](../../desktop/ui/src/shared/components/ReferenceGallery.vue) 經 `POST /api/desktop` 的 `referenceGallery` 與 `referenceGalleryImport` 讀取目錄及建立圖片關聯。[圖庫後端](../../backend/reference_gallery.py) 在本機合併索引與參考圖紀錄。[桌面選圖器](../../desktop/ui/src/components/generate/GenImagePicker.vue)讀取同一份參考圖。選用後的模型限制見[生成用視覺參考](visual-references.md)。
 
 其他分頁匯入動作或服飾後，已開的同類圖庫會重讀本機圖片與匯入標記。在檔案系統移除或還原本機原圖，也會在目錄版本檢查後更新標記。

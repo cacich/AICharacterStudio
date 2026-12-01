@@ -1,4 +1,4 @@
-export { act, read, StudioRequestError, type RecordRow } from '../../../../frontend/src/api'
+export { act, read, StudioRequestError, type RecordRow } from '../shared/api'
 import { reactive } from 'vue'
 import type { FeatureId } from './features'
 

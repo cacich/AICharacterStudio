@@ -82,7 +82,7 @@ func TestCatalogIntegration(t *testing.T) {
 	mux.HandleFunc("POST /api/{op}", api)
 	mux.HandleFunc("GET /files/{id}", serveFile)
 	mux.Handle("/desktop/", http.StripPrefix("/desktop/", http.FileServer(http.Dir(filepath.Join(project, "Windows版", "web")))))
-	mux.Handle("/", http.FileServer(http.Dir(filepath.Join(project, "frontend", "dist"))))
+	mux.Handle("GET /{$}", http.RedirectHandler("/desktop/", http.StatusFound))
 	server := httptest.NewServer(mux)
 	defer server.Close()
 	if os.Getenv("STUDIO_TEST_GPU") == "1" {

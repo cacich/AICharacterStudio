@@ -10,11 +10,11 @@ keywords: [快照中斷, 診斷, 清理, 失敗階段]
 
 ## 入口
 
-桌面 `/desktop/#/lora/train` 的快照建立器左欄、一般網頁 `/#/datasets` 的建立區下方。有中斷項目時才顯示。桌面列出各角色，網頁只列目前角色。
+桌面 `/desktop/#/lora/train` 的快照建立器左欄。有中斷項目時才顯示，列出各角色的中斷版本。
 
 ## 使用流程
 
-1. 開啟建立器或資料集頁。建立快照發生錯誤時，畫面會再次檢查。
+1. 開啟快照建立器。建立快照發生錯誤時，畫面會再次檢查。
 2. 檢視版本名或 ID、相對路徑、已寫入組數，以及可取得的失敗階段、圖片與錯誤訊息。
 3. 按該筆「清除此中斷快照」。後端再次檢查版本與路徑，刪除該目錄，畫面重新查詢。
 
@@ -28,6 +28,6 @@ keywords: [快照中斷, 診斷, 清理, 失敗階段]
 
 ## 程式入口
 
-[兩套介面共用的診斷元件](../../desktop/ui/src/components/lora/SnapshotRecovery.vue)、[快照建立](../../backend/studio.py)、[診斷及清理](../../backend/desktop_api.py)。前後步驟見[資料集快照](datasets.md)與[跨功能流程](../01-architecture/flows.md)。
+[診斷元件](../../desktop/ui/src/components/lora/SnapshotRecovery.vue)、[快照建立](../../backend/studio.py)、[診斷及清理](../../backend/desktop_api.py)。前後步驟見[資料集快照](datasets.md)與[跨功能流程](../01-architecture/flows.md)。
 
 已開的診斷面板會重讀清理後的結果，並透過目錄版本發現外部變更。

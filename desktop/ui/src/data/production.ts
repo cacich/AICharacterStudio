@@ -60,7 +60,7 @@ export const sourceCode:Record<string,string>={official:'Official',others:'Other
 export const statusCode:Record<string,string>={pending:'Pending Review',approved:'Approved',fix:'Needs Correction',rejected:'Rejected'}
 export const appearanceMap:Record<string,string>={hair:'hair',eyes:'eyes',face:'face',body:'body',outfit:'outfit',items:'items',mood:'mood',core:'fixed',variable:'editable',pending:'unknown'}
 export const names = reactive<string[]>([])
-export { fileBytes } from '../../../../frontend/src/api'
+export { fileBytes } from '../shared/api'
 export function toGraph(doc:any):JobGraph {
   const nodes:JobNode[]=[],links:JobGraph['links']=[]
   if (!doc) return {nodes,links}

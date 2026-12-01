@@ -7,7 +7,7 @@ import { closeDialog } from '../composables/motion'
 import { messages } from '../i18n'
 import ImageAnnotationEditor from './ImageAnnotationEditor.vue'
 import GeminiHandoff from './GeminiHandoff.vue'
-import ImageZoomStage from '../../../../frontend/src/components/ImageZoomStage.vue'
+import ImageZoomStage from '../shared/components/ImageZoomStage.vue'
 
 export interface ViewerImage { id: string; file: string; width: number; height: number; originalUrl?: string; caption?: string }
 const props = defineProps<{ images: ViewerImage[]; id: string; dimBackground?: boolean; saveAnnotation?: (file: File, image: ViewerImage) => Promise<void>; saveLabel?: string
