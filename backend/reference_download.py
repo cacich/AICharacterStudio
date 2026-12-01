@@ -22,7 +22,7 @@ def install(p, studio):
     if not lora:
         raise ValueError("參考圖中找不到指定的 LoRA")
     embedded = data.get("resourceSources", {}).get("lora", {}).get(name)
-    entry = k2_match(k2_sources(studio.ROOT), name, embedded)
+    entry = k2_match(k2_sources(studio.ROOT), name, embedded, lora.get("hash"))
     if not entry or (entry.get("candidate") and not p.get("acceptCandidate")):
         raise ValueError("請選取有對應來源的 K2 LoRA，並確認近似來源")
     expected, link, size = entry.get("sha256"), entry["url"], None

@@ -10,13 +10,15 @@ import { text as ct } from '../../i18n/sections/refCivitai'
 const props = defineProps<{
   name: string
   availability?: ResourceAvailability
-  /** 參考圖 ID；有值且為 LoRA 時，找不到索引來源可到 Civitai 找同名檔案 */
+  /** 用來查詢該作品的 LoRA 來源。 */
   art?: string
 }>()
 defineEmits<{ filter: [] }>()
 
-/* ---------- Civitai 同名來源：只列出檔名完全相同的 Krea 2 版本 ---------- */
-interface Candidate { versionId: number; modelName: string; versionName: string; page: string }
+interface Candidate {
+  versionId: number; modelName: string; versionName: string; page: string
+  baseModel: string; matchedBy: 'hash' | 'name'; installable: boolean
+}
 const state = ref<'idle' | 'finding' | 'found' | 'none'>('idle')
 const candidates = ref<Candidate[]>([])
 const installing = ref<number | null>(null)
@@ -29,7 +31,7 @@ async function find() {
   try {
     candidates.value = live
       ? await desk('findCivitaiLora', { art: props.art, name: props.name }) as Candidate[]
-      : [{ versionId: 1, modelName: 'Demo LoRA collection', versionName: 'v1.0', page: 'https://civitai.com/' }]
+      : [{ versionId: 1, modelName: 'Demo LoRA collection', versionName: 'v1.0', page: 'https://civitai.com/', baseModel: 'Krea 2', matchedBy: 'name', installable: true }]
     state.value = candidates.value.length ? 'found' : 'none'
   } catch (e) {
     error.value = String(e instanceof Error ? e.message : e)
@@ -58,7 +60,11 @@ async function install(item: Candidate) {
 <template>
   <span class="ref-resource">
     <template v-if="availability && !availability.paths.length">
-      <a class="ref-resource__download" :href="availability.url" target="_blank" rel="noopener noreferrer"
+      <span v-if="art && availability.hash && availability.action === 'search'" class="ref-resource__download">
+        <span class="ref-resource__name">{{ name }}</span>
+        <span class="ref-resource__status is-missing">{{ m.refs.resource.missing }}</span>
+      </span>
+      <a v-else class="ref-resource__download" :href="availability.url" target="_blank" rel="noopener noreferrer"
         :title="name + ' · ' + m.refs.resource[availability.action]">
         <span class="ref-resource__name">{{ name }}</span>
         <span class="ref-resource__status is-missing">{{ m.refs.resource.missing }} · {{ m.refs.resource[availability.action] }} ↗</span>
@@ -66,7 +72,15 @@ async function install(item: Candidate) {
       <button type="button" class="ref-resource__filter" :title="m.refs.searchTag(name)" :aria-label="m.refs.searchTag(name)" @click="$emit('filter')">
         <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 3h12L9.5 8.5V13l-3-1.5v-3z" /></svg>
       </button>
-      <button v-if="art && availability.action === 'search' && state !== 'found'" type="button" class="ref-resource__find" :disabled="state === 'finding'" @click="find">
+    </template>
+    <template v-else>
+      <button type="button" class="ref-resource__name" :title="name" @click="$emit('filter')">{{ name }}</button>
+      <span v-if="availability" class="ref-resource__status" :title="availability.paths.join('\n')">
+        ✓ {{ m.refs.resource.installed }}
+      </span>
+    </template>
+    <template v-if="art && availability && (availability.hash || (!availability.paths.length && availability.action === 'search'))">
+      <button v-if="state !== 'found'" type="button" class="ref-resource__find" :disabled="state === 'finding'" @click="find">
         {{ state === 'finding' ? ct.finding : ct.find }}
       </button>
       <span v-if="state === 'none'" class="ref-resource__note">{{ ct.none }}</span>
@@ -74,18 +88,13 @@ async function install(item: Candidate) {
         <small v-if="candidates.length > 1">{{ ct.pick }}</small>
         <span v-for="item in candidates" :key="item.versionId" class="ref-resource__pick">
           <a :href="item.page" target="_blank" rel="noopener noreferrer" :title="ct.open">{{ item.modelName }} · {{ item.versionName }} ↗</a>
-          <button type="button" class="ref-resource__find" :disabled="installing !== null" @click="install(item)">
+          <small>{{ item.baseModel }} · {{ item.matchedBy === 'hash' ? ct.hashMatch : ct.nameMatch }}</small>
+          <button v-if="item.installable && !availability.paths.length" type="button" class="ref-resource__find" :disabled="installing !== null" @click="install(item)">
             {{ installing === item.versionId ? ct.downloading : ct.download }}
           </button>
         </span>
       </span>
       <small v-if="error" class="ref-resource__error" role="alert">{{ error }}</small>
-    </template>
-    <template v-else>
-      <button type="button" class="ref-resource__name" :title="name" @click="$emit('filter')">{{ name }}</button>
-      <span v-if="availability" class="ref-resource__status" :title="availability.paths.join('\n')">
-        ✓ {{ m.refs.resource.installed }}
-      </span>
     </template>
   </span>
 </template>

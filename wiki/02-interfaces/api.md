@@ -62,8 +62,8 @@ Studio 的網址是 `http://127.0.0.1:8190`。Go 檢查 Host；帶 Origin 的請
 | `references` | 無 | 掃作品目錄、解析或使用快取，附上資源安裝狀態。與作品 metadata 及匯入預覽共用提示詞解析，支援 K2 Editorial Builder 的文字輸出。[參考資源](../04-assets-and-refs/references.md) |
 | `searchReferences` | `q` | 清除失效路徑後，以所有關鍵字搜尋快取欄位，回相對檔名。 |
 | `previewArtwork`、`saveArtwork` | `bytes`；儲存可附 `name,folder` | 預覽嵌入資料；儲存時寫入選定作品子目錄，回相對檔名。 |
-| `installReferenceLora` | `art,name`，候選來源附 `acceptCandidate`；或附 `civitaiVersion`（Civitai 版本 ID） | 從被索引的作品找來源、驗證並安裝到 K2，回路徑及 SHA-256。帶 `civitaiVersion` 時改從 Civitai 下載：後端重新取得版本資訊，核對檔名與參考圖記錄的（去掉中文前綴）相同、基底為 Krea 2，以 SHA-256 驗證後存到 `K2/` 並登錄 `downloaded_k2`；需登入的模型讀 `CIVITAI_API_TOKEN`。 |
-| `findCivitaiLora` | `art,name` | 參考圖 LoRA 的 Civitai 同名來源：以公開搜尋 API 找檔名完全相同的 Krea 2 版本（最多 5 個），回傳 `modelName`、`versionId`、`versionName`、`baseModel`、`file`、`page`。不寫入資料。 |
+| `installReferenceLora` | `art,name`，候選來源附 `acceptCandidate`；或附 `civitaiVersion`（Civitai 版本 ID） | 從被索引的作品找來源並安裝到 K2，回路徑及 SHA-256。指定 Civitai 版本時重新核對基底與參考圖雜湊，無雜湊時核對檔名。以完整 SHA-256 驗證下載後登錄 `downloaded_k2`。需登入的模型讀 `CIVITAI_API_TOKEN`。 |
+| `findCivitaiLora` | `art,name` | 從作品索引取 LoRA 雜湊查 Civitai 版本。缺少雜湊或查無版本時用名稱搜尋，最多回傳五個候選。結果含 `modelName`、`versionId`、`versionName`、`baseModel`、`file`、`page`、`matchedBy`（`hash` 或 `name`）及 `installable`。查詢不寫入資料。 |
 | `loras` | 無 | 掃權重檔，回檔名、大小、雜湊、基底和強度資料。 |
 | `loraFile` | `id`，可附 `reveal` | 回權重 SHA-256，或開檔案總管定位。 |
 | `assistantLogin` | `assistant` | 開啟選定 CLI 的登入程序。 |

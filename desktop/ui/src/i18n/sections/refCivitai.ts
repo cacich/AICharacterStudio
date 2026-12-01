@@ -1,5 +1,5 @@
 /**
- * 參考圖 LoRA 在 Civitai 找同名來源並下載（四種語言）。
+ * 參考圖 LoRA 的 Civitai 來源查詢與下載。
  */
 import { defineSection } from '../section'
 
@@ -7,6 +7,8 @@ export interface RefCivitaiText {
   find: string
   finding: string
   none: string
+  hashMatch: string
+  nameMatch: string
   pick: string
   download: string
   downloading: string
@@ -18,8 +20,10 @@ export const text = defineSection<RefCivitaiText>({
   'zh-TW': {
     find: '找 Civitai 來源',
     finding: '搜尋中…',
-    none: 'Civitai 找不到同名的 Krea 2 檔案',
-    pick: '有多個同名版本，請選擇要下載的：',
+    none: '找不到相符的 Civitai 來源',
+    hashMatch: '雜湊吻合',
+    nameMatch: '名稱相符',
+    pick: '找到多個可能的版本',
     download: '下載',
     downloading: '下載中…',
     done: '已下載',
@@ -28,8 +32,10 @@ export const text = defineSection<RefCivitaiText>({
   'zh-CN': {
     find: '找 Civitai 来源',
     finding: '搜索中…',
-    none: 'Civitai 找不到同名的 Krea 2 文件',
-    pick: '有多个同名版本，请选择要下载的：',
+    none: '找不到匹配的 Civitai 来源',
+    hashMatch: '哈希匹配',
+    nameMatch: '名称匹配',
+    pick: '找到多个可能的版本',
     download: '下载',
     downloading: '下载中…',
     done: '已下载',
@@ -38,8 +44,10 @@ export const text = defineSection<RefCivitaiText>({
   en: {
     find: 'Find on Civitai',
     finding: 'Searching…',
-    none: 'No Krea 2 file with this name on Civitai',
-    pick: 'Several versions share this file name. Pick one to download:',
+    none: 'No matching source found on Civitai',
+    hashMatch: 'Hash match',
+    nameMatch: 'Name match',
+    pick: 'Multiple possible versions',
     download: 'Download',
     downloading: 'Downloading…',
     done: 'Downloaded',
@@ -48,8 +56,10 @@ export const text = defineSection<RefCivitaiText>({
   ja: {
     find: 'Civitai で探す',
     finding: '検索中…',
-    none: 'Civitai に同名の Krea 2 ファイルはありません',
-    pick: '同名のバージョンが複数あります。ダウンロードするものを選んでください：',
+    none: '一致する Civitai の配布元が見つかりません',
+    hashMatch: 'ハッシュ一致',
+    nameMatch: '名前一致',
+    pick: '複数のバージョン候補があります',
     download: 'ダウンロード',
     downloading: 'ダウンロード中…',
     done: 'ダウンロード済み',

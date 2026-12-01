@@ -495,7 +495,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
                 <div class="rd__lora-file">
                   <input v-if="installableLoras.includes(lora.name)" v-model="checkedLoras" type="checkbox"
                     :value="lora.name" :aria-label="m.refs.resource.install + ' · ' + lora.name" :disabled="downloads.busy" />
-                  <RefResource :name="lora.name" :art="art.id" :availability="meta.availability?.lora[lora.name]" @filter="emit('filter', 'lora', lora.name)" />
+                  <RefResource :key="[art.id, art.addedAt, meta.availability?.lora[lora.name]?.hash].join('/')" :name="lora.name" :art="art.id" :availability="meta.availability?.lora[lora.name]" @filter="emit('filter', 'lora', lora.name)" />
                   <small v-if="thisBatch && downloads.errors[lora.name]" role="alert">{{ downloads.errors[lora.name] }}</small>
                 </div>
                 <span class="rd__bars">

@@ -8,6 +8,10 @@ keywords: [歷史, 變更紀錄, 更新]
 
 最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
 
+## 2026-12-01｜參考圖 LoRA 優先以雜湊查 Civitai 來源
+
+作品內嵌的 LoRA 名稱可能經過改名。桌面來源查詢先用每個 LoRA 的雜湊定位版本，缺少雜湊或查無版本時才搜尋名稱。各種基底均可查看來源，下載仍限相容的 Krea 2 檔案。[參考資源](04-assets-and-refs/references.md) · [後端 API](02-interfaces/api.md) · [資料表、磁碟與命名](01-architecture/storage.md)
+
 ## 2026-12-01｜生圖可獨立於 LoRA 訓練環境執行
 
 只安裝生成環境時，worker 原先會因缺少訓練控制工具而在出圖前退出。現在只有 LoRA 訓練任務會載入該工具，缺少時會在該筆任務顯示原因。[圖片生成](03-generation/generation.md) · [LoRA 訓練與 checkpoint](05-training/training.md)

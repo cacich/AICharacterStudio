@@ -22,7 +22,7 @@ keywords: [SQLite, 資料表, 儲存路徑, 檔名]
 | --- | --- | --- |
 | `records` | ID、角色擁有者、種類、資料、建立時間、狀態 | Studio 操作及 worker 寫；桌面介面由 `/api/records` 讀。 |
 | `desktop_meta` | `(kind,id)` 複合主鍵、`data` | 桌面 API 合併對話、模板、助手清單、作品收藏、指紋群名與 LoRA 覆寫；`kind=characterTest` 存各角色的試產原作圖與各輪比對紀錄（見[試產對照](../04-assets-and-refs/character-test.md)）。 |
-| `desktop_art` | 相對檔名 `id`、`stamp,payload` | 外部作品掃描寫，全文搜尋、K2 安裝讀。stamp 含解析版本、mtime 與大小。重新掃描及關鍵字搜尋時會清除已失效路徑的索引列。 |
+| `desktop_art` | 相對檔名 `id`、`stamp,payload` | 外部作品掃描寫，全文搜尋、Civitai 來源查詢及 K2 安裝讀。作品有記錄 LoRA 雜湊時，解析結果存於 `payload.loras[].hash`。stamp 含解析版本、mtime 與大小。重新掃描及關鍵字搜尋時會清除已失效路徑的索引列。 |
 | `record_changes`、`catalog_identity` | 異動序號、紀錄 ID、種類、角色；資料庫識別值 | 每次新增、更新或刪除紀錄都在同一交易寫入，保留最近 4,096 項。所屬角色或種類改變時同時記錄原歸屬及新歸屬。識別值及序號共同組成同步游標。 |
 | `catalog_revision` | `domain,version` | 由 SQLite 觸發器在紀錄或桌面文件寫入交易中累加，供桌面介面發現異動。圖片的挑片版本另存於 `data.cullVersion`。 |
 | `desktop_hash` | `path` 主鍵、`size,mtime,digest` | 桌面枚舉無已知雜湊的 LoRA 時快取檔案摘要。 |

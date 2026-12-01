@@ -6,6 +6,7 @@ import sys
 import warnings
 
 from PIL import Image, ImageOps
+from lora_names import file_stem
 
 
 def parsed(value):
@@ -68,11 +69,20 @@ def record_parameters(result, value):
         return
     pieces = re.split(r"(?m)^\s*(?=Steps:\s*\d)", value.strip(), maxsplit=1)
     prompts = re.split(r"(?m)^Negative prompt:\s*", pieces[0], maxsplit=1)
+    hash_list = ""
     add(result, "positive", prompts[0].strip())
     if len(prompts) > 1:
         add(result, "negative", prompts[1].strip())
     if len(pieces) > 1:
-        fields = re.split(r",\s*(?=[\w /.-]+:\s)", pieces[1].strip())
+        settings = pieces[1].strip()
+        # A1111 quotes this comma-separated list. Its entries resemble ordinary settings.
+        entry = r'[^,\n]+?:\s*[0-9a-f]{8,64}(?=\s*(?:,|$))'
+        hashes = re.search(rf'(?:^|,\s*)Lora hashes:\s*(?:"([^"]*)"|({entry}(?:,\s*{entry})*))', settings, re.I)
+        if hashes:
+            hash_list = hashes[1] or hashes[2] or ""
+            result["settings"]["Lora hashes"] = hash_list
+            settings = settings[:hashes.start()] + ", " + settings[hashes.end():].lstrip(", ")
+        fields = re.split(r",\s*(?=[\w /.-]+:\s)", settings)
         for field in fields:
             name, sep, setting = field.partition(":")
             if sep:
@@ -83,6 +93,22 @@ def record_parameters(result, value):
                 read_resources(result, v)
     for name, weight in re.findall(r"<(?:lora|lyco):([^:<>]+):([+-]?[\d.]+)>", pieces[0], re.I):
         add(result, "loras", {"name": name, "model": weight})
+    for entry in hash_list.split(","):
+        name, _, digest = entry.strip().rpartition(":")
+        name, digest = name.strip(), digest.strip().lower()
+        if not name or not re.fullmatch(r"[0-9a-f]{8,64}", digest):
+            continue
+        named = [lora for lora in result["loras"] if isinstance(lora.get("name"), str)]
+        matches = [lora for lora in named if lora["name"].casefold() == name.casefold()]
+        if not matches:
+            same_stem = [lora for lora in named if file_stem(lora["name"]) == file_stem(name)]
+            if len(same_stem) == 1:
+                matches = same_stem
+        if not matches:
+            matches = [{"name": name}]
+            result["loras"].extend(matches)
+        for lora in matches:
+            lora["hash"] = digest
 
 
 # Widget order is used only for common canvas nodes when no API prompt was embedded.

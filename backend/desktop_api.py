@@ -147,7 +147,7 @@ def ref_index(s):
                 st = path.stat()
             except FileNotFoundError:
                 continue
-            stamp = "7-" + str(st.st_mtime_ns) + "-" + str(st.st_size)
+            stamp = "8-" + str(st.st_mtime_ns) + "-" + str(st.st_size)
             row = s.db.execute(
                 "select payload from desktop_art where id=? and stamp=?", (key, stamp)
             ).fetchone()
@@ -396,7 +396,6 @@ def dispatch(p, s):
 
         return delete(p, s)
     if op == "findCivitaiLora":
-        # 參考圖的 LoRA 在 K2 索引找不到時，到 Civitai 找同名的 Krea 2 版本
         managed(s.ROOT / "external_artworks", p["art"])
         from civitai_lora import find
 

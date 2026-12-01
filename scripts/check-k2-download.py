@@ -17,10 +17,44 @@ import reference_download
 import civitai_lora
 import lora_delete
 import desktop_api
+from artwork_metadata import record_parameters
 from model_config import model_config
 
 
+def check_source_lookup():
+    result = dict(settings={}, positive=[], negative=[], loras=[], models=[])
+    record_parameters(result, '<lora:renamed:1>\nSteps: 12, Lora hashes: "renamed: abcdef123456, other: 123456abcdef", Seed: 2')
+    assert [(v["name"], v["hash"]) for v in result["loras"]] == [
+        ("renamed", "abcdef123456"), ("other", "123456abcdef")]
+    assert result["settings"]["Seed"] == "2" and "other" not in result["settings"]
+    p = dict(name="renamed", art="sample.png")
+    file = dict(name="release.safetensors", hashes={"SHA256": "abcdef123456" + "0" * 52})
+    version = dict(id=2, modelId=1, model={"name": "Official title"}, baseModel="Anima", files=[file])
+    with (patch.object(civitai_lora, "_reference_lora", return_value=result["loras"][0]),
+          patch.object(civitai_lora, "_get", return_value=version) as api):
+        source, = civitai_lora.find(p, None)
+        api.assert_called_once_with("/model-versions/by-hash/ABCDEF123456", allow_missing=True)
+        assert source["matchedBy"] == "hash" and source["file"] == file["name"] and not source["installable"]
+        api.side_effect = ValueError("HTTP 429")
+        try:
+            civitai_lora.find(p, None)
+        except ValueError as exc:
+            assert str(exc) == "HTTP 429" and api.call_count == 2
+        else:
+            raise AssertionError("API error treated as a missing hash")
+    version.update(baseModel="Krea 2", files=[dict(name="renamed.safetensors", hashes={"SHA256": "f"*64})])
+    listing = {"items": [dict(id=1, name="Official title", modelVersions=[version])]}
+    for lora in [result["loras"][0], {"name": "renamed"}]:
+        responses = [None, listing] if lora.get("hash") else [listing]
+        with (patch.object(civitai_lora, "_reference_lora", return_value=lora),
+              patch.object(civitai_lora, "_get", side_effect=responses) as api):
+            source, = civitai_lora.find(p, None)
+            assert source["matchedBy"] == "name" and source["installable"] == ("hash" not in lora)
+            assert api.call_count == len(responses)
+
+
 def check(root):
+    check_source_lookup()
     studio.initialize(":memory:")
     config_dir = root / "configs"
     config_dir.mkdir()

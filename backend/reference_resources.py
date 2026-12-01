@@ -112,12 +112,14 @@ def k2_sources(root):
     return catalog
 
 
-def k2_match(catalog, name, embedded_url=None):
+def k2_match(catalog, name, embedded_url=None, digest=None):
     key = basename(name).casefold()
     entry = catalog.get(key) or catalog.get(key + ".safetensors")
     if not entry and plain(name) != key:
         # 使用者在檔名前加了分類：用原始檔名比對
         entry = catalog.get(plain(name)) or catalog.get(plain(name) + ".safetensors")
+    if entry and digest and not (entry.get("sha256") or "").lower().startswith(digest):
+        return None
     if entry and embedded_url:
         version = re.search(r"(?:modelVersionId=|/download/models/)(\d+)", embedded_url)
         if version and not re.search(r"(?:modelVersionId=|/download/models/)" + version[1] + r"(?!\d)", entry["page"]):
@@ -143,14 +145,16 @@ def attach_resources(root, items, aliases=None):
             if Path(stem).suffix not in EXTENSIONS:
                 files.setdefault(stem, set()).update(paths)
 
-    def resolve(kind, name, embedded):
+    def resolve(kind, name, embedded, digest):
         key = basename(name).casefold()
         paths = sorted(installed[kind].get(key, ()) or installed[kind].get(plain(name), ()))
         url = embedded.get(name) or links[kind].get(key)
         if not url and Path(key).suffix not in EXTENSIONS:
             url = links[kind].get(key + ".safetensors")
         action = "download"
-        entry = k2_match(downloads, name, embedded.get(name)) if kind == "lora" else None
+        entry = k2_match(downloads, name, embedded.get(name), digest) if kind == "lora" else None
+        if digest and not entry:
+            url = embedded.get(name)
         if entry:
             url = url or entry["page"]
             action = "candidate" if entry.get("candidate") else "download"
@@ -159,11 +163,13 @@ def attach_resources(root, items, aliases=None):
             # 使用者常在檔名前加中文分類（例如「电影质感m87_lora_v1」），Civitai 搜不到；有英數主體時只搜主體
             query = re.sub(r"^[^\x00-\x7f]+(?=[A-Za-z0-9])", "", query) or query
             url, action = "https://civitai.com/search/models?query=" + quote(query, safe=""), "search"
-        return dict(paths=paths, url=url, action=action, installable=bool(entry))
+        return dict(paths=paths, url=url, action=action, installable=bool(entry), hash=digest)
 
     for item in items:
         versions = item.get("resourceSources", {})
+        hashes = {lora["name"]: lora.get("hash") for lora in item.get("loras", [])}
         item["availability"] = {
-            kind: {name: resolve(kind, name, versions.get(kind, {})) for name in names if isinstance(name, str) and name}
+            kind: {name: resolve(kind, name, versions.get(kind, {}), hashes.get(name) if kind == "lora" else None)
+                   for name in names if isinstance(name, str) and name}
             for kind, names in [("model", item.get("models", [])), ("lora", [l["name"] for l in item.get("loras", [])])]
         }

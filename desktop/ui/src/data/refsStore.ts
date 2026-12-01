@@ -41,6 +41,7 @@ export interface RefLora {
 }
 
 export interface ResourceAvailability {
+  hash?: string | null
   installable?: boolean
   paths: string[]
   url: string
