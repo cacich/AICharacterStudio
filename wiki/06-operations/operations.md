@@ -14,7 +14,7 @@ keywords: [安裝, 建置, 啟停, 日誌, 測試]
 | 安裝基本權重與標註器 | `.\scripts\download-models.ps1` | 讀 `models.json`、`official-loras.json`、`tagger.json`，依相對路徑下載並驗證 SHA-256。 |
 | 安裝生成模型組 | `.\runtime\comfy-env\Scripts\python.exe scripts/install-generation-model.py <bundle>` | 依 `configs/generation-models.json` 安裝所選 `krea2-turbo` 或 `moss-heal` 的擴散模型、文字編碼器與 VAE。 |
 | 建置服務與桌面介面 | `.\scripts\build-studio.ps1` | 準備 Go 工具，建置 `runtime/studio.exe`；再於 `desktop/ui` 執行 `npm ci`、`vue-tsc --noEmit` 與 `npm run build`，以 `desktop/ui/dist` 取代 `Windows版/web`。完成後不需 .NET SDK，也能用瀏覽器開啟 `http://127.0.0.1:8190/desktop/`。建置前先關閉 `desktop/ui` 的開發伺服器（`npm run dev`），否則 `npm ci` 無法覆寫被占用的 `node_modules`。 |
-| 建置桌面外殼 | `.\desktop\build.ps1` | 在 `desktop/ui` 安裝依賴、型別檢查與 Vite 建置；在 `desktop/host` 還原 WebView2、發布 .NET Windows 外殼和 `web/` 到 `Windows版/`。腳本內含中文資料夾名，檔案須保留 UTF-8 BOM，Windows PowerShell 5.1 才能正確解析。發布後在 App 按重新整理或重開 App，即可載入新介面。建置前先關閉 `desktop/ui` 的開發伺服器（`npm run dev`），否則 `npm ci` 無法覆寫被占用的 `node_modules`。 |
+| 建置桌面外殼 | `.\desktop\build.ps1` | 在 `desktop/ui` 安裝依賴、型別檢查與 Vite 建置；在 `desktop/host` 還原 WebView2、發布 .NET Windows 外殼和 `web/` 到 `Windows版/`。腳本內含中文資料夾名，檔案須保留 UTF-8 BOM，Windows PowerShell 5.1 才能正確解析。發布後在 App 按重新整理或重開 App，即可載入新介面；Studio 對 `index.html` 送出 `no-cache`，WebView2 不會沿用舊頁面。若開啟時出現「Unable to preload CSS」，表示仍拿到舊快取頁面，按一次重新整理即可。建置前先關閉 `desktop/ui` 的開發伺服器（`npm run dev`），否則 `npm ci` 無法覆寫被占用的 `node_modules`。 |
 | 啟停 | `.\Start.cmd`、`.\Stop.cmd` | Start 依序探測 ComfyUI 8189 及 Studio 8190，再以瀏覽器開啟 `http://127.0.0.1:8190/desktop/`；Stop 先停 Studio 再停 ComfyUI。各服務腳本依 PID、建立時間及程序身分辨認所管理的程序。 |
 | 診斷 | `.\scripts\doctor.ps1` | 列出 Windows、實體記憶體、磁碟、GPU、工具、Python/Torch 和模型清單檔案是否存在。 |
 

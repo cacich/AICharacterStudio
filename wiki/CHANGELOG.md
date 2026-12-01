@@ -8,6 +8,10 @@ keywords: [歷史, 變更紀錄, 更新]
 
 最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
 
+## 2026-12-01｜重新建置後不再載入舊版介面
+
+`/desktop/` 的 `index.html` 等未帶雜湊的檔案改回 `Cache-Control: no-cache`，`assets/` 下帶內容雜湊的檔案才長期快取。原本沒有快取標頭，WebView2 會依推估快取舊的 `index.html`，重新建置後開 App 仍載入舊區塊，延遲載入的功能因舊 CSS 已刪除而出現「Unable to preload CSS」。更新前已快取的舊頁面，在 App 按一次重新整理即會換成新版。[架構](01-architecture/architecture.md) · [建置與啟停](06-operations/operations.md)
+
 ## 2026-12-01｜原圖模型雜湊不同時可另行下載發布檔
 
 模型候選會顯示原圖與發布檔的雜湊及差異說明，讓使用者可明確選擇另一個可核對的檔案。下載後獨立顯示候選的安裝狀態。[模型下載](04-assets-and-refs/reference-model-install.md) · [資料流](01-architecture/flows.md) · [API](02-interfaces/api.md) · [儲存](01-architecture/storage.md)

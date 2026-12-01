@@ -287,7 +287,15 @@ func main() {
 		w.Header().Set("Content-Disposition", "attachment")
 		http.ServeContent(w, r, st.Name(), st.ModTime(), file)
 	})
-	mux.Handle("GET /desktop/", http.StripPrefix("/desktop/", http.FileServer(http.Dir(filepath.Join(root, "Windows版", "web")))))
+	desktopFiles := http.StripPrefix("/desktop/", http.FileServer(http.Dir(filepath.Join(root, "Windows版", "web"))))
+	mux.Handle("GET /desktop/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Vite names files under assets/ by content hash, so they never change in place. Every other
+		// file (index.html in particular) must be revalidated: without an explicit header WebView2
+		// caches it heuristically, and after a rebuild it would keep loading old chunks whose hashed
+		// CSS no longer exists ("Unable to preload CSS").
+		// A missing asset (e.g. requested mid-rebuild) must not be cached as a long-lived 404.
+		desktopFiles.ServeHTTP(desktopCacheWriter{w, strings.HasPrefix(r.URL.Path, "/desktop/assets/")}, r)
+	}))
 	mux.HandleFunc("GET /api/records", records)
 	mux.HandleFunc("POST /api/{op}", api)
 	mux.HandleFunc("GET /files/{id}", serveFile)
@@ -306,6 +314,29 @@ func main() {
 		mux.ServeHTTP(w, r)
 	})}
 	log.Fatal(server.Serve(listener))
+}
+
+// desktopCacheWriter picks the Cache-Control header once the status is known: only successful
+// responses for hashed assets are cached long-term; everything else is revalidated.
+type desktopCacheWriter struct {
+	http.ResponseWriter
+	hashed bool
+}
+
+func (w desktopCacheWriter) WriteHeader(code int) {
+	if w.hashed && (code == http.StatusOK || code == http.StatusNotModified) {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w desktopCacheWriter) Write(b []byte) (int, error) {
+	if w.Header().Get("Cache-Control") == "" {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(b)
 }
 
 func catalogEvents(w http.ResponseWriter, r *http.Request) {
