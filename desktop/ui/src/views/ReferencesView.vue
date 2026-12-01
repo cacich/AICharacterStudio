@@ -275,7 +275,11 @@ watch(selected, art=>{ if (!art && selectedId.value) closePanel() })
 const selectedIndex = computed(() => ordered.value.findIndex((a) => a.id === selectedId.value))
 const selectedWorkflow = computed(() => (selected.value?.meta ? workflowOf(selected.value.meta.workflow) : undefined))
 const sameWorkflow = computed(() => state.arts.filter((a) => a.meta && a.meta.workflow === selected.value?.meta?.workflow).length)
-const sameSetting = computed(() => state.arts.filter((a) => a.meta && a.meta.setting === selected.value?.meta?.setting).length)
+const sameSetting = computed(() => {
+  const art = selected.value
+  if (!art?.meta?.setting) return 0
+  return state.arts.filter(other => other.id !== art.id && other.meta?.setting === art.meta?.setting).length
+})
 
 function select(art: RefArt) {
   selectedId.value = selectedId.value === art.id && !full.value ? null : art.id

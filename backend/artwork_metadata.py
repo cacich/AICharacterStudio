@@ -54,6 +54,11 @@ def read_resources(result, value):
         elif kind in ("model", "checkpoint"):
             add(result, "models", name)
             resource_type = "model"
+            digest = item.get("hash")
+            if not digest and isinstance(item.get("hashes"), dict):
+                digest = item["hashes"].get("SHA256")
+            if isinstance(digest, str) and re.fullmatch(r"[0-9a-fA-F]{8,64}", digest):
+                result.setdefault("modelHashes", {})[name] = digest.lower()
         else:
             continue
         version = str(item.get("modelVersionId", ""))
@@ -303,6 +308,10 @@ def inspect(im):
             for field in ("seed","steps","cfgScale","scale","sampler","scheduler"):
                 if field in value:
                     result["settings"][field]=value[field]
+            model = value.get("Model") or value.get("model")
+            digest = value.get("modelHash") or value.get("Model hash")
+            if isinstance(model, str) and isinstance(digest, str) and re.fullmatch(r"[0-9a-fA-F]{8,64}", digest):
+                result.setdefault("modelHashes", {})[model] = digest.lower()
             read_resources(result,value.get("resources"))
             read_resources(result,value.get("civitaiResources"))
     # A1111／Civitai 參數的「Sampler: Euler beta」拆成 ComfyUI 可用的 sampler_name 與 scheduler，帶入生成時直接可用

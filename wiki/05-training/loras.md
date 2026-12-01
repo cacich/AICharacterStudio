@@ -22,11 +22,15 @@ keywords: [LoRA一覽, 觸發詞, 強度, 效果預覽, 封面]
 
 ## 資料與其他功能的關聯
 
+[從參考圖下載 Civitai LoRA](../04-assets-and-refs/civitai-install.md) 會自動加入已整理的資料卡，以所選版本的正式名稱、基底及版本資訊顯示。SD 1.5 等基底可以收藏；Anima 與 Krea 2 的生成登錄另依各自條件處理。
+
 檔案枚舉從 `shared_models/loras/**/*.safetensors` 取得，略過檔名含 `ref_adapter` 的項目。`model/lora` 紀錄保存註冊檔或訓練來源；桌面自訂資料與預覽 jobs 存 `desktop_meta(lora)`；指定的封面存為 `cover`（圖片紀錄 ID，空字串為自動），後端確認該 ID 是現存的 `image` 或 `reference` 紀錄。上傳的封面走 `upload` 存成附件圖片（`records(kind=reference)`）。指定的圖被刪除後自動改回第一張效果圖。基底識別依官方清單、K2 登錄及檔案資訊；手動登錄的 Krea 2 權重寫入 `downloaded_k2`（`path`、`sha256`、`architecture`、`strength`、`clipStrength`、`source`）。Krea 2 權重儲存資料或下載安裝時，以 SHA-256 向 Civitai 查原始發布檔名，存成 `aliases`（瀏覽器下載會把中文檔名編碼、使用者會改名）；參考圖比對已安裝、帶入生成時都會比對別名。自製 LoRA 的「訓練紀錄」從訓練設定讀取 loss，訓練器存成 `[step, loss]`，沒有 loss 時最終 loss 顯示「—」。
 
 索引與 Civitai 的 K2 安裝共用路徑、SHA-256 及 safetensors 檢查。同名同雜湊的權重跨來源重裝時，沿用已存別名、自訂來源與強度（包含 0）。若原檔在驗證後遭刪除或替換，安裝會提示重試。同名異檔會回報衝突並保留原檔。刪除會以 Windows 相對路徑比對訓練紀錄、任務與角色預設。使用次數依生成任務去重，Krea 2 配方可省略 `K2/` 與副檔名。[參考資源](../04-assets-and-refs/references.md)
 
 ## 限制與已知問題
+
+從參考圖下載 Civitai 權重後，LoRA 一覽會顯示模型首頁的首張靜態展示圖作為封面。可在詳情更換封面或切回自動選擇效果圖。[封面存放位置](../04-assets-and-refs/civitai-install.md)
 
 效果預覽的權重固定為 0、0.4、0.7、1、1.3，停用角色生成預設以免影響比較。手動生成及角色設定另讀每檔範圍；未指定時為 −3 至 +3。`register` 只接受 LoRA 目錄根層的普通 Anima 檔；Krea 2 權重（參考資源安裝或手動選 Krea 2 儲存）登錄到 `downloaded_k2`。訓練台只能訓練 Anima LoRA，見[LoRA 訓練與 checkpoint](training.md)。
 

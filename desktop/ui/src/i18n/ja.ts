@@ -234,7 +234,7 @@ const ja: Messages = {
     },
     strength: { model: 'モデル', clip: 'CLIP' },
     sameWorkflow: (n) => `同じワークフローの ${n} 枚を表示`,
-    sameSetting: (n) => `同じ設定の ${n} 枚を表示`,
+    sameSetting: (n) => `同じ設定の他の ${n} 枚を表示`,
     positive: 'ポジティブプロンプト',
     negative: 'ネガティブプロンプト',
     triggers: 'トリガーワード',

@@ -16,12 +16,13 @@ export function onCatalogChange(listener: (domains: Domains, refreshedLocally: b
   return () => changes.removeEventListener('change', handle)
 }
 const writes: Record<string, string[]> = {
+  installReferenceModel:['artFiles'],
   cull:['image'], review:['image'], import:['image'], character:['character'], promote:['image'],
   moveImages:['image','character','job'], moveOutputs:['image','character','job'],
   deleteImages:['image','job'], removeCharacter:['character','image','job','snapshot','model','meta.sessions'],
   snapshot:['snapshot','diagnostics'], cleanSnapshot:['diagnostics'], workflow:['workflow'],
   workflowEdit:['workflow'], workflowSave:['workflow'], workflowStripLoras:['workflow'], workRecord:['character'], register:['lora','loraFiles'], checkpointModel:['model','loraFiles'],
-  registerCheckpoint:['model','loraFiles'], installReferenceLora:['loraFiles','lora'], deleteLora:['loraFiles','meta.lora','lora'],
+  registerCheckpoint:['model','loraFiles'], installReferenceLora:['loraFiles','meta.lora','lora','reference'], deleteLora:['loraFiles','meta.lora','lora'],
   saveArtwork:['artFiles'], referenceGalleryImport:['reference'], pickReference:['reference'], upload:['reference'],
   slot:['reference'], preview:['meta.lora','job'], removeSession:['meta.sessions'],
   enqueue:['job'], retry:['job'], cancel:['job'], queueRound:['job'], evaluation:['evaluation'], template:['template'],

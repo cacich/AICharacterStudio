@@ -25,7 +25,7 @@ export function mergeCatalogRows(current: RecordRow[], snapshot: CatalogSnapshot
 
 export async function act(op: string, payload: Record<string, unknown>, notify = true) {
   const result = await postAction<any>(op, payload)
-  if (notify) published(op, payload)
+  if (notify && !result?.authRequired) published(op, payload)
   return result
 }
 

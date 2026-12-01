@@ -97,6 +97,8 @@ AI 助手的金鑰不在專案或 repo 內，需在新電腦重新設定：API �
 
 ## 7. 啟動與驗證
 
+換電腦或 Windows 帳號後，到「設定 → Civitai」重新儲存個人 API Key。本機金鑰綁定原 Windows 使用者，不隨工作站專案搬移。[桌面設定](../02-interfaces/settings.md)
+
 ```powershell
 .\Start.cmd
 ```

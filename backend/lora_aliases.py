@@ -43,6 +43,9 @@ def alias_map(db):
     """{別名（小寫）: 本機相對路徑}，給參考圖比對已安裝檔案用"""
 
     out = {}
+    for name, raw in db.execute("select id,data from desktop_meta where kind='lora' and json_type(data,'$.sourceAliases')='array'"):
+        for alias in json.loads(raw)["sourceAliases"]:
+            out.setdefault(alias.casefold(), name)
     for name, raw in db.execute("select name, profile from downloaded_k2"):
         for alias in json.loads(raw).get("aliases") or []:
             out.setdefault(alias.casefold(), name)

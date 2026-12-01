@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { escapeOwnedByOverlay, leaveFieldOnEscape } from './composables/escape'
 import LobbyView from './components/LobbyView.vue'
 import SubPage from './components/SubPage.vue'
@@ -38,6 +38,11 @@ const phase = ref<Phase>('idle')
 const activeId = ref<string | null>(null)
 const launchingId = ref<string | null>(null)
 const settingsOpen = ref(false)
+const settingsPanel = ref<InstanceType<typeof SettingsPanel>>()
+provide('openCivitaiSettings', () => {
+  settingsPanel.value?.selectCivitai()
+  settingsOpen.value = true
+})
 /** 首頁介面：ui 一般 → hiding 收起中 → clear 只看背景 → showing 展開中 → ui */
 type Presentation = 'ui' | 'hiding' | 'clear' | 'showing'
 const presentation = ref<Presentation>('ui')
@@ -541,7 +546,7 @@ onBeforeUnmount(() => {
   </button>
 
   <ConnectionBanner />
-  <SettingsPanel :open="settingsOpen" @close="settingsOpen = false" />
+  <SettingsPanel ref="settingsPanel" :open="settingsOpen" @close="settingsOpen = false" />
   <ImageContextMenu v-if="live" />
   <ImagePreview />
   <div :class="{ 'hidden-notices': backgroundOnly }" :inert="backgroundOnly || undefined">

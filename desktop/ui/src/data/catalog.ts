@@ -27,7 +27,7 @@ const ms=(r:RecordRow)=>r.created*1000
 const reverseSource=(s:string)=>decode(sourceCode,s,'own') as TrainAsset['source']
 const urlKey=(id:string)=>id?thumb(imageUrl(id)):0
 const modelLabel = (key: ModelKey) => (key as string) === 'upscale' ? '放大（不重畫）' : generationModelLabel(key || 'anima')
-const loraBaseLabel = (base:string) => base === 'krea2-turbo' ? 'Krea 2' : 'Anima'
+const loraBaseLabel = (base:string) => base === 'krea2-turbo' ? 'Krea 2' : base === 'anima' ? 'Anima' : base
 function numericStrength(value: unknown): number | null {
   if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null
   const parsed = Number(value)
@@ -220,7 +220,7 @@ function loras(){
   const own=reg?.kind==='model',parent=row(d.snapshot)
   // 使用者指定的封面優先（圖還在才用），否則用第一張效果圖
   const cover=edit.cover&&row(edit.cover)?edit.cover:''
-  out.push({id:key,name:d.name||f.id.split('/').pop().replace(/\.safetensors$/i,''),type:own?'character':null,base:loraBaseLabel(f.base),own,author:null,source:d.source||'',license:d.license||'',triggers:d.trigger?[d.trigger]:[],strength:f.strength,strengthRange:f.strengthRange,clip:f.clip,tags:[],note:'',favorite:false,organized:!!(reg||f.official),hue:0,seed:cover?urlKey(cover):samples[0]?.seed||0,addedAt:f.created*1000,uses:usesCount,versions:[{id:reg?.id||key,name:d.version||d.name||'v1',file:f.id,aliases:f.aliases||[],size:f.size/1048576,hash:edit.hash||d.sha256||f.sha256,createdAt:f.created*1000,steps:cfg.steps}],current:reg?.id||key,preview:null,...edit,samples,training:own?{dataset:parent?.data.name||'',trainImages:parent?.data.train||0,valImages:(parent?.data.count||0)-(parent?.data.train||0),rank:cfg.rank,alpha:cfg.alpha,learningRate:cfg.lr,steps:cfg.steps,epochs:cfg.epochs||0,batch:cfg.batch||1,resolution:cfg.resolution||512,optimizer:cfg.optimizer||'AdamW',scheduler:cfg.scheduler||'constant',precision:cfg.precision||'bf16',duration:cfg.elapsed||0,loss:(cfg.losses||[]).map((x:any)=>typeof x==='number'?x:Array.isArray(x)?x[1]:x?.loss).filter(Number.isFinite)}:undefined})
+  out.push({id:key,name:d.name||f.id.split('/').pop().replace(/\.safetensors$/i,''),type:own?'character':null,base:loraBaseLabel(f.base),own,author:null,source:d.source||'',license:d.license||'',triggers:d.trigger?[d.trigger]:[],strength:f.strength,strengthRange:f.strengthRange,clip:f.clip,tags:[],note:'',favorite:false,organized:!!(reg||f.official),hue:0,seed:cover?urlKey(cover):samples[0]?.seed||0,addedAt:f.created*1000,uses:usesCount,versions:[{id:reg?.id||key,name:edit.sourceVersion||d.version||d.name||'v1',file:f.id,aliases:[...new Set<string>([...(f.aliases||[]),...(edit.sourceAliases||[])])],size:f.size/1048576,hash:edit.hash||d.sha256||f.sha256,createdAt:f.created*1000,steps:cfg.steps}],current:reg?.id||key,preview:null,...edit,samples,training:own?{dataset:parent?.data.name||'',trainImages:parent?.data.train||0,valImages:(parent?.data.count||0)-(parent?.data.train||0),rank:cfg.rank,alpha:cfg.alpha,learningRate:cfg.lr,steps:cfg.steps,epochs:cfg.epochs||0,batch:cfg.batch||1,resolution:cfg.resolution||512,optimizer:cfg.optimizer||'AdamW',scheduler:cfg.scheduler||'constant',precision:cfg.precision||'bf16',duration:cfg.elapsed||0,loss:(cfg.losses||[]).map((x:any)=>typeof x==='number'?x:Array.isArray(x)?x[1]:x?.loss).filter(Number.isFinite)}:undefined})
  }
  const result:any[]=[];const groups=new Map<string,any>()
  const rootOf=(id:string):string=>{const seen=new Set<string>();let r=row(id)

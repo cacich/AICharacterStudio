@@ -437,7 +437,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
               <div class="is-wide">
                 <dt>{{ m.refs.facts.model }}</dt>
                 <dd class="rd__models">
-                  <RefResource v-for="name in meta.models ?? [meta.model]" :key="name" :name="name"
+                  <RefResource v-for="name in meta.models ?? [meta.model]" :key="[art.id, art.addedAt, name].join('/')" :name="name" :art="art.id" kind="model"
                     :availability="meta.availability?.model[name]" @filter="emit('filter', 'model', name)" />
                 </dd>
               </div>
@@ -498,10 +498,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
                   <RefResource :key="[art.id, art.addedAt, meta.availability?.lora[lora.name]?.hash].join('/')" :name="lora.name" :art="art.id" :availability="meta.availability?.lora[lora.name]" @filter="emit('filter', 'lora', lora.name)" />
                   <small v-if="thisBatch && downloads.errors[lora.name]" role="alert">{{ downloads.errors[lora.name] }}</small>
                 </div>
-                <span class="rd__bars">
-                  <i :style="{ '--v': (lora.weight ?? 0) / 1.2 }" />
-                  <i :style="{ '--v': (lora.clip ?? 0) / 1.2 }" />
-                </span>
                 <em>{{ lora.weight?.toFixed(2) ?? '—' }} / {{ lora.clip?.toFixed(2) ?? '—' }}</em>
               </div>
             </section>
@@ -1104,7 +1100,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
 .rd__download-state { font-size:12px; overflow-wrap:anywhere; margin-block:7px }
 .rd__lora-file { flex-wrap:wrap }
 .rd__lora-file .ref-resource { flex:1; min-width:0 }
-.rd__lora-file small { flex-basis:100%; color:var(--bad); overflow-wrap:anywhere }
+.rd__lora-file > small { flex-basis:100%; color:var(--bad); overflow-wrap:anywhere }
 .rd__models { display: grid; gap: 5px }
 
 .rd__facts dd button {
@@ -1147,31 +1143,14 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
 
 .rd__lora {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 84px auto;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
   gap: 12px;
   padding: 7px 0;
   border-top: 1px solid var(--line);
   font-size: 13px;
 }
 
-
-/* 兩條強度：上面是模型，下面是 CLIP */
-.rd__bars {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  transform: skewX(-10deg);
-}
-
-.rd__bars i {
-  height: 4px;
-  background: linear-gradient(to right, var(--accent) calc(var(--v) * 100%), var(--line) 0);
-}
-
-.rd__bars i + i {
-  opacity: 0.55;
-}
 
 .rd__lora em {
   font-family: var(--font-display);

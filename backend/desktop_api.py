@@ -147,7 +147,7 @@ def ref_index(s):
                 st = path.stat()
             except FileNotFoundError:
                 continue
-            stamp = "8-" + str(st.st_mtime_ns) + "-" + str(st.st_size)
+            stamp = "9-" + str(st.st_mtime_ns) + "-" + str(st.st_size)
             row = s.db.execute(
                 "select payload from desktop_art where id=? and stamp=?", (key, stamp)
             ).fetchone()
@@ -195,7 +195,8 @@ def ref_index(s):
     from lora_aliases import alias_map
 
     prune_reference_index(s)
-    attach_resources(s.ROOT, items, aliases=alias_map(s.db))
+    checkpoints = [json.loads(raw) for (raw,) in s.db.execute("select data from desktop_meta where kind='civitaiCheckpoint'")]
+    attach_resources(s.ROOT, items, aliases=alias_map(s.db), checkpoints=checkpoints)
     return sorted(items, key=lambda x: x["modified"], reverse=True)
 
 
@@ -260,6 +261,9 @@ def snapshot_recovery(s, p):
 def lora_files(s):
     root = s.ROOT / "shared_models/loras"
     out = []
+    imported_bases = dict(s.db.execute(
+        "select id,json_extract(data,'$.base') from desktop_meta where kind='lora' and json_type(data,'$.sourceVersion')='text'"
+    ))
     known = {
         v["path"][6:]: v
         for v in model_config(s.ROOT, "official-loras.json")
@@ -292,7 +296,7 @@ def lora_files(s):
                 id=name,
                 size=st.st_size,
                 created=st.st_mtime,
-                base="krea2-turbo" if name in s.KREA_LORAS else "anima",
+                base="krea2-turbo" if name in s.KREA_LORAS else imported_bases.get(name) or "anima",
                 sha256=sha,
                 strength=profile.get("strength", 1),
                 strengthRange=profile.get("strengthRange", [-3, 3]),
@@ -395,12 +399,21 @@ def dispatch(p, s):
         from lora_delete import delete
 
         return delete(p, s)
-    if op == "findCivitaiLora":
+    if op == "civitaiCredential":
+        from civitai_credentials import settings
+
+        return settings(p)
+    if op in ("findCivitaiLora", "findCivitaiModel"):
         managed(s.ROOT / "external_artworks", p["art"])
         from civitai_lora import find
 
         return find(p, s)
-    if op == "installReferenceLora" and p.get("civitaiVersion"):
+    if op == "installReferenceModel" and not p.get("civitaiVersion"):
+        managed(s.ROOT / "external_artworks", p["art"])
+        from reference_download import install_catalog_model
+
+        return install_catalog_model(p, s)
+    if op in ("installReferenceModel", "installReferenceLora") and p.get("civitaiVersion"):
         managed(s.ROOT / "external_artworks", p["art"])
         from civitai_lora import install as install_civitai
 
@@ -611,7 +624,8 @@ def dispatch(p, s):
 
                     db.execute("insert or replace into downloaded_k2(name,profile) values(?,?)", (key, json.dumps(profile)))
                     s.KREA_LORAS[key] = profile
-                elif not known["official"] and not registered:
+                elif not known["official"] and not registered and not (current.get("sourceVersion") and
+                        p["patch"].get("base", current.get("base")) not in ("Anima", "Krea 2")):
                     if "/" in key:
                         raise ValueError("Anima LoRA 要放在 LoRA 資料夾的最上層才能登錄；Krea 2 的權重請把基底模型選 Krea 2")
                     char = p.get("character")

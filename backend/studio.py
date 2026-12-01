@@ -151,7 +151,7 @@ def image_record(char, file, name, group, origin, more=None, *, kind="image"):
 
 
 def save_reference(file, category, name, origin="", keywords=""):
-    if category not in ("pose", "outfit"):
+    if category not in ("pose", "outfit", "lora-covers"):
         raise ValueError("未知的參考素材類型")
     checksum = digest(file)
     existing = db.execute(
@@ -454,6 +454,16 @@ def snapshot(char, params, *, release_write_lock=False):
         marker.unlink(missing_ok=True)
 
 
+def ordinary_anima_lora(tensors):
+    meta = tensors.metadata() or {}
+    return "anima_ref_adapter" not in meta and (
+        meta.get("ss_network_module") == "networks.lora_anima"
+        or meta.get("ss_base_model_version") == "anima"
+        or any(k.startswith("diffusion_model.blocks.") and ".adaln_modulation_cross_attn." in k
+               and k.endswith(".lora_A.weight") for k in tensors.keys())
+    )
+
+
 def action(op, p, *, use_character_defaults=True):
     if op == "character":
         key = p.pop("id", None)
@@ -626,19 +636,7 @@ def action(op, p, *, use_character_defaults=True):
             raise ValueError("請選擇本機 LoRA 檔名")
         file = ROOT / "shared_models/loras" / name
         with safe_open(file, framework="numpy") as f:
-            meta = f.metadata() or {}
-            anima = (
-                meta.get("ss_network_module") == "networks.lora_anima"
-                or meta.get("ss_base_model_version") == "anima"
-            )
-            keys = f.keys()
-            native = any(
-                k.startswith("diffusion_model.blocks.")
-                and ".adaln_modulation_cross_attn." in k
-                and k.endswith(".lora_A.weight")
-                for k in keys
-            )
-            if not (anima or native) or "anima_ref_adapter" in meta:
+            if not ordinary_anima_lora(f):
                 raise ValueError("模型資訊或張量結構未能確認為普通 Anima LoRA")
         return save(
             "lora",

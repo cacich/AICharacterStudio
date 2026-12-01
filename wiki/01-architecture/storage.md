@@ -30,6 +30,8 @@ keywords: [SQLite, 資料表, 儲存路徑, 檔名]
 | `verified_models` | `path` 主鍵、`size,mtime,sha256` | 生成 worker 驗證模型時快取。 |
 | `image_cleanup` | `(root,path)` 複合主鍵 | 刪除操作交易內排入路徑，清理成功後移除；Go 週期重試。 |
 
+Civitai 安裝使用 `desktop_meta(kind=lora)` 保存來源資料、`sourceVersion` 與參考圖中使用的檔名別名 `sourceAliases`。Krea 2 與 Anima 的位置沿用各自的生成入口；其他基底的收藏放在 `shared_models/loras/Civitai/<sha256>/`。[下載與存放](../04-assets-and-refs/civitai-install.md)
+
 結構版本 4 在初始化時建立 `desktop_hash`。版本 3 升級時會保留既有檔案摘要，尚未枚舉過 LoRA 的資料庫則會建立空表。生成 worker 使用的 `verified_models` 仍在驗證模型時建立。[桌面資料](../../backend/desktop_api.py) · [模型驗證](../../backend/worker.py) · [清理](../../backend/image_deletion.py)
 
 ## 核心紀錄種類
@@ -61,6 +63,9 @@ keywords: [SQLite, 資料表, 儲存路徑, 檔名]
 | `shared_models/` | `diffusion_models/`、`text_encoders/`、`vae/`、`loras/`、`taggers/`、`upscale_models/`（[只放大](../03-generation/upscale.md)用的放大模型，登記在 `configs/upscale-models.json`）。K2 權重使用 `loras/K2/`；訓練註冊名 `character-<jobId>.safetensors`，checkpoint 註冊名 `ckpt-<sha256>.safetensors`。 |
 | `runtime/` | ComfyUI、trainer、個別 Python 環境、Go 執行檔、服務程序紀錄、鎖與日誌。 |
 | WebView2 與 localStorage | Windows profile 位於 `%LOCALAPPDATA%/AICharacterStudio/DesktopWebView`；外觀鍵為 `character-studio-ui:settings`。助手金鑰僅記設定方式，見[助手頁](../03-generation/assistants.md)。 |
+| Civitai 個人 API Key | `%LOCALAPPDATA%/AICharacterStudio/Credentials/civitai.bin`，由 Windows DPAPI 以目前使用者身分加密。金鑰檔位於 Git 專案外，由[桌面設定](../02-interfaces/settings.md)管理。 |
+| Civitai checkpoint | 權重存於 `shared_models/checkpoints/Civitai/<sha256>/<filename>`，相對路徑、雜湊、來源版本頁與相符的原圖別名存於 `desktop_meta(civitaiCheckpoint)`。使用者選擇不同發布檔時，以發布檔本身登錄，保留原圖別名給相符的安裝。[模型下載](../04-assets-and-refs/reference-model-install.md) |
+| Civitai LoRA 封面 | 原圖在 `workspace/references/lora-covers/<imageId>.<ext>`，縮圖在 `workspace/references/thumbs/<imageId>.jpg`。資料卡的 `cover` 指向 `reference` 圖片紀錄。[下載與封面](../04-assets-and-refs/civitai-install.md) |
 
 ## 刪除後的生命週期
 

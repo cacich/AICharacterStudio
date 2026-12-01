@@ -1,6 +1,7 @@
 """Install a selected Krea 2 LoRA from the workstation's indexed sources."""
 
 import hashlib
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ import tempfile
 import requests
 from safetensors import safe_open
 
-from lora_names import path_key
+from lora_names import basename, path_key
 from reference_resources import k2_match, k2_sources
 
 
@@ -42,13 +43,58 @@ def install(p, studio):
     return install_verified(studio, entry["name"], link, expected, size=size)
 
 
-def install_verified(studio, filename, link, expected, *, size=None, headers=None, page=None):
-    root = (studio.ROOT / "shared_models/loras").resolve(strict=True)
-    folder = root / "K2"
+class CivitaiAuthorizationRequired(PermissionError):
+    pass
+
+
+def _catalog_source(studio, key, sha, info, register_anima):
+    db = studio.db
+    row = db.execute("select data from desktop_meta where kind='lora' and id=?", (key,)).fetchone()
+    existing = json.loads(row[0]) if row else {}
+    fields = {k: info[k] for k in ("name", "author", "source", "type", "triggers", "tags", "note") if info.get(k)}
+    fields.update(base=info["base"] or info["baseRaw"], license=info["licenseText"])
+    fields.update(existing)
+    fields.update(organized=True, hash=sha, sourceVersion=info["version"])
+    fields["sourceAliases"] = sorted(set(existing.get("sourceAliases", [])) | {basename(info["alias"])})
+    db.execute("insert or replace into desktop_meta values('lora',?,?)", (key, json.dumps(fields)))
+    if register_anima and not db.execute(
+        "select 1 from records where kind in ('model','lora') and lower(json_extract(data,'$.registered'))=lower(?)",
+        (key,),
+    ).fetchone():
+        studio.save("lora", "", dict(registered=key, architecture="Anima", version=info["version"],
+                                      category=info.get("type") or "Style", source=info["source"],
+                                      license=fields["license"], sha256=sha))
+
+
+def _register_k2(studio, key, filename, expected, link, aliases):
+    studio.db.create_function("lora_path_key", 1, path_key, deterministic=True)
+    matches = studio.db.execute(
+        "select name,profile from downloaded_k2 where lora_path_key(name)=? order by name=?",
+        (path_key(key), key),
+    ).fetchall()
+    profile = dict(architecture="Krea 2", strength=1, clipStrength=1)
+    known_aliases = []
+    for old_key, raw in matches:
+        existing = json.loads(raw)
+        if (existing.get("sha256") or "").lower() == expected:
+            profile.update(existing)
+            known_aliases.extend(existing.get("aliases") or [])
+        if old_key != key:
+            studio.db.execute("delete from downloaded_k2 where name=?", (old_key,))
+    profile.update(path="loras/" + key, url=link, sha256=expected)
+    if aliases is not None or known_aliases:
+        names = {n.casefold(): n for n in [*known_aliases, *(aliases or [])]}
+        names.pop(filename.casefold(), None)
+        profile["aliases"] = list(names.values())
+    studio.db.execute("insert or replace into downloaded_k2 values(?,?)", (key,json.dumps(profile)))
+
+
+@contextmanager
+def verified_weight(studio, folder, filename, link, expected, headers, size=None):
     if (not filename.lower().endswith(".safetensors") or re.search(r'[<>:"/\\|?*\x00-\x1f]', filename)
             or Path(filename).is_reserved() or folder.resolve() != folder):
-        raise ValueError("K2 下載位置無效")
-    folder.mkdir(exist_ok=True)
+        raise ValueError("權重下載位置無效")
+    folder.mkdir(parents=True, exist_ok=True)
     target = folder / filename
     if target.resolve() != target:
         raise ValueError("下載檔案位置已變更")
@@ -63,12 +109,14 @@ def install_verified(studio, filename, link, expected, *, size=None, headers=Non
         if target.exists():
             verified_stamp = stamp(target)
             if studio.digest(target) != expected:
-                raise ValueError("K2 已有同名但內容不同的檔案")
+                raise ValueError("已有同名但內容不同的權重檔")
         else:
             with requests.get(link, headers=headers, stream=True, timeout=(20, 90)) as res:
                 if headers and res.status_code in (401,403):
-                    raise ValueError("下載需要 Civitai 授權，請確認 CIVITAI_API_TOKEN")
+                    raise CivitaiAuthorizationRequired()
                 res.raise_for_status()
+                if headers and "text/html" in getattr(res, "headers", {}).get("Content-Type", ""):
+                    raise CivitaiAuthorizationRequired()
                 sha = hashlib.sha256()
                 with tempfile.NamedTemporaryFile(dir=folder, suffix=".partial", delete=False) as stream:
                     partial = Path(stream.name)
@@ -79,16 +127,8 @@ def install_verified(studio, filename, link, expected, *, size=None, headers=Non
                             raise ValueError("下載檔案大小與來源不符")
                     if (size is not None and stream.tell() != size) or sha.hexdigest() != expected:
                         raise ValueError("檔案驗證失敗，請重試")
-        with safe_open(str(partial or target), framework="np") as tensors:
-            if not tensors.keys():
-                raise ValueError("來源檔案沒有模型權重")
 
-        aliases = []
-        if not page:
-            from lora_aliases import civitai_names
-            aliases = civitai_names(expected)
-        with studio.db:
-            studio.db.execute("begin immediate")
+        def publish():
             if verified_stamp is not None and (not target.is_file() or stamp(target) != verified_stamp):
                 raise ValueError("已驗證的權重檔已變更，請重試")
             if partial:
@@ -96,32 +136,84 @@ def install_verified(studio, filename, link, expected, *, size=None, headers=Non
                     os.link(partial, target)
                 except FileExistsError:
                     if studio.digest(target) != expected:
-                        raise ValueError("K2 已有同名但內容不同的檔案")
-            key = "K2/" + target.resolve(strict=True).name
-            studio.db.create_function("lora_path_key", 1, path_key, deterministic=True)
-            matches = studio.db.execute(
-                "select name,profile from downloaded_k2 where lora_path_key(name)=? order by name=?",
-                (path_key(key), key),
-            ).fetchall()
-            profile = dict(architecture="Krea 2", strength=1, clipStrength=1)
-            known_aliases = []
-            for old_key, raw in matches:
-                existing = json.loads(raw)
-                if (existing.get("sha256") or "").lower() == expected:
-                    profile.update(existing)
-                    known_aliases.extend(existing.get("aliases") or [])
-                if old_key != key:
-                    studio.db.execute("delete from downloaded_k2 where name=?", (old_key,))
-            profile.update(path="loras/" + key, url=page or link, sha256=expected)
-            if aliases is not None or known_aliases:
-                names = {n.casefold(): n for n in [*known_aliases, *(aliases or [])]}
-                names.pop(filename.casefold(), None)
-                profile["aliases"] = list(names.values())
-            studio.db.execute("insert or replace into downloaded_k2 values(?,?)", (key,json.dumps(profile)))
-        return dict(path=str(target), sha256=expected)
+                        raise ValueError("已有同名但內容不同的權重檔")
+
+        yield target, partial or target, publish
     except requests.RequestException as exc:
         code = exc.response.status_code if exc.response is not None else type(exc).__name__
         raise ValueError(f"無法從來源下載（{code}），可重試或開啟來源頁") from None
     finally:
         if partial:
             partial.unlink(missing_ok=True)
+
+
+def install_catalog_model(p, studio):
+    from reference_resources import catalog_entries, catalog_model, model_downloads, model_hash
+    row = studio.db.execute("select payload from desktop_art where id=?", (p["art"],)).fetchone()
+    data = json.loads(row[0]) if row else {}
+    name = p["name"]
+    if name not in data.get("models", []):
+        raise ValueError("參考圖中找不到指定的模型")
+    source = data.get("resourceSources", {}).get("model", {}).get(name)
+    entry = catalog_model(model_downloads(catalog_entries(studio.ROOT)), name, source, model_hash(data, name))
+    if not entry:
+        raise ValueError("找不到可驗證的模型下載來源")
+    dest = studio.ROOT / "shared_models" / entry["path"]
+    expected = entry["sha256"].lower()
+    with verified_weight(studio, dest.parent, dest.name, entry["url"], expected, None) as (target, content, publish):
+        with safe_open(str(content), framework="np") as tensors:
+            if not tensors.keys():
+                raise ValueError("來源檔案沒有模型權重")
+        publish()
+        return dict(path=str(target), sha256=expected)
+
+
+def install_checkpoint(studio, filename, link, expected, headers, alias, page, hashes):
+    root = studio.ROOT / "shared_models/checkpoints"
+    folder = root / "Civitai" / expected
+    with verified_weight(studio, folder, filename, link, expected, headers) as (target, content, publish):
+        with safe_open(str(content), framework="np") as tensors:
+            if not tensors.keys():
+                raise ValueError("來源檔案沒有模型權重")
+        with studio.db:
+            studio.db.execute("begin immediate")
+            key = target.relative_to(root).as_posix()
+            row = studio.db.execute("select data from desktop_meta where kind='civitaiCheckpoint' and id=?", (key,)).fetchone()
+            aliases = json.loads(row[0])["aliases"] if row else []
+            if alias and alias not in aliases:
+                aliases.append(alias)
+            record = dict(file=key, aliases=sorted(aliases), sha256=expected, page=page,
+                          hashes=[v.lower() for v in hashes.values() if isinstance(v, str)])
+            studio.db.execute("insert or replace into desktop_meta values('civitaiCheckpoint',?,?)", (key, json.dumps(record)))
+            publish()
+        return dict(path=str(target), sha256=expected, page=page)
+
+
+def install_verified(studio, filename, link, expected, *, size=None, headers=None, page=None, info=None):
+    root = (studio.ROOT / "shared_models/loras").resolve(strict=True)
+    base = info["base"] if info else "Krea 2"
+    if base == "Anima":
+        folder = root
+    elif base == "Krea 2":
+        folder = root / "K2"
+    else:
+        folder = root / "Civitai" / expected
+    with verified_weight(studio, folder, filename, link, expected, headers, size) as (target, content, publish):
+        with safe_open(str(content), framework="np") as tensors:
+            if not tensors.keys():
+                raise ValueError("來源檔案沒有模型權重")
+            register_anima = base == "Anima" and studio.ordinary_anima_lora(tensors)
+
+        aliases = [basename(info["alias"])] if info else []
+        if not page:
+            from lora_aliases import civitai_names
+            aliases = civitai_names(expected)
+        with studio.db:
+            studio.db.execute("begin immediate")
+            key = target.relative_to(root).as_posix()
+            if info:
+                _catalog_source(studio, key, expected, info, register_anima)
+            if base == "Krea 2":
+                _register_k2(studio, key, filename, expected, page or link, aliases)
+            publish()
+        return dict(path=str(target), sha256=expected, catalogOnly=base != "Krea 2" and not register_anima)

@@ -80,6 +80,10 @@ def _civitai(u, file):
         or next((v for v in versions if name and any(str(f.get("name", "")).lower() == name for f in v.get("files") or [])), None)
         or versions[0]
     )
+    return civitai_info(data, version, mid)
+
+
+def civitai_info(data, version, mid):
     tags = [str(t) for t in data.get("tags") or []]
     return dict(
         site="Civitai",

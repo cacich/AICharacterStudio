@@ -13,6 +13,8 @@ import {
 } from '../composables/useSettings'
 import AccentPicker from './AccentPicker.vue'
 import LobbyBackgroundSettings from './LobbyBackgroundSettings.vue'
+import CivitaiSettings from './CivitaiSettings.vue'
+import { live } from '../data/workstation'
 import { album, currentImage, resetBackground, trial } from '../composables/lobbyBackground'
 import BackgroundPhoto from './BackgroundPhoto.vue'
 import { text as bg } from '../i18n/sections/lobbyBackground'
@@ -20,9 +22,11 @@ import { defineSection } from '../i18n/section'
 import { text as notifyText } from '../i18n/sections/notify'
 
 const props = defineProps<{ open: boolean }>()
-const tabs = ['appearance', 'background', 'notifications'] as const
-type Tab = typeof tabs[number]
+type Tab = 'appearance' | 'background' | 'notifications' | 'civitai'
+const tabs: Tab[] = ['appearance', 'background', 'notifications']
+if (live) tabs.push('civitai')
 const tab = ref<Tab>('appearance')
+defineExpose({ selectCivitai: () => { tab.value = 'civitai' } })
 const captions = defineSection({
   'zh-TW': { appearance: '介面外觀', notifications: '通知', reset: '重設全部', done: '完成' },
   'zh-CN': { appearance: '界面外观', notifications: '通知', reset: '重置全部', done: '完成' },
@@ -119,7 +123,7 @@ watch(
         <div class="settings__tabs" role="tablist" :aria-label="m.settings.title" @keydown="navigateTabs">
           <button v-for="item in tabs" :id="'settings-tab-' + item" :key="item" type="button" role="tab"
             :aria-selected="tab === item" :tabindex="tab === item ? 0 : -1" :aria-controls="'settings-page-' + item"
-            @click="tab = item"><span>{{ item === 'background' ? bg.title : captions[item] }}</span></button>
+            @click="tab = item"><span>{{ item === 'background' ? bg.title : item === 'civitai' ? 'Civitai' : captions[item] }}</span></button>
         </div>
         <div v-if="tab === 'appearance'" id="settings-page-appearance" class="settings__body" role="tabpanel" aria-labelledby="settings-tab-appearance">
           <section class="set" style="--i: 0">
@@ -259,6 +263,9 @@ watch(
         </div>
         <div v-else-if="tab === 'background'" id="settings-page-background" class="settings__body" role="tabpanel" aria-labelledby="settings-tab-background">
           <LobbyBackgroundSettings />
+        </div>
+        <div v-else-if="tab === 'civitai'" id="settings-page-civitai" class="settings__body" role="tabpanel" aria-labelledby="settings-tab-civitai">
+          <CivitaiSettings />
         </div>
         <div v-else id="settings-page-notifications" class="settings__body" role="tabpanel" aria-labelledby="settings-tab-notifications">
           <section class="set">
@@ -436,7 +443,8 @@ watch(
   flex: none;
   min-height: var(--tabs-h);
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   align-items: center;
   gap: 6px;
   padding: 4px var(--pad) 8px calc(var(--pad) + max(0px, var(--cut) - var(--head-h) * tan(var(--straighten))));

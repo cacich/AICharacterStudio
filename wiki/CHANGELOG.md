@@ -8,6 +8,30 @@ keywords: [歷史, 變更紀錄, 更新]
 
 最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
 
+## 2026-12-01｜原圖模型雜湊不同時可另行下載發布檔
+
+模型候選會顯示原圖與發布檔的雜湊及差異說明，讓使用者可明確選擇另一個可核對的檔案。下載後獨立顯示候選的安裝狀態。[模型下載](04-assets-and-refs/reference-model-install.md) · [資料流](01-architecture/flows.md) · [API](02-interfaces/api.md) · [儲存](01-architecture/storage.md)
+
+## 2026-12-01｜參考圖的模型可從安裝狀態核對來源與下載
+
+模型列整合狀態、來源、雜湊比對與下載，可在原處安裝相符的 Civitai checkpoint 或清單模型。舊參考圖重新整理即套用。[模型下載](04-assets-and-refs/reference-model-install.md) · [參考資源](04-assets-and-refs/references.md) · [設定](02-interfaces/settings.md) · [API](02-interfaces/api.md) · [資料流](01-architecture/flows.md) · [儲存](01-architecture/storage.md) · [索引](README.md)
+
+## 2026-12-01｜Civitai LoRA 安裝時自動取得首頁封面
+
+為讓下載的 LoRA 在一覽中容易辨認，安裝後會儲存模型首頁的首張靜態展示圖與縮圖，保留既有封面選擇。[安裝流程](04-assets-and-refs/civitai-install.md) · [LoRA 一覽](05-training/loras.md) · [資料流](01-architecture/flows.md) · [儲存](01-architecture/storage.md) · [API](02-interfaces/api.md)
+
+## 2026-12-01｜在桌面設定儲存 Civitai 金鑰
+
+參考圖的 LoRA 查詢與下載會自動使用本機金鑰，省去每次輸入的步驟。授權不足時可直接開啟設定，透過三步教學取得金鑰。Windows 將金鑰加密儲存在 Git 專案外。[桌面設定](02-interfaces/settings.md) · [安裝與授權](04-assets-and-refs/civitai-install.md) · [參考資源](04-assets-and-refs/references.md) · [API](02-interfaces/api.md) · [儲存](01-architecture/storage.md) · [搬移](06-operations/migration.md)
+
+## 2026-12-01｜從參考圖下載權重並自動整理 LoRA
+
+為省去手動下載、搬檔與填卡的步驟，安裝狀態可下載已辨識的 Civitai LoRA，自動驗證、分類存放並整理來源資料。需要帳號權限時可在原處使用 API Key。[安裝與授權](04-assets-and-refs/civitai-install.md) · [參考資源](04-assets-and-refs/references.md) · [LoRA 一覽](05-training/loras.md) · [資料流](01-architecture/flows.md) · [儲存](01-architecture/storage.md) · [API](02-interfaces/api.md) · [索引](README.md)
+
+## 2026-12-01｜參考圖 LoRA 收合來源，同設定張數排除目前作品
+
+點 LoRA 安裝狀態即可查看來源及下載操作，平常保留名稱、狀態與模型／CLIP 強度。「查看其他相同設定的 x 張」只計算其他作品，篩選仍保留目前作品。[參考資源](04-assets-and-refs/references.md)
+
 ## 2026-12-01｜參考圖 LoRA 優先以雜湊查 Civitai 來源
 
 作品內嵌的 LoRA 名稱可能經過改名。桌面來源查詢先用每個 LoRA 的雜湊定位版本，缺少雜湊或查無版本時才搜尋名稱。各種基底均可查看來源，下載仍限相容的 Krea 2 檔案。[參考資源](04-assets-and-refs/references.md) · [後端 API](02-interfaces/api.md) · [資料表、磁碟與命名](01-architecture/storage.md)

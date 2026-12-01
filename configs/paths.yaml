@@ -1,6 +1,7 @@
 studio:
   base_path: ../shared_models
   diffusion_models: diffusion_models
+  checkpoints: checkpoints
   text_encoders: text_encoders
   vae: vae
   loras: loras

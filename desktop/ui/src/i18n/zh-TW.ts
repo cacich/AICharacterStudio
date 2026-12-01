@@ -234,7 +234,7 @@ const zhTW: Messages = {
     },
     strength: { model: '模型', clip: 'CLIP' },
     sameWorkflow: (n) => `查看相同工作流的 ${n} 張`,
-    sameSetting: (n) => `查看相同設定的 ${n} 張`,
+    sameSetting: (n) => `查看其他相同設定的 ${n} 張`,
     positive: '正向提示詞',
     negative: '負向提示詞',
     triggers: '觸發詞',

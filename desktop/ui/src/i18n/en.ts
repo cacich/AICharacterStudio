@@ -234,7 +234,7 @@ const en: Messages = {
     },
     strength: { model: 'Model', clip: 'CLIP' },
     sameWorkflow: (n) => `Show ${n} with the same workflow`,
-    sameSetting: (n) => `Show ${n} with the same settings`,
+    sameSetting: (n) => `Show ${n} other ${n === 1 ? 'image' : 'images'} with the same settings`,
     positive: 'Positive prompt',
     negative: 'Negative prompt',
     triggers: 'Trigger words',

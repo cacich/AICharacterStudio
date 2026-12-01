@@ -62,8 +62,11 @@ Studio 的網址是 `http://127.0.0.1:8190`。Go 檢查 Host；帶 Origin 的請
 | `references` | 無 | 掃作品目錄、解析或使用快取，附上資源安裝狀態。與作品 metadata 及匯入預覽共用提示詞解析，支援 K2 Editorial Builder 的文字輸出。[參考資源](../04-assets-and-refs/references.md) |
 | `searchReferences` | `q` | 清除失效路徑後，以所有關鍵字搜尋快取欄位，回相對檔名。 |
 | `previewArtwork`、`saveArtwork` | `bytes`；儲存可附 `name,folder` | 預覽嵌入資料；儲存時寫入選定作品子目錄，回相對檔名。 |
-| `installReferenceLora` | `art,name`，候選來源附 `acceptCandidate`；或附 `civitaiVersion`（Civitai 版本 ID） | 從被索引的作品找來源並安裝到 K2，回路徑及 SHA-256。指定 Civitai 版本時重新核對基底與參考圖雜湊，無雜湊時核對檔名。以完整 SHA-256 驗證下載後登錄 `downloaded_k2`。需登入的模型讀 `CIVITAI_API_TOKEN`。 |
-| `findCivitaiLora` | `art,name` | 從作品索引取 LoRA 雜湊查 Civitai 版本。缺少雜湊或查無版本時用名稱搜尋，最多回傳五個候選。結果含 `modelName`、`versionId`、`versionName`、`baseModel`、`file`、`page`、`matchedBy`（`hash` 或 `name`）及 `installable`。查詢不寫入資料。 |
+| `installReferenceLora` | `art,name`，索引候選附 `acceptCandidate`，Civitai 候選附 `civitaiVersion`，可附舊版單次 `apiKey` | 重新核對版本與檔案、驗證完整 SHA-256，依基底放置並整理資料卡。回傳 `path,sha256`。Civitai 回應另含來源頁與 `coverStatus`（`saved`、`existing`、`unavailable`），只供收藏時 `catalogOnly=true`。需帳號權限時回 `{authRequired:true}` 供原處重試。[安裝流程](../04-assets-and-refs/civitai-install.md) |
+| `civitaiCredential` | `action` 為 `get`、`set` 或 `clear`，僅 `set` 需 `apiKey` | 管理 Windows 本機加密金鑰。只回傳 `source`（`saved`、`environment` 或 `none`）。 |
+| `findCivitaiModel` | `art,name` | 依雜湊、內嵌版本、名稱找 checkpoint，回傳候選及 `installable`。可另行下載的不同發布檔附 `hashMismatch,alternateSha256`，已安裝時附 `installedPath`。需授權時回 `{authRequired:true}`。 |
+| `installReferenceModel` | `art,name`，Civitai 附 `civitaiVersion`，明確選擇不同發布檔時另附 `alternateSha256` | 重新核對版本與所選檔案的 SHA-256。發布檔有變動時需重新查詢。驗證後存放權重，回傳 `path,sha256`。省略版本時核對工作站模型清單。[模型下載](../04-assets-and-refs/reference-model-install.md) |
+| `findCivitaiLora` | `art,name`，可附舊版單次 `apiKey` | 依作品雜湊、內嵌版本、名稱順序找 Civitai 來源，最多五個候選。結果含 `modelName,versionId,versionName,baseModel,file,page,matchedBy,installable`，其中 `matchedBy` 為 `hash`、`version` 或 `name`。查詢與安裝預設由後端讀取本機金鑰，其次為服務環境變數。需要授權時回 `{authRequired:true}`。 |
 | `loras` | 無 | 掃權重檔，回檔名、大小、雜湊、基底和強度資料。 |
 | `loraFile` | `id`，可附 `reveal` | 回權重 SHA-256，或開檔案總管定位。 |
 | `assistantLogin` | `assistant` | 開啟選定 CLI 的登入程序。 |
