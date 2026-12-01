@@ -5,7 +5,8 @@ import WflDetail from '../components/workflows/WflDetail.vue'
 import WflImport from '../components/workflows/WflImport.vue'
 import WflLibrary from '../components/workflows/WflLibrary.vue'
 import { motionMs, viewMorph, wait } from '../composables/motion'
-import { goTo, resetSubBar, route, subBar } from '../composables/subRoute'
+import { goTo, resetSubBar, route, subBar, travel } from '../composables/subRoute'
+import { useToast } from '../composables/useToast'
 import { handoff } from '../data/handoff'
 import { useWorkflowsStore, type WfGroup } from '../data/workflowsStore'
 import { messages } from '../i18n'
@@ -98,23 +99,16 @@ function onImported(label: string) {
 /* ---------- 跨功能 ---------- */
 function generateWith(label: string) {
   handoff.generateWorkflow = label
-  location.hash = '#/generate'
+  travel(['generate'], subBar.title ?? m.value.features.workflows.title)
 }
 
 function showInReferences(fingerprint: string) {
   handoff.referencesWorkflow = fingerprint
-  location.hash = '#/references'
+  travel(['references'], subBar.title ?? m.value.features.workflows.title)
 }
 
 /* ---------- 回饋訊息 ---------- */
-const toast = ref('')
-let toastTimer = 0
-
-function notify(message: string) {
-  toast.value = message
-  window.clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => (toast.value = ''), 1900)
-}
+const { toast, notify } = useToast()
 
 /* ---------- Esc：由內而外逐層收起，最後才回上一層 ---------- */
 const detail = ref<InstanceType<typeof WflDetail>>()
@@ -139,7 +133,6 @@ onMounted(() => window.addEventListener('keydown', onKeydown, true))
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown, true)
-  window.clearTimeout(toastTimer)
   resetSubBar()
 })
 </script>
@@ -157,7 +150,7 @@ onBeforeUnmount(() => {
 
   <div class="wfl reveal" style="--i: 2" @pointerover="prepareFrom" @focusin="prepareFrom">
     <!-- 第二層：工作流庫。進詳情時只是藏起來，回來時篩選與捲動位置都還在 -->
-    <WflLibrary v-show="mode === 'library'" :morph="morph" :active="mode === 'library'" @open="openGroup" />
+    <WflLibrary v-show="mode === 'library'" :morph="morph" :active="mode === 'library'" @open="openGroup" @import="importing = true" />
 
     <!-- 第三層：單一工作流（同名的版本在裡面切換） -->
     <WflDetail

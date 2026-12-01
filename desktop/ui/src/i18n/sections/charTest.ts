@@ -127,7 +127,7 @@ export const text = defineSection<CharTestText>({
       title: '試產結果',
       seed: (seed) => `seed ${seed}`,
       views: { portrait: '正面半身', front: '正面全身', angle: '斜側全身' },
-      states: { queued: '排隊中', running: '生成中', done: '完成', failed: '失敗', gone: '已刪除' },
+      states: { queued: '等待中', running: '生成中', done: '完成', failed: '失敗', gone: '已刪除' },
     },
     details: { prompt: '這一輪的提示詞', changes: '這一輪套用的修改', zoom: '放大比對' },
     concerns: {
@@ -218,7 +218,7 @@ export const text = defineSection<CharTestText>({
       title: '试产结果',
       seed: (seed) => `seed ${seed}`,
       views: { portrait: '正面半身', front: '正面全身', angle: '斜侧全身' },
-      states: { queued: '排队中', running: '生成中', done: '完成', failed: '失败', gone: '已删除' },
+      states: { queued: '等待中', running: '生成中', done: '完成', failed: '失败', gone: '已删除' },
     },
     details: { prompt: '这一轮的提示词', changes: '这一轮应用的修改', zoom: '放大比对' },
     concerns: {

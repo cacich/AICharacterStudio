@@ -16,6 +16,7 @@ import AssistantMarkdown from './AssistantMarkdown.vue'
 import GenRound from './GenRound.vue'
 import GenSetupChips from './GenSetupChips.vue'
 import { genUi, notify, openTask, type ComposeContext } from './genUi'
+import { unsentText } from './unsent'
 
 const emit = defineEmits<{
   /** 切到手動配方 */
@@ -56,7 +57,8 @@ function commitRename() {
 }
 
 /* ---------- 輸入 ---------- */
-const draft = ref('')
+// 每場對話各記各的未送出文字：切到別場對話或離開圖片生成再回來還在
+const draft = unsentText(() => ws.value.id)
 const composer = ref<InstanceType<typeof GenComposer>>()
 const remix = ref<InstanceType<typeof GenRemixTools>>()
 const attach = ref<SlotImage[]>([])
@@ -498,7 +500,7 @@ onMounted(async () => {
 .gthread__composer .gchat__bar { flex-wrap: wrap }
 
 /* 對話區比較窄的時候（兩個側欄都開著）：提示文字讓位給快速指令 */
-@container gchat (max-width: 620px) {
+@container gchat (max-width: 700px) {
   .gthread__composer .gchat__hint {
     display: none;
   }

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { closeDialog } from '../composables/motion'
 import { desk, fileBytes, imageUrl, reload } from '../data/production'
 import { live } from '../data/workstation'
+import { text as sectionText } from '../i18n/sections/training'
 
 /**
  * 交給本機的 Gemini（Windows 版）修圖：複製圖片與預先寫好的提示詞，貼到 Gemini；
@@ -28,16 +29,12 @@ const saving = ref(false)
 const saved = ref(false)
 const markedUrl = props.marked ? URL.createObjectURL(props.marked) : ''
 
-const TEMPLATES: { key: TemplateKey; label: string }[] = [
-  { key: 'fix', label: '依原作修正' },
-  { key: 'marked', label: '依標記修改' },
-  { key: 'sheet', label: '三視圖設定稿' },
-  { key: 'breakdown', label: '元素拆解設定集' },
-]
+const t = sectionText
+const TEMPLATES: TemplateKey[] = ['fix', 'marked', 'sheet', 'breakdown']
 
 const images = computed(() => [
-  { key: 'main', label: props.marked ? '圖 1：標記副本' : '圖 1：這張圖', src: markedUrl || props.image.url },
-  ...context.value.references.map((ref, index) => ({ key: ref.id, label: `圖 ${index + 2}：原作 ${ref.name}`, src: imageUrl(ref.id) })),
+  { key: 'main', label: props.marked ? t.value.gemini.imageMarked : t.value.gemini.imageMain, src: markedUrl || props.image.url },
+  ...context.value.references.map((ref, index) => ({ key: ref.id, label: t.value.gemini.imageRef(index + 2, ref.name), src: imageUrl(ref.id) })),
 ])
 
 function compose() {
@@ -96,7 +93,7 @@ async function pngOf(src: string) {
   canvas.width = bitmap.width
   canvas.height = bitmap.height
   canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
-  return new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(Error('無法轉成 PNG')), 'image/png'))
+  return new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(Error(t.value.gemini.pngFailed)), 'image/png'))
 }
 
 async function copyImage(src: string, label: string) {
@@ -105,13 +102,13 @@ async function copyImage(src: string, label: string) {
   try {
     // 剪貼簿寫入要在點擊當下開始，所以把讀圖的 Promise 直接交給 ClipboardItem
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
-    status.value = `已複製「${label}」，到 Gemini 按 Ctrl+V 貼上`
+    status.value = t.value.gemini.copiedImage(label)
   } catch {
     // 剪貼簿不給寫入時改成下載，檔案可以直接拖進 Gemini
     try {
       download(await png, `${props.image.file.replace(/\.[^.]+$/, '')}-${label.replace(/[\/:*?"<>|\s]+/g, '_')}.png`)
-      status.value = `無法寫入剪貼簿，已改為下載「${label}」，可把檔案拖進 Gemini`
-    } catch (e) { error.value = '無法複製或下載圖片：' + (e instanceof Error ? e.message : String(e)) }
+      status.value = t.value.gemini.downloadedImage(label)
+    } catch (e) { error.value = t.value.gemini.copyFailed(e instanceof Error ? e.message : String(e)) }
   }
 }
 
@@ -129,18 +126,18 @@ async function copyPrompt() {
   error.value = ''
   try {
     await navigator.clipboard.writeText(prompt.value)
-    status.value = '已複製提示詞，到 Gemini 按 Ctrl+V 貼上'
+    status.value = t.value.gemini.copiedPrompt
   } catch {
     // 剪貼簿不給寫入時選取全文，讓使用者自己按 Ctrl+C
     promptBox.value?.focus()
     promptBox.value?.select()
-    status.value = '無法寫入剪貼簿，已選取提示詞，請按 Ctrl+C 複製'
+    status.value = t.value.gemini.promptSelected
   }
 }
 
 function take(file: File | null | undefined) {
   if (!file || !/^image\/(png|jpeg|webp|bmp)$/.test(file.type)) {
-    if (file) error.value = '只接受 PNG、JPEG、WebP、BMP 圖片'
+    if (file) error.value = t.value.gemini.badType
     return
   }
   error.value = ''
@@ -167,7 +164,7 @@ async function save() {
     const name = props.image.file.replace(/\.[^.]+$/, '') + '-gemini.' + (result.value.type.split('/')[1] === 'jpeg' ? 'jpg' : result.value.type.split('/')[1])
     if (live) await desk('importRefined', { id: props.image.id, bytes: await fileBytes(result.value), name, tool: 'Gemini', template: template.value })
     saved.value = true
-    status.value = '已存成「修正」訓練素材，正在自動填 caption；可在訓練素材查看，或拿來放大、當局部重繪的來源圖'
+    status.value = t.value.gemini.saved
     reload()
   } catch (e) { error.value = e instanceof Error ? e.message : String(e) }
   finally { saving.value = false }
@@ -175,44 +172,44 @@ async function save() {
 </script>
 
 <template>
-  <dialog ref="dialog" class="handoff" aria-label="交給 Gemini" @cancel.prevent="close" @paste="paste" @dragover.prevent @drop.prevent="drop">
+  <dialog ref="dialog" class="handoff" :aria-label="t.gemini.title" @cancel.prevent="close" @paste="paste" @dragover.prevent @drop.prevent="drop">
     <header>
-      <h2>交給 Gemini</h2>
-      <p>依序複製圖片和提示詞，貼到 Gemini 視窗；Gemini 一次貼一張圖，貼完圖再貼提示詞。修好的圖複製後貼回下方。</p>
+      <h2>{{ t.gemini.title }}</h2>
+      <p>{{ t.gemini.intro }}</p>
     </header>
     <section class="handoff__step">
-      <h3>1. 圖片</h3>
+      <h3>{{ t.gemini.steps.images }}</h3>
       <ul class="handoff__images">
         <li v-for="item in images" :key="item.key">
           <img :src="item.src" :alt="item.label">
           <span>{{ item.label }}</span>
-          <button type="button" class="btn" @click="copyImage(item.src, item.label)">複製</button>
+          <button type="button" class="btn" @click="copyImage(item.src, item.label)">{{ t.gemini.copy }}</button>
         </li>
       </ul>
-      <p v-if="live && !context.references.length" class="handoff__hint">這個角色還沒有原作圖。可在角色檔案的「試產對照」設定原作圖，之後會自動列在這裡。</p>
+      <p v-if="live && !context.references.length" class="handoff__hint">{{ t.gemini.noRefs }}</p>
     </section>
     <section class="handoff__step">
-      <h3>2. 提示詞</h3>
-      <div class="handoff__templates" role="radiogroup" aria-label="提示詞範本">
-        <button v-for="item in TEMPLATES" :key="item.key" type="button" role="radio" :aria-checked="template === item.key" @click="template = item.key">{{ item.label }}</button>
+      <h3>{{ t.gemini.steps.prompt }}</h3>
+      <div class="handoff__templates" role="radiogroup" :aria-label="t.gemini.templatesLabel">
+        <button v-for="key in TEMPLATES" :key="key" type="button" role="radio" :aria-checked="template === key" @click="template = key">{{ t.gemini.templates[key] }}</button>
       </div>
-      <label>補充說明 <input v-model="extra" placeholder="例如：把右手的劍換成法杖"></label>
-      <textarea ref="promptBox" v-model="prompt" rows="7" aria-label="提示詞" />
-      <button type="button" class="btn" @click="copyPrompt">複製提示詞</button>
+      <label>{{ t.gemini.note }} <input v-model="extra" :placeholder="t.gemini.notePlaceholder"></label>
+      <textarea ref="promptBox" v-model="prompt" rows="7" :aria-label="t.gemini.prompt" />
+      <button type="button" class="btn" @click="copyPrompt">{{ t.gemini.copyPrompt }}</button>
     </section>
     <section class="handoff__step">
-      <h3>3. 貼回結果</h3>
-      <div class="handoff__drop" tabindex="0" aria-label="貼上或拖入 Gemini 修好的圖">
-        <img v-if="resultUrl" :src="resultUrl" alt="Gemini 修好的圖">
-        <span v-else>在這個視窗按 Ctrl+V 貼上，或把圖拖進來</span>
+      <h3>{{ t.gemini.steps.result }}</h3>
+      <div class="handoff__drop" tabindex="0" :aria-label="t.gemini.dropLabel">
+        <img v-if="resultUrl" :src="resultUrl" :alt="t.gemini.resultAlt">
+        <span v-else>{{ t.gemini.drop }}</span>
       </div>
-      <label class="handoff__file">或選擇檔案 <input type="file" accept="image/png,image/jpeg,image/webp,image/bmp" @change="take(($event.target as HTMLInputElement).files?.[0])"></label>
+      <label class="handoff__file">{{ t.gemini.chooseFile }} <input type="file" accept="image/png,image/jpeg,image/webp,image/bmp" @change="take(($event.target as HTMLInputElement).files?.[0])"></label>
     </section>
     <p v-if="status" class="handoff__status" role="status">{{ status }}</p>
     <p v-if="error" class="handoff__error" role="alert">{{ error }}</p>
     <footer>
-      <button type="button" class="btn" :disabled="saving" @click="close">{{ saved ? '完成' : '關閉' }}</button>
-      <button type="button" class="btn btn--solid" :disabled="!result || saving || saved" @click="save">{{ saving ? '儲存中…' : '存成修正素材' }}</button>
+      <button type="button" class="btn" :disabled="saving" @click="close">{{ saved ? t.gemini.done : t.gemini.close }}</button>
+      <button type="button" class="btn btn--solid" :disabled="!result || saving || saved" @click="save">{{ saving ? t.gemini.saving : t.gemini.save }}</button>
     </footer>
   </dialog>
 </template>
@@ -240,6 +237,6 @@ textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 6px; res
 .handoff__drop { display: grid; place-items: center; min-height: 140px; border: 1px dashed var(--line); padding: 8px; color: var(--muted, inherit) }
 .handoff__drop img { max-width: 100%; max-height: 260px; object-fit: contain }
 .handoff__status { color: var(--accent) }
-.handoff__error { color: #e05252 }
+.handoff__error { color: var(--bad) }
 footer { display: flex; justify-content: flex-end; gap: 10px }
 </style>

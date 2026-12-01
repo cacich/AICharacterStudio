@@ -79,11 +79,13 @@ def main():
             assert page.evaluate("window.dialogFolded")
 
         enter("characters/subject")
-        page.locator(".chrf__acts .btn--danger").click()
+        # 刪除角色收在「更多操作」選單裡；取消後焦點回到開選單的按鈕
+        page.locator(".chrf__more").click()
+        page.locator(".chrf__menu button.is-danger").click()
         dialog = page.locator("dialog.chrc")
         expect(dialog.locator("button[autofocus]")).to_be_focused()
         check_exit(dialog, lambda: page.keyboard.press("Escape"))
-        expect(page.locator(".chrf__acts .btn--danger")).to_be_focused()
+        expect(page.locator(".chrf__more")).to_be_focused()
 
         enter("workflows")
         page.locator(".wflc__open").first.click()
@@ -94,18 +96,18 @@ def main():
         assert "workflowEdit" not in calls
 
         enter("assets/outputs")
-        page.locator(".abar__go").click()
+        page.locator(".abar .btn--danger-solid").click()
         dialog = page.locator("dialog.acf")
         check_exit(dialog, lambda: dialog.evaluate("""d => {
             d.querySelector('.acf__go').click();
             d.querySelector('.acf__go').click();
             d.dispatchEvent(new Event('cancel', {cancelable:true}));
         }"""))
-        expect(page.locator(".abar__go")).to_have_count(0)
+        expect(page.locator(".abar .btn--danger-solid")).to_have_count(0)
         assert calls.count("deleteImages") == 1
 
         enter("lora/train")
-        open_snapshot = page.get_by_role("button", name="建立新快照")
+        open_snapshot = page.get_by_role("button", name="建立新快照").first
         open_snapshot.click()
         dialog = page.locator("dialog.sb")
         check_exit(dialog, lambda: dialog.locator(".sb__head button").click())

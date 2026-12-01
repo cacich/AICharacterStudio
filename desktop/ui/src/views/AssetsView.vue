@@ -5,7 +5,10 @@ import ReferenceGallery from '../shared/components/ReferenceGallery.vue'
 import OutputsView from '../components/assets/OutputsView.vue'
 import TrainingAssets from '../components/assets/TrainingAssets.vue'
 import AssetThumbnail from '../components/assets/AssetThumbnail.vue'
-import { goTo, resetSubBar, route, subBar } from '../composables/subRoute'
+import { goTo, resetSubBar, route, subBar, travel } from '../composables/subRoute'
+import { useToast } from '../composables/useToast'
+import { handoff } from '../data/handoff'
+import { text as nav } from '../i18n/sections/nav'
 import { DURATION, EASE } from '../composables/motion'
 import { isReducedMotion } from '../composables/useSettings'
 import { imageUrl, rows } from '../data/production'
@@ -228,7 +231,7 @@ function buildFlights(wall: HTMLElement, view: HTMLElement, body: HTMLElement, s
 // 第三層改寫頂列：標題換成功能名稱，返回鈕回上一層
 watchEffect(() => {
   if (mode.value === 'hub') return resetSubBar()
-  subBar.title = title(mode.value)
+  subBar.title = culling.value ? nav.value.cullTitle : title(mode.value)
   subBar.backLabel = culling.value ? m.value.assets.hub.outputs.title : m.value.features.assets.title
   subBar.back = () => (culling.value ? goTo('assets', 'outputs') : goTo('assets'))
 })
@@ -280,15 +283,15 @@ const walls = computed(() => ({
   outfits: fill(referenceThumbs('outfit')),
 }))
 
-/* ---------- 回饋訊息 ---------- */
-const toast = ref('')
-let toastTimer = 0
-
-function notify(text: string) {
-  toast.value = text
-  window.clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => (toast.value = ''), 1900)
+/* ---------- 跨功能 ---------- */
+/** 訓練素材的「建立快照」：到訓練工作台直接開建立器，預選目前這個角色；返回鈕會回到訓練素材 */
+function openSnapshot(character: string) {
+  handoff.trainSnapshot = { character }
+  travel(['lora', 'train'], m.value.assets.hub.training.title)
 }
+
+/* ---------- 回饋訊息 ---------- */
+const { toast, notify } = useToast()
 
 /* ---------- Esc：逐層收起，最後回上一層 ---------- */
 const outputsView = ref<InstanceType<typeof OutputsView>>()
@@ -313,7 +316,6 @@ onBeforeUnmount(() => {
   navigation++
   clearMotion()
   window.removeEventListener('keydown', onKeydown, true)
-  window.clearTimeout(toastTimer)
   resetSubBar()
 })
 </script>
@@ -350,7 +352,7 @@ onBeforeUnmount(() => {
     <div v-if="visibleChild" :key="visibleChild" class="assets__view" :class="{ 'is-moving': movingSide }" :inert="!!movingSide">
       <OutputsView v-if="visibleChild === 'outputs'" ref="outputsView" :cull="culling" @notify="notify" @cull="(open) => (open ? goTo('assets', 'outputs', 'cull') : goTo('assets', 'outputs'))" />
       <ReferenceGallery v-else-if="visibleChild==='poses'||visibleChild==='outfits'" :kind="visibleChild==='poses'?'pose':'outfit'" />
-      <TrainingAssets v-else ref="trainingView" @notify="notify" @snapshot="goTo('lora', 'train')" />
+      <TrainingAssets v-else ref="trainingView" @notify="notify" @snapshot="openSnapshot" />
     </div>
 
     <Transition name="rtoast">

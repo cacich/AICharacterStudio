@@ -4,9 +4,442 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AI 產圖工作室</title>
+    <script>
+      // 啟動畫面在 Vue 與 style.css 之前就要用對深淺色與動態設定；讀不到設定時用預設（淺色）
+      ;(function () {
+        var s = {}
+        try { s = JSON.parse(localStorage.getItem('character-studio-ui:settings') || '{}') || {} } catch (e) {}
+        var mq = function (q) { return !!(window.matchMedia && window.matchMedia(q).matches) }
+        var mode = s.mode === 'dark' || s.mode === 'light' || s.mode === 'system' ? s.mode : 'light'
+        var root = document.documentElement
+        root.setAttribute('data-theme', mode === 'system' ? (mq('(prefers-color-scheme: dark)') ? 'dark' : 'light') : mode)
+        var reduced = s.motion === 'reduced' || (s.motion !== 'full' && mq('(prefers-reduced-motion: reduce)'))
+        root.setAttribute('data-motion', reduced ? 'reduced' : 'full')
+      })()
+    </script>
+    <style>
+      /* ---------- 啟動畫面：連線前顯示，App 掛載時被取代。顏色對齊 style.css 的 token ---------- */
+      :root {
+        --boot-bg: #eceae4;
+        --boot-raise: #f7f6f2;
+        --boot-text: #131315;
+        --boot-text-2: #56565b;
+        --boot-text-3: #8b8a87;
+        --boot-line: rgba(18, 18, 22, 0.13);
+        --boot-line-strong: rgba(18, 18, 22, 0.34);
+        --boot-accent: #0a7f9f;
+        --boot-on-accent: #ffffff;
+        --boot-bad: #d23a3a;
+        --boot-grid: rgba(18, 18, 22, 0.05);
+        color-scheme: light;
+      }
+
+      :root[data-theme='dark'] {
+        --boot-bg: #09090b;
+        --boot-raise: #131316;
+        --boot-text: #f3f2ee;
+        --boot-text-2: #a6a5a1;
+        --boot-text-3: #6b6a68;
+        --boot-line: rgba(255, 255, 255, 0.09);
+        --boot-line-strong: rgba(255, 255, 255, 0.22);
+        --boot-accent: #3fd5f2;
+        --boot-on-accent: #04141a;
+        --boot-bad: #ff6b6b;
+        --boot-grid: rgba(255, 255, 255, 0.035);
+        color-scheme: dark;
+      }
+
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: var(--boot-bg);
+      }
+
+      .boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        overflow: auto;
+        box-sizing: border-box;
+        font-family: 'Noto Sans TC', 'Microsoft JhengHei UI', 'PingFang TC', system-ui, sans-serif;
+        font-size: 14px;
+        line-height: 1.6;
+        color: var(--boot-text);
+        background: var(--boot-bg);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* 和主畫面一樣的斜向格線。用 fixed：放大 1.3 倍後會超出畫面，absolute 會把啟動畫面撐出捲軸 */
+      .boot::before {
+        content: '';
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background-image:
+          linear-gradient(var(--boot-grid) 1px, transparent 1px),
+          linear-gradient(90deg, var(--boot-grid) 1px, transparent 1px);
+        background-size: 72px 72px;
+        background-position: center;
+        transform: skewX(-10deg) scale(1.3);
+        -webkit-mask-image: radial-gradient(90% 80% at 50% 45%, #000 20%, transparent 80%);
+        mask-image: radial-gradient(90% 80% at 50% 45%, #000 20%, transparent 80%);
+      }
+
+      .boot *,
+      .boot *::before,
+      .boot *::after {
+        box-sizing: border-box;
+      }
+
+      .boot__panel {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        width: min(460px, 100%);
+      }
+
+      /* 連不上時，說明與重新連線排在步驟清單前面 */
+      .boot[data-state='failed'] .boot__fail {
+        order: 1;
+      }
+
+      .boot[data-state='failed'] .boot__steps {
+        order: 2;
+        margin-top: 24px;
+      }
+
+      .boot__retry {
+        align-self: flex-start;
+      }
+
+      .boot__brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .boot__mark {
+        display: flex;
+        gap: 3px;
+        transform: skewX(-10deg);
+      }
+
+      .boot__mark i {
+        width: 9px;
+        height: 24px;
+        background: var(--boot-accent);
+      }
+
+      .boot__mark i + i {
+        background: none;
+        border: 1px solid var(--boot-text);
+      }
+
+      .boot__name {
+        display: block;
+        font-size: 16px;
+        font-weight: 700;
+        line-height: 1.2;
+        letter-spacing: 0.08em;
+      }
+
+      .boot__en {
+        display: block;
+        font-family: 'Chakra Petch', 'Noto Sans TC', 'Microsoft JhengHei UI', sans-serif;
+        font-size: 10px;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: 0.26em;
+        color: var(--boot-text-3);
+      }
+
+      /* 讀取中的品牌標誌：空心那一格來回亮起 */
+      .boot[data-state='loading'] .boot__mark i + i {
+        animation: boot-mark 1.1s ease-in-out infinite alternate;
+      }
+
+      @keyframes boot-mark {
+        from { background: transparent; }
+        to { background: color-mix(in srgb, var(--boot-accent) 60%, transparent); }
+      }
+
+      /* 進度條：介面程式還在下載時來回掃；main.ts 接手後依完成的步驟前進 */
+      .boot__progress {
+        position: relative;
+        height: 5px;
+        margin: 26px 0 12px;
+        overflow: hidden;
+        background: var(--boot-line);
+        transform: skewX(-10deg);
+      }
+
+      .boot__bar {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: var(--boot-pct, 0%);
+        overflow: hidden;
+        background: var(--boot-accent);
+        transition: width 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+      }
+
+      /* 前進中的那一段有一道光掃過，停住時也看得出還在動 */
+      .boot__bar::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.6), transparent);
+        transform: translateX(-100%);
+        animation: boot-shine 1.3s linear infinite;
+      }
+
+      .boot[data-progress='indeterminate'] .boot__bar {
+        width: 38%;
+        animation: boot-sweep 1.3s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+      }
+
+      .boot[data-progress='indeterminate'] .boot__bar::after {
+        display: none;
+      }
+
+      @keyframes boot-sweep {
+        from { transform: translateX(-100%); }
+        to { transform: translateX(265%); }
+      }
+
+      @keyframes boot-shine {
+        to { transform: translateX(100%); }
+      }
+
+      .boot__now {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .boot__pct {
+        flex: none;
+        font-family: 'Chakra Petch', ui-monospace, Consolas, monospace;
+        font-size: 13px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--boot-text-2);
+      }
+
+      /* 步驟清單：正在做什麼、做完哪些 */
+      .boot__steps {
+        display: grid;
+        gap: 5px;
+        margin: 18px 0 0;
+        padding: 14px 0 0;
+        list-style: none;
+        border-top: 1px solid var(--boot-line);
+      }
+
+      .boot__steps li {
+        display: grid;
+        grid-template-columns: 14px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+        color: var(--boot-text-3);
+        transition: color 0.2s;
+      }
+
+      .boot__steps li > i {
+        width: 10px;
+        height: 10px;
+        border: 1px solid var(--boot-line-strong);
+        transform: skewX(-10deg);
+        transition: background-color 0.2s, border-color 0.2s;
+      }
+
+      .boot__steps li > em {
+        font-family: 'Chakra Petch', ui-monospace, Consolas, monospace;
+        font-size: 12px;
+        font-style: normal;
+        font-variant-numeric: tabular-nums;
+        color: var(--boot-text-3);
+      }
+
+      .boot__steps li[data-state='active'] {
+        color: var(--boot-text);
+      }
+
+      .boot__steps li[data-state='active'] > i {
+        border-color: var(--boot-accent);
+        animation: boot-step 0.9s ease-in-out infinite alternate;
+      }
+
+      @keyframes boot-step {
+        from { background: transparent; }
+        to { background: var(--boot-accent); }
+      }
+
+      .boot__steps li[data-state='done'] {
+        color: var(--boot-text-2);
+      }
+
+      .boot__steps li[data-state='done'] > i {
+        border-color: var(--boot-accent);
+        background: var(--boot-accent);
+      }
+
+      .boot__steps li[data-state='failed'] {
+        color: var(--boot-bad);
+      }
+
+      .boot__steps li[data-state='failed'] > i {
+        border-color: var(--boot-bad);
+        background: var(--boot-bad);
+      }
+
+      .boot__status {
+        margin: 0;
+        font-size: 14px;
+        color: var(--boot-text-2);
+      }
+
+      .boot__fail {
+        display: none;
+      }
+
+      /* ---------- 連不上 ---------- */
+      .boot[data-state='failed'] .boot__bar {
+        background: var(--boot-bad);
+        animation: none;
+      }
+
+      .boot[data-state='failed'] .boot__bar::after,
+      .boot[data-state='failed'] .boot__pct {
+        display: none;
+      }
+
+      .boot[data-state='failed'] .boot__status {
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1.4;
+        color: var(--boot-text);
+      }
+
+      .boot[data-state='failed'] .boot__fail {
+        display: block;
+      }
+
+      .boot__hint {
+        margin: 8px 0 0;
+        color: var(--boot-text-2);
+      }
+
+      .boot__error {
+        display: block;
+        margin: 14px 0 0;
+        padding: 8px 10px;
+        border-left: 2px solid var(--boot-bad);
+        font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.5;
+        word-break: break-word;
+        color: var(--boot-text-2);
+        background: var(--boot-raise);
+      }
+
+      .boot__error:empty {
+        display: none;
+      }
+
+      .boot__retry {
+        margin: 22px 0 0;
+        height: 38px;
+        padding: 0 22px;
+        border: 0;
+        font: inherit;
+        font-weight: 700;
+        color: var(--boot-on-accent);
+        background: var(--boot-accent);
+        cursor: pointer;
+        transform: skewX(-10deg);
+        transition: filter 0.15s;
+      }
+
+      .boot__retry > span {
+        display: block;
+        transform: skewX(10deg);
+      }
+
+      .boot__retry:hover {
+        filter: brightness(1.1);
+      }
+
+      .boot__retry:focus-visible {
+        outline: 2px solid var(--boot-accent);
+        outline-offset: 3px;
+      }
+
+      .boot__retry:disabled {
+        cursor: progress;
+        opacity: 0.6;
+        filter: none;
+      }
+
+      :root[data-motion='reduced'] .boot__bar,
+      :root[data-motion='reduced'] .boot__bar::after,
+      :root[data-motion='reduced'] .boot__mark i + i,
+      :root[data-motion='reduced'] .boot__steps li > i {
+        animation: none !important;
+        transition: none;
+      }
+
+      :root[data-motion='reduced'] .boot__bar::after {
+        display: none;
+      }
+
+      :root[data-motion='reduced'] .boot[data-progress='indeterminate'] .boot__bar {
+        left: 31%;
+      }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <!-- 原型模式下 App 掛載時直接取代；正式模式由 src/main.ts 依連線結果切換狀態 -->
+      <div id="boot" class="boot" data-state="loading" data-progress="indeterminate">
+        <div class="boot__panel">
+          <div class="boot__brand">
+            <span class="boot__mark" aria-hidden="true"><i></i><i></i></span>
+            <span>
+              <span class="boot__name" data-boot="brand">AI 產圖工作室</span>
+              <span class="boot__en">AI IMAGE STUDIO</span>
+            </span>
+          </div>
+          <div class="boot__progress" data-boot="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i class="boot__bar"></i></div>
+          <div class="boot__now">
+            <p class="boot__status" data-boot="status" role="status" aria-live="polite">正在載入介面程式…</p>
+            <span class="boot__pct" data-boot="pct" aria-hidden="true"></span>
+          </div>
+          <!-- 載入的每一步；文字與狀態由 main.ts 依語言與實際進度更新 -->
+          <ol class="boot__steps" data-boot="steps">
+            <li data-step="bundle" data-state="active"><i aria-hidden="true"></i><span>載入介面程式</span><em></em></li>
+            <li data-step="connect" data-state="pending"><i aria-hidden="true"></i><span>連線到本機工作站</span><em></em></li>
+            <li data-step="records" data-state="pending"><i aria-hidden="true"></i><span>讀取角色、圖片與任務紀錄</span><em></em></li>
+            <li data-step="state" data-state="pending"><i aria-hidden="true"></i><span>讀取對話與設定</span><em></em></li>
+            <li data-step="loras" data-state="pending"><i aria-hidden="true"></i><span>讀取 LoRA 權重</span><em></em></li>
+            <li data-step="references" data-state="pending"><i aria-hidden="true"></i><span>讀取參考作品</span><em></em></li>
+            <li data-step="workflows" data-state="pending"><i aria-hidden="true"></i><span>讀取工作流</span><em></em></li>
+            <li data-step="prepare" data-state="pending"><i aria-hidden="true"></i><span>準備介面</span><em></em></li>
+          </ol>
+          <div class="boot__fail">
+            <p class="boot__hint" data-boot="hint"></p>
+            <code class="boot__error" data-boot="error"></code>
+            <button class="boot__retry" type="button" data-boot="retry"><span data-boot="retry-label">重新連線</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

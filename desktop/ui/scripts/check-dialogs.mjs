@@ -9,7 +9,6 @@ const motion = resolve(src, 'composables/motion')
 // Existing panels with their own Vue transitions. Match the panel, not its entire file.
 const existingPanels = new Set([
   'components/SettingsPanel.vue:settings__panel',
-  'components/generate/GenAiStudio.vue:gdel',
   'components/generate/GenAssistantSetup.vue:gsetup',
   'components/generate/GenCharacterPicker.vue:gchar',
   'components/generate/GenImagePicker.vue:gpick',

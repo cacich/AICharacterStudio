@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import '../../shared/loraRows.css'
+import '../../shared/controls.css'
 import MaskEditor from "./MaskEditor.vue"
 import GenProgress from './GenProgress.vue'
 import GenFailure from './GenFailure.vue'
@@ -795,88 +797,6 @@ const drawerMs = computed(() => motionMs('slide'))
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-3);
-}
-
-/* LoRA 組合 */
-.gman__loras {
-  --cols: 20px minmax(110px, 1.1fr) minmax(150px, 1fr) 28px;
-  display: flex;
-  flex-direction: column;
-  margin: 0 0 10px;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--line);
-}
-
-.gman__loras.has-clip {
-  --cols: 20px minmax(110px, 1.1fr) minmax(140px, 1fr) minmax(140px, 1fr) 28px;
-}
-
-.gman__loras li {
-  display: grid;
-  grid-template-columns: var(--cols);
-  align-items: center;
-  gap: 12px;
-  padding: 7px 4px 7px 6px;
-  border-bottom: 1px solid var(--line);
-  transition: opacity 0.2s;
-}
-
-.gman__loras li.gman__lorahead {
-  padding-top: 4px;
-  padding-bottom: 4px;
-  font-family: var(--font-display);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: var(--text-3);
-}
-
-.gman__loras li.is-off > :not(.lform__check):not(.gen-ibtn) {
-  opacity: 0.4;
-}
-
-.gman__loras .lform__check {
-  gap: 0;
-}
-
-.gman__loraname {
-  min-width: 0;
-}
-
-.gman__loraname strong {
-  display: block;
-  overflow: hidden;
-  font-family: var(--font-display);
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.gman__loraname p {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
-  font-size: 11.5px;
-  color: var(--text-3);
-}
-
-.gman__loraname .is-warn {
-  color: var(--warn);
-}
-
-.gman__loraname .chip {
-  gap: 3px;
-  padding: 0 6px;
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  font-size: 11px;
-}
-
-.gman__btns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  padding-left: 4px;
 }
 
 /* 採樣與尺寸 */

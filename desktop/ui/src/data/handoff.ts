@@ -58,6 +58,10 @@ export const handoff = reactive({
   generateWorkflow: null as string | null,
   /** 等待圖片生成頁開成手動配方局部重繪的遮罩圖 */
   generateInpaint: null as InpaintDraft | null,
-  /** 等待訓練素材切換到的角色（角色名稱） */
+  /** 等待訓練素材切換到的角色（實際模式是角色 ID，示意模式是角色名稱） */
   assetsCharacter: null as string | null,
+  /** 等待訓練素材選中的圖：由產出加入的那一張素材的圖片 ID */
+  assetsFocus: null as string | null,
+  /** 等待訓練工作台直接開啟快照建立器並預選的角色（實際模式是角色 ID，示意模式是角色名稱） */
+  trainSnapshot: null as { character: string } | null,
 })

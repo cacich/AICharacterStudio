@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import type { Lora } from '../../data/lorasStore'
+import { photo } from '../../data/production'
+import { live } from '../../data/workstation'
 import { messages } from '../../i18n'
 import { artwork } from '../refs/art'
+
+/** 和 artwork() 同一套判斷：正式模式（或負數代號）要有實際圖片才算有封面，示意模式一律畫示意圖 */
+const hasCover = (lora: Lora) => (live || lora.seed < 0 ? !!photo(lora.seed) : true)
 
 defineProps<{
   lora: Lora
@@ -18,9 +23,15 @@ const m = messages
     <!-- 整張卡片都可以點；收藏按鈕疊在上面 -->
     <button class="lcard__open" type="button" :aria-label="lora.name" @click="emit('open')" />
 
-    <div class="lcard__cover" :style="morph ? 'view-transition-name: lora-cover' : undefined">
+    <div class="lcard__cover" :class="{ 'is-blank': lora.organized && !hasCover(lora) }" :style="morph ? 'view-transition-name: lora-cover' : undefined">
       <!-- 等比例放大填滿封面，不留空白條 -->
-      <i v-if="lora.organized" :style="{ background: artwork(lora.hue, lora.seed, 'cover') }" />
+      <i v-if="lora.organized && hasCover(lora)" :style="{ background: artwork(lora.hue, lora.seed, 'cover') }" />
+      <!-- 還沒有封面：斜紋底加圖示，和工作流卡的空封面同一種做法 -->
+      <svg v-else-if="lora.organized" class="lcard__glyph" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <path d="M9 8h20l-3 24H6z" />
+        <path d="M8.200 26.500 14 20l4.500 4.500 3.500-3.500 4.200 5.500" />
+        <circle cx="22" cy="14.500" r="2" />
+      </svg>
       <svg v-else viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.3">
         <path d="M6 3h8l4 4v14H6zM14 3v4h4M9.5 13h5M9.5 16.5h5" />
       </svg>
@@ -51,15 +62,16 @@ const m = messages
       <h3 :title="lora.name">{{ lora.name }}</h3>
 
       <template v-if="lora.organized">
-        <p class="lcard__by">
-          <template v-if="!lora.own">
+        <!-- 沒有作者名時不留孤單的人形圖示；連底模也沒有就整列不顯示 -->
+        <p v-if="(!lora.own && lora.author) || lora.base" class="lcard__by">
+          <template v-if="!lora.own && lora.author">
             <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.3">
               <circle cx="6" cy="4" r="2.2" />
               <path d="M1.8 11c.5-2.2 2.1-3.4 4.2-3.4s3.7 1.200 4.200 3.400" />
             </svg>
             <span>{{ lora.author }}</span>
           </template>
-          <em>{{ lora.base }}</em>
+          <em v-if="lora.base">{{ lora.base }}</em>
         </p>
         <p class="lcard__trigger" :class="{ 'is-none': !lora.triggers.length }">
           {{ lora.triggers.length ? lora.triggers.join(', ') : m.lora.noTrigger }}
@@ -147,6 +159,20 @@ const m = messages
 
 .lcard:hover .lcard__cover i {
   scale: 1.06;
+}
+
+/* 已整理但還沒有封面：斜紋底，比照工作流卡的空封面 */
+.lcard__cover.is-blank {
+  background:
+    repeating-linear-gradient(-55deg, transparent 0 8px, var(--line) 8px 9px),
+    color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.lcard__glyph {
+  width: clamp(30px, 26%, 52px);
+  height: auto;
+  margin-top: -6%;
+  color: var(--text-3);
 }
 
 .lcard.is-unsorted .lcard__cover {

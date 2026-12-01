@@ -11,13 +11,37 @@ keywords: [跨功能, 資料流, 交接, 刪除, 重現]
 | 步驟 | 操作與產物 | 下一步如何找到它 |
 | --- | --- | --- |
 | 1. 建立角色 | [角色管理](../04-assets-and-refs/characters.md)儲存作品名稱、角色名稱、trigger、外觀。`records.kind=character` 的 `id` 是角色鍵。 | 素材及任務的 `character` 欄保存此 ID。 |
-| 2. 準備素材 | [訓練素材](../05-training/training-assets.md)匯入原圖，或從[我的產出](../04-assets-and-refs/outputs.md)加入訓練素材。`image` 保存來源、原檔、縮圖、雜湊及 `lineage`。 | 素材審核按圖片 ID 編輯；標註任務只回填建議，帶 `fillEmpty` 時也填入空白 caption。從我的產出加入的素材會自動排入這種標註任務。 |
-| 3. 核准與分組 | 核對 caption、核准狀態與核心特徵錯誤，選訓練或驗證集。 | [快照](../05-training/datasets.md)使用明確選取的 ID 或角色已核准且勾選納入的圖片。 |
+| 2. 準備素材 | [訓練素材](../05-training/training-assets.md)匯入原圖，或從[我的產出](../04-assets-and-refs/outputs.md)加入訓練素材。`image` 保存來源、原檔、縮圖、雜湊及 `lineage`。 | 素材審核按圖片 ID 編輯；標註任務只回填建議，帶 `fillEmpty` 時也填入空白 caption。從我的產出加入的素材會自動排入這種標註任務。我的產出的「在訓練素材查看」寫入 `handoff.assetsCharacter` 與 `handoff.assetsFocus`（產出圖片 ID），訓練素材切到該角色，等目錄同步到由這張產出加入的素材後選中它。 |
+| 3. 核准與分組 | 核對 caption、核准狀態與核心特徵錯誤，選訓練或驗證集。 | [快照](../05-training/datasets.md)使用明確選取的 ID 或角色已核准且勾選納入的圖片。訓練素材的「建立快照」寫入 `handoff.trainSnapshot = { character }`，訓練工作台讀取後清掉，直接開啟快照建立器並預選該角色。 |
 | 4. 固定資料集 | 後端校驗重複與分割條件，複製圖片、將角色 Trigger 統一置於同名 caption 首位、manifest 和 ZIP，登錄 `snapshot`。 | `job.data.snapshot` 指到這個版本，即使後續再編輯素材也讀取快照副本。 |
 | 5. 訓練與註冊 | [訓練工作台](../05-training/training.md)送出 `task=train`，worker 驗證快照並產生權重。`model` 記錄 `snapshot`、`parent`、`job` 與 `registered`。 | [LoRA 一覽](../05-training/loras.md)及圖片生成可引用已註冊的檔案，模型架構須符合所選工作流。 |
-| 6. 出圖 | [圖片生成](../03-generation/generation.md)送出配方。worker 保存實際工作圖、模型與 seed，新增產出 `image`，回寫 `job.data.result`。 | [任務監控](../06-operations/jobs.md)、角色作品及我的產出顯示同一張圖；再次加入訓練素材會建立具有來源關聯的獨立紀錄。 |
+| 6. 出圖 | [圖片生成](../03-generation/generation.md)送出配方。worker 保存實際工作圖、模型與 seed，新增產出 `image`，回寫 `job.data.result`。 | [任務監控](../06-operations/jobs.md)、角色產出及我的產出顯示同一張圖；再次加入訓練素材會建立具有來源關聯的獨立紀錄。 |
 
 角色的 Krea 2 預設組合與 Anima 訓練產物有各自的入口。要讓選角色時套用某個 Krea 2 權重，需在角色檔案明確保存對應設定；訓練結果的 `model.character` 表示歸屬，兩個欄位的用途不同。
+
+## 跨工作區跳轉與回到來源
+
+跨工作區的入口以 [subRoute.ts](../../desktop/ui/src/composables/subRoute.ts) 的 `travel(parts, label, from?)` 跳轉：記下來源網址與名稱（`label`），目的頁的返回鈕顯示「回到〈label〉」，按下由 `returnToOrigin()` 回到來源。`from` 預設是目前網址；原畫面已經沒有東西可回時可指定別處，例如訓練送出後到任務監控，返回鈕回 LoRA 一覽 `#/lora`。要帶過去的資料先寫進 [handoff.ts](../../desktop/ui/src/data/handoff.ts)，由目的頁讀取後清掉。
+
+- 來源以堆疊保存，可以連續跳再逐層回來（例如角色檔案 → 訓練素材 → 訓練工作台）。`origin` 只在停在抵達頁時有值；往下進到抵達頁的子頁時先保留來源，回到抵達頁時返回鈕仍回來源；離開抵達頁（回首頁、換到別的功能）就清空。
+- 返回來源前同樣經過 `subBar.guardLeave`，有未送出內容的畫面會先確認。
+- 同一個功能內跨子頁時同步換頁；換功能時等網址改變後才換內容，原畫面不會在淡出前先變樣。
+
+| 入口 | 目的地 | 返回鈕 | 交接資料 |
+| --- | --- | --- | --- |
+| 角色檔案的訓練素材、LoRA、訓練捷徑與「用這個角色生成」 | 訓練素材、LoRA 詳情或一覽、訓練工作台、圖片生成 | 回到〈角色名稱〉 | `assetsCharacter`、`generateCharacter` |
+| 訓練素材「建立快照」 | 訓練工作台（開啟快照建立器） | 回到訓練素材 | `trainSnapshot` |
+| 訓練素材沒有角色時的「去角色管理」 | 角色管理 | 回到訓練素材 | — |
+| 我的產出「帶回圖片生成」與空狀態的「去圖片生成」 | 圖片生成 | 回到我的產出 | `generate`（「帶回圖片生成」） |
+| 我的產出「在訓練素材查看」 | 訓練素材 | 回到我的產出 | `assetsCharacter`、`assetsFocus` |
+| LoRA 詳情「帶入圖片生成」「找使用這個 LoRA 的參考圖」 | 圖片生成、參考資源 | 回到〈LoRA 名稱〉 | `generateLora`、`referencesLora` |
+| 訓練工作台送出 | 任務監控 | 回到 LoRA 一覽 | — |
+| 工作流「用這個工作流生成」「查看相同工作流的作品」 | 圖片生成、參考資源 | 回到〈工作流名稱〉 | `generateWorkflow`、`referencesWorkflow` |
+| 參考資源「帶入圖片生成」 | 圖片生成 | 回到參考資源 | `generate` |
+| 任務歷史「重用參數」、任務監控閒置時的「去圖片生成」 | 圖片生成 | 回到任務監控 | `generate`（「重用參數」） |
+| 子頁頂列的任務捷徑 | 任務監控 | 回到〈目前頁面的標題〉 | — |
+
+生成對話右下角進任務監控仍使用 `#/jobs/from-generate/<sessionId>`，「回到圖片生成」會開回同一場對話。
 
 ## 生成與參考作品 → 首頁背景
 
@@ -48,7 +72,7 @@ keywords: [跨功能, 資料流, 交接, 刪除, 重現]
 
 ## 整理、刪除與重現的影響
 
-- 在挑片畫面「淘汰」只把 `image.data.cull` 標成 `trash`。真正刪除才由 `deleteImages` 處理受保護的關聯、目錄列及待清理路徑。任務歷史與圖片的生命週期不同。
+- 在挑片畫面標為「待刪除」只把 `image.data.cull` 標成 `trash`。真正刪除才由 `deleteImages` 處理受保護的關聯、目錄列及待清理路徑。任務歷史與圖片的生命週期不同。
 - [試產對照](../04-assets-and-refs/character-test.md)新加入的原作圖經 `characterTest`（`addReference`）存成該角色的訓練素材，和匯入走同一個 `image_record`；同一角色已有相同雜湊的圖時沿用原紀錄。原作圖清單只記圖片 ID，素材被刪除或移到其他角色後讀取時自動略過。
 - 生成產出改歸其他角色由 `moveOutputs` 處理：以生成任務為單位，任務與同批圖片一起改歸，圖檔與 `moveImages` 一樣先複製核對再交由 `image_cleanup` 清理。
 - 訓練素材改歸其他角色或來源時由 `moveImages` 處理：新位置的檔案先複製並核對雜湊，同一筆交易撤銷目的地的待清理項目，再改紀錄的角色與路徑，舊檔與刪圖共用 `image_cleanup` 清理。圖片 ID 不變，對話與快照照常引用；舊角色指向該圖的立繪設定會清除，已結束的標註任務移除該 ID。

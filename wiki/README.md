@@ -30,6 +30,7 @@ keywords: [索引, 導覽, 關鍵字]
 - [桌面設定、導覽與圖片檢視](02-interfaces/settings.md) — 調整桌面偏好、分頁與圖片檢視。
 - [轉場與動態效果](02-interfaces/motion.md) — 調整轉場節奏與精簡動態。
 - [任務完成通知](02-interfaces/notifications.md) — 背景任務完成時跳出通知。
+- [介面用語表](02-interfaces/glossary.md) — 介面文字統一使用的用語。
 - [大圖縮放與拖曳](02-interfaces/image-zoom.md) — 用點擊、滑鼠滾輪與拖曳查看圖片細節。
 - [角色建檔與分鏡命令列](02-interfaces/cli.md) — 從命令列建立角色、分鏡與任務。
 - [後端 API 一覽](02-interfaces/api.md) — 查後端端點、桌面操作與事件。

@@ -2,7 +2,7 @@
 import { fieldDraft } from '../../shared/fieldDraft' 
 import {live,act} from '../../data/workstation'
 import {photo,row,appearanceMap,imageUrl} from '../../data/production'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
 import CharacterWorks from './CharacterWorks.vue'
 import PortraitFramer from './PortraitFramer.vue'
 import SlantText from './SlantText.vue'
@@ -324,6 +324,50 @@ const jumps = computed(() => isWork.value ? [] : [
   { key: 'train' as const, count: stats.value.snapshots },
 ])
 
+/* ---------- 更多（⋯）：原生 Popover，Esc 與點外面關閉由瀏覽器處理，頁面的 Esc 會讓給它 ---------- */
+const moreId = useId()
+const moreButton = ref<HTMLButtonElement>()
+const moreMenu = ref<HTMLElement>()
+const menuItems = () => [...(moreMenu.value?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])]
+
+/** 展開前定位：貼在按鈕下方、右緣對齊按鈕（按鈕在頁首最右側，往左展開才不會超出畫面） */
+function onMoreBeforeToggle(e: Event) {
+  const menu = moreMenu.value
+  const anchor = moreButton.value?.getBoundingClientRect()
+  if ((e as ToggleEvent).newState !== 'open' || !menu || !anchor) return
+  menu.style.top = `${Math.round(anchor.bottom + 6)}px`
+  menu.style.right = `${Math.max(8, Math.round(document.documentElement.clientWidth - anchor.right))}px`
+}
+
+/** 展開後焦點放到第一項，方向鍵可以直接選 */
+function onMoreToggle(e: Event) {
+  if ((e as ToggleEvent).newState === 'open') menuItems()[0]?.focus()
+}
+
+function onMoreKey(e: KeyboardEvent) {
+  const items = menuItems()
+  const at = items.indexOf(document.activeElement as HTMLButtonElement)
+  const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key]
+  if (next === undefined || !items.length) return
+  e.preventDefault()
+  items[(next + items.length) % items.length].focus()
+}
+
+/** Tab 離開選單就收起 */
+function onMoreFocusOut(e: FocusEvent) {
+  const to = e.relatedTarget as Node | null
+  if (to && !moreMenu.value?.contains(to) && to !== moreButton.value) closeMore()
+}
+
+function closeMore() {
+  if (moreMenu.value?.matches(':popover-open')) moreMenu.value.hidePopover()
+}
+
+function removeFromMenu() {
+  closeMore()
+  emit('remove')
+}
+
 /* ---------- 給外層用 ---------- */
 const canvas = ref<HTMLElement>()
 
@@ -375,6 +419,8 @@ function onKeydown(e: KeyboardEvent) {
 // 新角色：游標直接放在第一個必填欄。立繪還在飛的時候整個畫面不接受操作（也聚焦不了），等它到定位再放。
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
+  // 選單用固定座標定位，視窗大小改變就先收起
+  window.addEventListener('resize', closeMore)
   if (isNew.value && !props.flying) focusField('game', true)
 })
 
@@ -413,6 +459,7 @@ watch([tab, isNew], () => nextTick(lean))
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('resize', closeMore)
   leanObserver?.disconnect()
 })
 </script>
@@ -475,7 +522,21 @@ onBeforeUnmount(() => {
               </svg>
             </span>
           </button>
-          <button v-if="!isNew" class="btn btn--danger" type="button" @click="emit('remove')"><span>{{ t.file.delete }}</span></button>
+          <!-- 更多：刪除角色收在這裡，不和收藏、儲存並排。作品格沒有儲存需求，也從這裡刪 -->
+          <template v-if="!isNew">
+            <button ref="moreButton" class="btn chrf__more" type="button" :popovertarget="moreId" aria-haspopup="menu"
+              :aria-label="t.file.more" :title="t.file.more">
+              <span>
+                <svg viewBox="0 0 14 14" width="13" height="13" fill="currentColor" aria-hidden="true">
+                  <circle cx="2.5" cy="7" r="1.35" /><circle cx="7" cy="7" r="1.35" /><circle cx="11.5" cy="7" r="1.35" />
+                </svg>
+              </span>
+            </button>
+            <div :id="moreId" ref="moreMenu" class="chrf__menu" popover role="menu" :aria-label="t.file.more"
+              @beforetoggle="onMoreBeforeToggle" @toggle="onMoreToggle" @keydown="onMoreKey" @focusout="onMoreFocusOut">
+              <button class="is-danger" type="button" role="menuitem" @click="removeFromMenu">{{ t.file.delete }}</button>
+            </div>
+          </template>
         </div>
       </header>
 
@@ -498,8 +559,6 @@ onBeforeUnmount(() => {
           <header class="chrf__h">
             <h3>{{ t.file.sections.basic }}</h3>
             <button type="button" class="btn chrf__autofill" @click="autofilling = true"><span>{{ t.autofill.open }}</span></button>
-            <!-- 試產要排入生成任務，新角色得先存檔 -->
-            <button type="button" class="btn" :disabled="isNew" :title="isNew ? testText.needSave : undefined" @click="tab = 'test'"><span>{{ testText.tab }}</span></button>
           </header>
           <div class="chrf__grid">
             <label class="chrf__field" :class="{ 'is-bad': problem('game') }">
@@ -850,8 +909,64 @@ onBeforeUnmount(() => {
   padding-right: 4px;
 }
 
-.chrf__fav {
+.chrf__fav,
+.chrf__more {
   padding: 0 11px;
+}
+
+/* 更多選單：原生 Popover 在最上層，座標由 onMoreBeforeToggle 寫入 top／right */
+.chrf__menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 170px;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  background: var(--card-hover);
+  box-shadow: var(--lift);
+}
+
+.chrf__menu:popover-open {
+  animation: chrf-menu-in 0.22s var(--ease-out);
+}
+
+@keyframes chrf-menu-in {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+.chrf__menu button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--text-2);
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.chrf__menu button.is-danger {
+  color: color-mix(in srgb, var(--bad) 85%, var(--text));
+}
+
+.chrf__menu button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text);
+}
+
+.chrf__menu button.is-danger:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+  color: color-mix(in srgb, var(--bad) 85%, var(--text));
+}
+
+.chrf__menu button:focus-visible {
+  outline-offset: -2px;
 }
 
 .chrf__fav.is-on {

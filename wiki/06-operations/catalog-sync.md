@@ -14,7 +14,16 @@ keywords: [保留, 待刪除, 跨頁同步, 表單衝突, 輪詢]
 
 ## 更新從哪裡來
 
-同一來源且共用瀏覽器儲存空間的分頁在寫入成功後以 BroadcastChannel 通知。各桌面 WebView2、一般瀏覽器、CLI 與 worker 都能透過 SQLite 的分類版本發現異動。事件連線約每兩秒帶回資料庫分類版本，不同瀏覽器設定檔與原生桌面也能發現寫入。每八秒以及頁面回到前景時另行補查。事件連線恢復時，桌面會用現有游標核對目錄，即使更換資料庫前後的分類版號相同也能重載。桌面首次啟動時若服務暫時無法讀取，也會自動重試。目錄更新會合併讀取途中收到的變更。[共用通知](../../desktop/ui/src/shared/catalogSync.ts) · [目錄更新](../../desktop/ui/src/data/catalog.ts)
+同一來源且共用瀏覽器儲存空間的分頁在寫入成功後以 BroadcastChannel 通知。各桌面 WebView2、一般瀏覽器、CLI 與 worker 都能透過 SQLite 的分類版本發現異動。事件連線約每兩秒帶回資料庫分類版本，不同瀏覽器設定檔與原生桌面也能發現寫入。每八秒以及頁面回到前景時另行補查。事件連線恢復時，桌面會用現有游標核對目錄，即使更換資料庫前後的分類版號相同也能重載。桌面首次啟動時若服務暫時無法讀取，啟動載入畫面會顯示「連不上本機工作站」，每 8 秒自動重試，也可按「重新連線」，見[桌面設定、導覽與圖片檢視](../02-interfaces/settings.md)。目錄更新會合併讀取途中收到的變更。[共用通知](../../desktop/ui/src/shared/catalogSync.ts) · [目錄更新](../../desktop/ui/src/data/catalog.ts)
+
+## 連線狀態
+
+執行中與本機工作站的連線狀態由 [connection.ts](../../desktop/ui/src/data/connection.ts) 保存（`online`、連續失敗次數 `failures`），頂列下方的斷線橫條（[ConnectionBanner.vue](../../desktop/ui/src/components/ConnectionBanner.vue)）與任務監控系統監控的連線指示共用這一份。
+
+- 訊號來自 `monitorCatalog(onJobs, connection?)` 的第二個參數 `(reachable, error?)`：事件連線開啟或版本探測成功時回報 `true`；探測失敗時回報 `false` 並附上錯誤。版本探測每 8 秒一次；事件連線一斷就立刻補探測，重連失敗也會再觸發，斷線期間約每 2 秒探測一次。
+- `catalog.ts` 只把網路錯誤或 HTTP 502、503、504 算成失敗（`isConnectionError()`）；服務有回應但回報其他錯誤仍算連得上。連續 3 次失敗（`OFFLINE_AFTER`）判定離線，任何一次成功立即恢復。
+- `monitorCatalog` 回傳的停止函式帶 `.retry()`：立刻重新探測，事件連線已關閉時也立刻重連。`catalog.ts` 以 `onRetryConnection(monitor.retry)` 註冊，斷線橫條的「立即重試」呼叫的就是它。
+- 斷線橫條只在正式介面顯示；示範介面不連線。
 
 作品、LoRA、圖庫索引及快照診斷另以檔案路徑、大小與修改時間辨認變化。定期檢查之間至少相隔十五秒。外部換檔可等下一次目錄檢查，實際耗時受檔案數量、背景分頁排程與磁碟速度影響。[版本來源](../../backend/catalog_sync.py)
 
@@ -35,7 +44,7 @@ keywords: [保留, 待刪除, 跨頁同步, 表單衝突, 輪詢]
 在專案根目錄先建置桌面介面，再執行下列測試。測試以暫存工作區與合成資料進行，生成與助手回覆使用固定結果。
 
 - `python scripts/test-catalog-sync.py --packaged` 驗證 Windows 隨附介面（不加 `--packaged` 時讀 `desktop/ui/dist`），涵蓋後端暫時無法連線時的自動恢復、同頁切換、跨頁保留與還原、刪除確認期間變更、既有輪次刪圖、既有對話改名及外部資料庫寫入反映到桌面角色清單。另在既開的目錄檢查工作流改名、權重落盤與使用次數、同路徑作品替換後複製工作流，以及舊挑片版本與歸屬不符時略過刪除。
-- `python scripts/test-catalog-sync.py --native --packaged` 用獨立連接埠及 WebView2 設定檔啟動桌面宿主，在兩個原生分頁操作同一張圖，並驗證 F11 全螢幕往返、標題列選單與分頁、視窗按鈕。
+- `python scripts/test-catalog-sync.py --native --packaged` 用獨立連接埠及 WebView2 設定檔啟動桌面宿主，在兩個原生分頁操作同一張圖，並驗證 F11 全螢幕往返、標題列選單與分頁、視窗按鈕。選單鈕要到頁面載入完成才啟用，[native_title_bar.py](../../scripts/native_title_bar.py) 點擊前會先等按鈕啟用（最多 5 秒）。
 - `python scripts/check-image-deletion.py` 驗證一般刪圖的歸屬、任務關聯與清理重試。[同步測試](../../scripts/test-catalog-sync.py) · [刪圖測試](../../scripts/check-image-deletion.py)
 
 桌面首次讀取完整紀錄。後續刷新帶上游標，回傳期間異動的紀錄與應移除的 ID。原始內容和游標來自同一筆 SQLite 讀取交易。API 以角色範圍（`scope=project`）讀取時，跨角色搬移在來源角色視為移除，在目的角色視為更新。

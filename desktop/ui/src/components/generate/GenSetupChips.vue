@@ -31,10 +31,10 @@ const open = (e: MouseEvent) => emit('open', e.currentTarget as HTMLElement)
         <b :title="cast.map((c) => c.name).join('、')">{{ cast.length ? cast.map((c) => c.name).join('、') : t.dialog.none }}</b>
       </span>
     </button>
-    <button type="button" @click="open">
+    <button type="button" :class="{ 'is-empty': !recipe.workflow }" @click="open">
       <span>
         <small>{{ t.brief.workflow }}</small>
-        <b>{{ recipe.workflow }}</b>
+        <b :title="recipe.workflow || undefined">{{ recipe.workflow || t.dialog.none }}</b>
       </span>
     </button>
     <button v-for="key in ['style', 'pose', 'outfit'] as const" :key="key" type="button" :class="{ 'is-empty': !recipe.images[key] }" @click="open">

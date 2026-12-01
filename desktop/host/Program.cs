@@ -53,6 +53,24 @@ internal sealed class StudioWindow : Form
     private Rectangle boundsBeforeFullScreen;
     private FormWindowState stateBeforeFullScreen;
     private readonly HashSet<StudioTab> removing=new();
+    // 啟動畫面：服務與瀏覽元件準備好之前由外殼自己畫，第一個分頁的網頁出現後移除
+    private BootSplash? splash;
+    // 上次使用的深淺色：啟動畫面與分頁列在網頁回報主題之前先照它顯示，深色使用者開啟時不會先閃一下淺色
+    private static readonly string ThemeFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AICharacterStudio","host-theme.txt");
+    private static bool? savedDark;
+    private static bool LoadDark(){
+        try{savedDark=File.ReadAllText(ThemeFile).Trim()=="dark";}catch(IOException){savedDark=false;}catch(UnauthorizedAccessException){savedDark=false;}
+        return savedDark==true;
+    }
+    private static void SaveDark(bool value){
+        if(savedDark==value)return;savedDark=value;
+        try{Directory.CreateDirectory(Path.GetDirectoryName(ThemeFile)!);File.WriteAllText(ThemeFile,value?"dark":"light");}
+        catch(IOException){}catch(UnauthorizedAccessException){}
+    }
+    private void DismissSplash(){
+        if(splash is not { } s)return;
+        splash=null;pages.Controls.Remove(s);s.Dispose();active?.View.Focus();
+    }
     private static async Task Flush(StudioTab tab){
         if(tab.View.CoreWebView2==null || !tab.View.CoreWebView2.Source.StartsWith(Backend+"/desktop/"))return;
         // WebView2 ExecuteScriptAsync does not await a JavaScript promise.
@@ -86,6 +104,9 @@ internal sealed class StudioWindow : Form
             ReleaseCapture();SendMessage(Handle,0xA1,(IntPtr)2,IntPtr.Zero);
         };
         Controls.Add(pages);Controls.Add(strip);
+        dark=LoadDark();
+        splash=new BootSplash(dark,"正在啟動工作室…","檢查本機服務","啟動本機服務","準備介面元件","開啟工作室");
+        pages.BackColor=splash.Background;pages.Controls.Add(splash);
         menuButton=Button("menu","工作室選單",ToggleNavigation);
         menuButton.Enabled=false;
         add=Button("plus","新增分頁 (Ctrl+T)",()=>_ = OpenTab(Lobby));
@@ -95,10 +116,14 @@ internal sealed class StudioWindow : Form
         Shown+=async (_,_)=>{
             WindowState=FormWindowState.Maximized;
             try{
-                await EnsureService();
+                // 每一步都回報給啟動畫面：使用者看得到正在做什麼、卡在哪裡
+                splash?.Begin(0);bool online=await IsOnline();splash?.Finish(0,online?"已在執行":"尚未啟動");
+                splash?.Begin(1);if(!online)await StartService();splash?.Finish(1,online?"不需要":null);
+                splash?.Begin(2);
                 string profile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AICharacterStudio","DesktopWebView");
-                environment=await CoreWebView2Environment.CreateAsync(null,profile);await OpenTab(Lobby);
-            }catch(Exception e){MessageBox.Show(this,e.Message,"工作室啟動失敗");Close();}
+                environment=await CoreWebView2Environment.CreateAsync(null,profile);splash?.Finish(2);
+                splash?.Begin(3);await OpenTab(Lobby);
+            }catch(Exception e){splash?.Fail("工作室啟動失敗",e.Message);MessageBox.Show(this,e.Message,"工作室啟動失敗");Close();}
         };
         FormClosing+=async (_,e)=>{
             if(closing||e.CloseReason==CloseReason.WindowsShutDown)return;
@@ -221,7 +246,7 @@ internal sealed class StudioWindow : Form
     }
     private void SelectTab(StudioTab t){
         active=t;menuButton.Enabled=t.View.CoreWebView2!=null;foreach(var tab in tabs)tab.View.Visible=t==tab;
-        t.View.BringToFront();t.View.Focus();dark=t.Dark;Text=t.Label.Text+" · AI 產圖工作室";LayoutStrip();
+        t.View.BringToFront();splash?.BringToFront();t.View.Focus();dark=t.Dark;Text=t.Label.Text+" · AI 產圖工作室";LayoutStrip();
     }
     private async void RemoveTab(StudioTab t){
         int index=tabs.IndexOf(t);if(index<0)return;if(tabs.Count==1){Close();return;}
@@ -233,10 +258,12 @@ internal sealed class StudioWindow : Form
     private static bool Trusted(Uri url)=>url.Scheme=="https"&&url.Host=="studio-app.example"||url.Scheme=="http"&&url.Host=="127.0.0.1"&&url.Port==8190;
     private async Task OpenTab(string url){
         if(environment==null)return;
-        var view=new WebView2(){Dock=DockStyle.Fill};var label=new ChromeButton("tab","工作室分頁"){Text="工作室大廳"};
+        // 網頁畫出來之前的底色跟主題走，新分頁不會先閃一片白
+        bool startDark=active?.Dark??dark;
+        var view=new WebView2(){Dock=DockStyle.Fill,DefaultBackgroundColor=startDark?Color.FromArgb(9,9,11):Color.FromArgb(236,234,228)};var label=new ChromeButton("tab","工作室分頁"){Text="工作室大廳"};
         var remove=new ChromeButton("tab-close","關閉分頁");var tab=new StudioTab(view,label,remove);
         label.Click+=(_,_)=>SelectTab(tab);remove.Click+=(_,_)=>RemoveTab(tab);label.MouseUp+=(_,e)=>{if(e.Button==MouseButtons.Middle)RemoveTab(tab);};
-        if(active!=null)tab.Dark=active.Dark;
+        tab.Dark=startDark;
         strip.Controls.Add(label);strip.Controls.Add(remove);pages.Controls.Add(view);tabs.Add(tab);SelectTab(tab);
         try{
             await view.EnsureCoreWebView2Async(environment);if(view.IsDisposed)return;
@@ -255,7 +282,7 @@ internal sealed class StudioWindow : Form
                 if(command.StartsWith("theme:")){
                     var parts=command.Split(':');tab.Dark=parts.Length>1&&parts[1]=="dark";
                     if(parts.Length==3&&System.Text.RegularExpressions.Regex.IsMatch(parts[2],"^#[0-9a-fA-F]{6}$"))tab.Accent=ColorTranslator.FromHtml(parts[2]);
-                    if(active==tab){dark=tab.Dark;LayoutStrip();}return;
+                    if(active==tab){dark=tab.Dark;SaveDark(dark);LayoutStrip();}return;
                 }
                 if(command.StartsWith("notify:")){try{ShowNotice(command[7..]);}catch(JsonException){}return;}
                 if(active!=tab)return;
@@ -275,6 +302,20 @@ internal sealed class StudioWindow : Form
                 }
                 if(!e.Control)return;if(e.KeyCode==Keys.T)_=OpenTab(Lobby);else if(e.KeyCode==Keys.W)RemoveTab(tab);else if(e.KeyCode==Keys.Tab)SelectTab(tabs[(tabs.IndexOf(tab)+(e.Shift?tabs.Count-1:1))%tabs.Count]);else return;e.Handled=true;};
             core.NavigationCompleted+=(_,e)=>{if(active==tab)menuButton.Enabled=e.IsSuccess||menuButton.Enabled;};
+            if(splash!=null){
+                // 網頁端的啟動畫面寫在 index.html 裡，文件一解析完就看得到；留一小段時間讓它畫出來再收起外殼的畫面。
+                // 導覽失敗或遲遲沒有回應時也要收起，讓網頁自己的錯誤畫面露出來。
+                bool leaving=false;
+                void Leave(int delay){
+                    if(leaving||splash==null)return;leaving=true;
+                    var timer=new Timer{Interval=delay};
+                    timer.Tick+=(_,_)=>{timer.Stop();timer.Dispose();splash?.Finish(3);DismissSplash();};timer.Start();
+                }
+                core.DOMContentLoaded+=(_,_)=>Leave(160);
+                core.NavigationCompleted+=(_,_)=>Leave(60);
+                var fallback=new Timer{Interval=12000};
+                fallback.Tick+=(_,_)=>{fallback.Stop();fallback.Dispose();Leave(1);};fallback.Start();
+            }
             core.Navigate(url);
         }catch(Exception e){if(!view.IsDisposed){MessageBox.Show(this,e.Message,"無法開啟分頁");RemoveTab(tab);}}
     }
@@ -283,8 +324,7 @@ internal sealed class StudioWindow : Form
         try{return (await client.GetStringAsync(Backend+"/api/status")).Contains("AICharacterStudio");}
         catch(HttpRequestException){return false;}catch(TaskCanceledException){return false;}
     }
-    private static async Task EnsureService(){
-        if(await IsOnline())return;
+    private static async Task StartService(){
         var root=Directory.GetParent(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar))!.FullName;
         var info=new ProcessStartInfo(Path.Combine(root,"runtime","comfy-env","Scripts","python.exe")){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true};
         info.ArgumentList.Add(Path.Combine(root,"scripts","studio-service.py"));info.ArgumentList.Add("start");

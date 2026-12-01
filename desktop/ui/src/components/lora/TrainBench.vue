@@ -1,14 +1,18 @@
 <script setup lang="ts">
+import '../../shared/controls.css'
 import {live,act} from '../../data/workstation'
 import {owner,row,rows} from '../../data/production'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useDatasetsStore } from '../../data/datasetsStore'
 import { enqueueTraining } from '../../data/jobsStore'
 import { useLorasStore, type Lora } from '../../data/lorasStore'
+import { handoff } from '../../data/handoff'
 import { messages } from '../../i18n'
 import { clock } from '../jobs/format'
 import { artwork } from '../refs/art'
 import SnapshotBuilder from './SnapshotBuilder.vue'
+import { text as et } from '../../i18n/sections/empty'
+import EmptyState from '../../shared/components/EmptyState.vue'
 
 const props = defineProps<{
   /** 從某個 LoRA 的「接續訓練」進來時，預先選好的來源 */
@@ -123,12 +127,31 @@ const lockedSnapshot = computed(() =>
 
 /** 建立新快照：開啟挑圖的畫面，從已核准的訓練素材裡自己選 */
 const creating = ref(false)
+/** 從訓練素材的「建立快照」進來時要預選的角色 */
+const builderCharacter = ref<string | null>(null)
+
+function closeBuilder() {
+  creating.value = false
+  builderCharacter.value = null
+}
 
 function onCreated(id: string) {
   form.dataset = id
-  creating.value = false
+  closeBuilder()
   emit('notify', m.value.lora.bench.created)
 }
+
+// 從訓練素材跳過來：直接開建立器，角色已經選好
+watch(
+  () => handoff.trainSnapshot,
+  (request) => {
+    if (!request) return
+    handoff.trainSnapshot = null
+    builderCharacter.value = request.character
+    creating.value = true
+  },
+  { immediate: true },
+)
 
 /* ---------- 讓各欄位保持一致 ---------- */
 const nextVersion = (lora: Lora) => `v${Math.max(0, ...lora.versions.map((v) => Number(/\d+/.exec(v.name)?.[0] ?? 0))) + 1}`
@@ -233,9 +256,22 @@ async function submit() {
     learningRate: form.learningRate,
     resolution: form.resolution,
   })
+  submitted.value = true
   emit('notify', m.value.lora.bench.submitted)
   emit('submitted')
 }
+
+/* ---------- 離開前 ---------- */
+// 進來時的樣子；之後動過任何設定就算還沒送出的變更。
+// 接續訓練帶入來源後，名稱與版本會由上面的 watch 跟著補上，等它們跑完再記
+const pristine = ref<string | null>(null)
+onMounted(async () => {
+  await nextTick()
+  pristine.value = JSON.stringify(form)
+})
+const submitted = ref(false)
+const dirty = computed(() => !submitted.value && pristine.value !== null && (step.value > 0 || JSON.stringify(form) !== pristine.value))
+defineExpose({ dirty })
 
 function day(ms: number) {
   const d = new Date(ms)
@@ -333,8 +369,11 @@ function day(ms: number) {
 
           <p v-if="lockedSnapshot" class="tb__hint">{{ m.lora.bench.lockedDataset }}</p>
 
-          <!-- 既有的快照 -->
-          <div class="tb__snaps" role="radiogroup" :aria-label="m.lora.bench.dataset">
+          <!-- 既有的快照；一份都沒有時顯示空狀態，按鈕和標題列的「建立新快照」做同一件事 -->
+          <EmptyState v-if="!lockedSnapshot && !datasets.state.snapshots.length" class="tb__nosnap" compact :level="4" :title="et.snapshots.title" :hint="et.snapshots.hint">
+            <button class="btn btn--solid" type="button" aria-haspopup="dialog" @click="creating = true"><span>{{ et.snapshots.action }}</span></button>
+          </EmptyState>
+          <div v-else class="tb__snaps" role="radiogroup" :aria-label="m.lora.bench.dataset">
             <button
               v-for="snap in lockedSnapshot ? [lockedSnapshot] : datasets.state.snapshots"
               :key="snap.id"
@@ -518,7 +557,7 @@ function day(ms: number) {
     </aside>
 
     <!-- 建立新快照：蓋在工作台上面的挑圖畫面 -->
-    <SnapshotBuilder v-if="creating" @close="creating = false" @created="onCreated" />
+    <SnapshotBuilder v-if="creating" :character="builderCharacter" @close="closeBuilder" @created="onCreated" />
   </div>
 </template>
 
@@ -819,6 +858,11 @@ function day(ms: number) {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* 一份快照都沒有：空狀態框出快照清單的位置 */
+.tb__nosnap {
+  border: 1px dashed var(--line-strong);
 }
 
 .tb__snap {

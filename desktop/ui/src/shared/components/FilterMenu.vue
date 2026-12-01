@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 多選的篩選下拉：我的產出、LoRA 一覽、工作流管理、參考資源與任務歷史共用
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { popoverLeft } from '../../composables/popover'
 

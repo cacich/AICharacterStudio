@@ -8,7 +8,9 @@ import JobIcon from '../components/jobs/JobIcon.vue'
 import NodeGraph from '../components/jobs/NodeGraph.vue'
 import { clock, swatch } from '../components/jobs/format'
 import { usePersisted } from '../composables/usePersisted'
-import { goTo, resetSubBar, route, subBar } from '../composables/subRoute'
+import { goTo, resetSubBar, route, subBar, travel } from '../composables/subRoute'
+import { text as et } from '../i18n/sections/empty'
+import { escapeOwnedByOverlay } from '../composables/escape'
 import { genPrefs, useGenerateStore } from '../data/generateStore'
 import { text as generateText } from '../i18n/sections/generate'
 import { useJobsStore } from '../data/jobsStore'
@@ -64,6 +66,15 @@ const resizing = ref(false)
 // 側邊欄最多佔七成，主畫面永遠留得住
 const sideWidth = computed(() => Math.max(MIN_WIDTH, Math.min(ui.historyWidth, rootWidth.value * 0.7 || ui.historyWidth)))
 
+/**
+ * 沒有任務在跑時主區只有一句提示，把寬度讓給歷史紀錄：最近的任務直接以寬版列出，不必擠在側欄裡看。
+ * 任務開始後側欄縮回使用者設定的寬度，主區顯示節點圖。
+ */
+const idleWide = computed(() => !run.value && ui.historyOpen && state.history.length > 0 && rootWidth.value > 720)
+const shownWidth = computed(() =>
+  idleWide.value ? Math.max(sideWidth.value, rootWidth.value - Math.min(460, Math.max(340, rootWidth.value * 0.34))) : sideWidth.value,
+)
+
 function onGripDown(e: PointerEvent) {
   if (e.button !== 0) return
   resizing.value = true
@@ -83,15 +94,28 @@ function onGripKey(e: KeyboardEvent) {
   ui.historyWidth = sideWidth.value + (e.key === 'ArrowLeft' ? 24 : -24)
 }
 
+/* ---------- Esc：收起展開的歷史列 ---------- */
+const historyPanel = ref<InstanceType<typeof HistoryPanel>>()
+
+function onKeydown(e: KeyboardEvent) {
+  // 彈窗、展開的下拉選單與輸入欄位會自己處理 Esc
+  if (escapeOwnedByOverlay(e) || e.key !== 'Escape') return
+  if ((e.target as Element | null)?.closest?.('.output-viewer, .fmenu.is-open')) return
+  if (document.querySelector('.shell.is-muted')) return
+  if (historyPanel.value?.dismiss()) e.stopImmediatePropagation()
+}
+
 let ro: ResizeObserver | undefined
 
 onMounted(() => {
+  window.addEventListener('keydown', onKeydown, true)
   start()
   ro = new ResizeObserver(() => (rootWidth.value = root.value?.clientWidth ?? 0))
   ro.observe(root.value!)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown, true)
   resetSubBar()
   stop()
   ro?.disconnect()
@@ -186,6 +210,11 @@ onBeforeUnmount(() => {
           <p class="eyebrow"><i />{{ m.jobs.now }}</p>
           <h2>{{ m.jobs.idle }}</h2>
           <p>{{ m.jobs.idleHint }}</p>
+          <!-- 文案提到的兩個去處：送新任務、從歷史紀錄重現 -->
+          <div class="jobs__idleacts">
+            <button class="btn btn--solid" type="button" @click="travel(['generate'], m.features.jobs.title)"><span>{{ et.goGenerate }}</span></button>
+            <button v-if="!ui.historyOpen" class="btn" type="button" @click="ui.historyOpen = true"><span>{{ et.jobs.history }}</span></button>
+          </div>
         </div>
 
         <!-- 系統監控：固定在節點圖左下角，可縮小 -->
@@ -221,10 +250,11 @@ onBeforeUnmount(() => {
     <aside
       class="jobs__side"
       :class="{ 'is-closed': !ui.historyOpen }"
-      :style="{ width: ui.historyOpen ? `${sideWidth}px` : '0px' }"
+      :style="{ width: ui.historyOpen ? `${shownWidth}px` : '0px' }"
       :inert="!ui.historyOpen || undefined"
     >
       <div
+        v-show="!idleWide"
         class="jobs__grip"
         role="separator"
         tabindex="0"
@@ -238,8 +268,8 @@ onBeforeUnmount(() => {
         @dblclick="ui.historyWidth = DEFAULT_WIDTH"
         @keydown="onGripKey"
       />
-      <div class="jobs__sideinner" :style="{ width: `${sideWidth}px` }">
-        <HistoryPanel :running="run" :preview-url="previewUrl" :history="state.history" @rerun="rerun" @close="ui.historyOpen = false" />
+      <div class="jobs__sideinner" :style="{ width: `${shownWidth}px` }">
+        <HistoryPanel ref="historyPanel" :running="run" :preview-url="previewUrl" :history="state.history" @rerun="rerun" @close="ui.historyOpen = false" />
       </div>
     </aside>
   </div>
@@ -482,9 +512,17 @@ onBeforeUnmount(() => {
   transform: skewX(-10deg);
 }
 
-.jobs__idle p:last-child {
+.jobs__idle p:last-of-type {
   font-size: 13px;
   color: var(--text-2);
+}
+
+.jobs__idleacts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 /* ---------- 等待中 ---------- */

@@ -5,6 +5,8 @@ import { DURATION, EASE } from '../../composables/motion'
 import { useCharactersStore, type Character } from '../../data/charactersStore'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/characters'
+import { text as et } from '../../i18n/sections/empty'
+import EmptyState from '../../shared/components/EmptyState.vue'
 import { isUnsaved, portraitFit, rosterGeometry, slantedShape, useCharacterStats, type Shape } from './shared'
 
 const props = defineProps<{
@@ -589,10 +591,13 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="!shownCount" class="chrr__empty">
-        <h3>{{ t.roster.empty }}</h3>
+      <!-- 一個角色都沒有：引導新增；有角色但都被篩掉：清除篩選 -->
+      <EmptyState v-if="!roster.length" class="chrr__empty" :title="et.roster.title" :hint="et.roster.hint">
+        <button class="btn btn--solid" type="button" @click="emit('create')"><span>{{ et.roster.action }}</span></button>
+      </EmptyState>
+      <EmptyState v-else-if="!shownCount" class="chrr__empty" :title="t.roster.empty">
         <button class="btn" type="button" @click="clearFilters"><span>{{ t.roster.clear }}</span></button>
-      </div>
+      </EmptyState>
     </div>
 
     <!-- 新增角色：固定在底部的斜向長條，角色再多也不用捲到最後才看得到 -->
@@ -1134,15 +1139,11 @@ onBeforeUnmount(() => {
   color: var(--on-accent);
 }
 
-/* 沒有符合的角色 */
+/* 空狀態（EmptyState）蓋在陣容中央 */
 .chrr__empty {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   justify-content: center;
-  gap: 14px;
   animation: chrr-empty 0.4s 0.2s backwards;
 }
 
@@ -1150,12 +1151,6 @@ onBeforeUnmount(() => {
   from {
     opacity: 0;
   }
-}
-
-.chrr__empty h3 {
-  font-size: 22px;
-  font-weight: 900;
-  transform: skewX(-10deg);
 }
 
 /* ---------- 新增角色的斜向長條 ---------- */

@@ -5,6 +5,7 @@ import { motionMs } from '../../composables/motion'
 import { genPrefs, useGenerateStore } from '../../data/generateStore'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/generate'
+import ConfirmationDialog from '../ConfirmationDialog.vue'
 import GenNewChat from './GenNewChat.vue'
 import GenRecipeSide from './GenRecipeSide.vue'
 import GenSessions from './GenSessions.vue'
@@ -35,7 +36,8 @@ const resizing = ref<Side | null>(null)
 
 /** 右側欄：使用者沒動過的話，畫面夠寬才展開（1280 寬時兩邊都開會太擠） */
 const sideOpen = computed(() => genPrefs.sideOpen ?? rootWidth.value >= 1500)
-const listOpen = computed(() => genPrefs.listOpen)
+/** 左側的對話紀錄也一樣：沒動過的話，1024 這類窄視窗先收成窄邊，把寬度留給對話 */
+const listOpen = computed(() => genPrefs.listOpen ?? rootWidth.value >= 1180)
 
 const listWidth = computed(() => clampInt(genPrefs.listWidth, LIMIT.list.min, Math.min(LIMIT.list.max, rootWidth.value - CHAT_MIN - (sideOpen.value ? LIMIT.side.min : RAIL))))
 const sideWidth = computed(() => clampInt(genPrefs.sideWidth, LIMIT.side.min, Math.min(LIMIT.side.max, rootWidth.value - CHAT_MIN - (listOpen.value ? listWidth.value : RAIL))))
@@ -89,6 +91,7 @@ function newChat() {
 const removing = computed(() => state.sessions.find((session) => session.id === genUi.removing) ?? null)
 const removingImages = computed(() => removing.value?.rounds.reduce((sum, round) => sum + round.images.length, 0) ?? 0)
 
+/** 確認框收起後才呼叫（ConfirmationDialog 保證只送出一次） */
 function confirmRemove() {
   if (!removing.value) return
   gen.removeSession(removing.value.id)
@@ -100,7 +103,6 @@ function confirmRemove() {
 const outputCount = computed(() => gen.allImages.value.length)
 
 const swapMs = computed(() => ({ enter: motionMs('base'), leave: motionMs('fast') }))
-const popMs = computed(() => motionMs('slide'))
 </script>
 
 <!-- AI 協作：左邊是對話紀錄，中間是對話（或新對話畫面），右邊是目前的配方與成果 -->
@@ -181,20 +183,14 @@ const popMs = computed(() => motionMs('slide'))
       />
     </aside>
 
-    <!-- 刪除對話前先確認 -->
-    <Transition name="gen-pop" :duration="popMs">
-      <div v-if="removing" class="gen-modal gdel" role="alertdialog" aria-modal="true" :aria-label="t.sessions.confirmTitle" @click.self="genUi.removing = null">
-        <div class="gen-modal__box gdel__box">
-          <h3>{{ t.sessions.confirmTitle }}</h3>
-          <p class="gdel__name">{{ removing.title || t.tasks[removing.kind].title }}</p>
-          <p>{{ t.sessions.confirmNote(removing.versions.length, removingImages) }}</p>
-          <div class="gdel__btns">
-            <button class="btn" type="button" @click="genUi.removing = null"><span>{{ t.common.cancel }}</span></button>
-            <button class="btn gdel__go" type="button" @click="confirmRemove"><span>{{ t.common.delete }}</span></button>
-          </div>
-        </div>
-      </div>
-    </Transition>
+    <!-- 刪除對話前先確認：共用確認框，退場動畫播完才刪 -->
+    <ConfirmationDialog v-if="removing" :key="removing.id" class="gdel" :title="t.sessions.confirmTitle"
+      :cancel-label="t.common.cancel" :confirm-label="t.common.delete" danger
+      @cancel="genUi.removing = null" @confirm="confirmRemove">
+      <h3>{{ t.sessions.confirmTitle }}</h3>
+      <p class="gdel__name">{{ removing.title || t.tasks[removing.kind].title }}</p>
+      <p>{{ t.sessions.confirmNote(removing.versions.length, removingImages) }}</p>
+    </ConfirmationDialog>
   </div>
 </template>
 
@@ -377,25 +373,23 @@ const popMs = computed(() => motionMs('slide'))
   opacity: 0;
 }
 
-/* ---------- 刪除確認 ---------- */
-.gen-modal__box.gdel__box {
-  width: min(420px, 100%);
-  padding: 22px 24px 20px;
-  border-color: var(--bad);
+/* ---------- 刪除確認（框與按鈕由 ConfirmationDialog 負責） ---------- */
+.gdel {
+  --confirm-width: 420px;
 }
 
-.gdel__box h3 {
+.gdel h3 {
   font-size: 19px;
   font-weight: 900;
 }
 
-.gdel__box p {
+.gdel p {
   margin-top: 6px;
   font-size: 13px;
   color: var(--text-2);
 }
 
-.gdel__box p.gdel__name {
+.gdel p.gdel__name {
   margin-top: 10px;
   padding: 6px 10px;
   border-left: 2px solid var(--bad);
@@ -404,26 +398,6 @@ const popMs = computed(() => motionMs('slide'))
   color: var(--text);
   background: var(--card-hover);
   overflow-wrap: anywhere;
-}
-
-.gdel__btns {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 18px;
-}
-
-/* 危險動作預設就用紅色實心 */
-.btn.gdel__go {
-  border-color: var(--bad);
-  background: var(--bad);
-  color: #fff;
-  font-weight: 700;
-}
-
-.btn.gdel__go:hover:not(:disabled) {
-  color: #fff;
-  filter: brightness(1.1);
 }
 
 @media (max-width: 900px) {

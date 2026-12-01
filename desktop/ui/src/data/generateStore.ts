@@ -416,7 +416,8 @@ const loras = useLorasStore()
 export const genPrefs = usePersisted('generate', {
   way: 'ai' as 'ai' | 'manual',
   assistant: live?'codex':'claude',
-  listOpen: true,
+  /** null 表示使用者還沒動過，由畫面寬度決定（窄的時候先收起來） */
+  listOpen: null as boolean | null,
   listWidth: 292,
   sideOpen: null as boolean | null,
   sideWidth: 348,

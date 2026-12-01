@@ -10,7 +10,9 @@ keywords: [原始碼, 前端, 後端, 腳本, 設定檔]
 
 | 要查的問題 | 建議起點 |
 | --- | --- |
-| 頁面怎麼到另一頁、為何讀到這個角色？ | 先看 `subRoute.ts`、`handoff.ts`、對應 View 與 `catalog.ts`。 |
+| 頁面怎麼到另一頁、為何讀到這個角色？ | 先看 `subRoute.ts`（`travel()` 與回到來源）、`handoff.ts`、對應 View 與 `catalog.ts`。 |
+| 直接開某個功能時畫面少了樣式？ | 在 `desktop/ui` 執行 `npm run check:styles`，把跨功能共用的 class 移到 `style.css` 或 `src/shared/*.css`。 |
+| 啟動畫面卡住、頂列出現斷線提示？ | 啟動畫面在 `index.html` 與 `main.ts`，進度來自 `catalog.ts` 的 `initialize()`；執行中斷線看 `data/connection.ts` 與 `catalogSync.ts` 的 `monitorCatalog`。 |
 | 列表上的狀態或圖與任務不同？ | 比對 `production.ts`、`catalog.ts`、`main.go` 與 `worker.py`。 |
 | 匯入後的工作流、外部圖或 LoRA 為何找不到？ | 查 `artwork_metadata.py`、`reference_resources.py`、`desktop_workflow.py` 與 `configs/`，確認是資料庫 ID、作品相對檔名或模型相對路徑。 |
 | 執行檔與修改後的 Vue 畫面對不上？ | 兩支建置腳本都把 `desktop/ui/dist` 發行到 `Windows版/web`；核對 `desktop/build.ps1` 或 `scripts/build-studio.ps1` 是否在修改後重新執行。 |
@@ -40,21 +42,27 @@ Go HTTP 與 Python 目錄、執行器、工作流和媒體處理。
 
 原生分頁、視窗框架、WebView2 及發布。
 
-[navigation.js](../../desktop/host/navigation.js)、[Program.cs](../../desktop/host/Program.cs)、[Studio.csproj](../../desktop/host/Studio.csproj)、[WindowChrome.cs](../../desktop/host/WindowChrome.cs)。
+[BootSplash.cs](../../desktop/host/BootSplash.cs)（外殼的啟動畫面）、[navigation.js](../../desktop/host/navigation.js)、[Program.cs](../../desktop/host/Program.cs)、[Studio.csproj](../../desktop/host/Studio.csproj)、[WindowChrome.cs](../../desktop/host/WindowChrome.cs)。
 
 ## `desktop/ui/`
 
-[index.html](../../desktop/ui/index.html)、[package-lock.json](../../desktop/ui/package-lock.json)、[package.json](../../desktop/ui/package.json)、[tsconfig.json](../../desktop/ui/tsconfig.json)、[vite.config.ts](../../desktop/ui/vite.config.ts)（開發伺服器另以中介層回應預覽用的圖庫假資料）、[mock/galleries.ts](../../desktop/ui/mock/galleries.ts)（動作與服飾圖庫的示意目錄與 SVG 圖，只在 `npm run dev` 使用）。
+[index.html](../../desktop/ui/index.html)（含不依賴 Vue 的啟動載入畫面 `#boot`）、[package-lock.json](../../desktop/ui/package-lock.json)、[package.json](../../desktop/ui/package.json)、[tsconfig.json](../../desktop/ui/tsconfig.json)、[vite.config.ts](../../desktop/ui/vite.config.ts)（開發伺服器另以中介層回應預覽用的圖庫假資料）、[mock/galleries.ts](../../desktop/ui/mock/galleries.ts)（動作與服飾圖庫的示意目錄與 SVG 圖，只在 `npm run dev` 使用）。
+
+## `desktop/ui/scripts/`
+
+建置前的靜態檢查，`npm run build` 的 `prebuild` 會依序執行。
+
+[check-dialogs.mjs](../../desktop/ui/scripts/check-dialogs.mjs)（`npm run check:dialogs`，找出繞過共用關閉流程的彈窗寫法）、[check-styles.mjs](../../desktop/ui/scripts/check-styles.mjs)（`npm run check:styles`，找出用了只定義在別的功能裡的 class）。
 
 ## `desktop/ui/src/`
 
 Vue 啟動、共用樣式、根視圖與型別。
 
-[App.vue](../../desktop/ui/src/App.vue)、[env.d.ts](../../desktop/ui/src/env.d.ts)、[main.ts](../../desktop/ui/src/main.ts)、[style.css](../../desktop/ui/src/style.css)。
+[App.vue](../../desktop/ui/src/App.vue)、[env.d.ts](../../desktop/ui/src/env.d.ts)、[main.ts](../../desktop/ui/src/main.ts)（推進啟動畫面的步驟與重新連線，載入完成後掛載 App）、[style.css](../../desktop/ui/src/style.css)。
 
 ## `desktop/ui/src/components/`
 
-[AccentPicker.vue](../../desktop/ui/src/components/AccentPicker.vue)、[ErrorDetails.vue](../../desktop/ui/src/components/ErrorDetails.vue)、[FeatureArt.vue](../../desktop/ui/src/components/FeatureArt.vue)、[FeatureCard.vue](../../desktop/ui/src/components/FeatureCard.vue)、[GeminiHandoff.vue](../../desktop/ui/src/components/GeminiHandoff.vue)（交給 Gemini 精修）、[ImageAnnotationEditor.vue](../../desktop/ui/src/components/ImageAnnotationEditor.vue)、[ImageContextMenu.vue](../../desktop/ui/src/components/ImageContextMenu.vue)、[ImagePreview.vue](../../desktop/ui/src/components/ImagePreview.vue)、[LobbyView.vue](../../desktop/ui/src/components/LobbyView.vue)、[OutputViewer.vue](../../desktop/ui/src/components/OutputViewer.vue)、[SettingsPanel.vue](../../desktop/ui/src/components/SettingsPanel.vue)、[TaskToasts.vue](../../desktop/ui/src/components/TaskToasts.vue)（右下角任務完成通知）、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)。
+[AccentPicker.vue](../../desktop/ui/src/components/AccentPicker.vue)、[ConnectionBanner.vue](../../desktop/ui/src/components/ConnectionBanner.vue)（執行中斷線時頂列下方的提示與「立即重試」）、[ErrorDetails.vue](../../desktop/ui/src/components/ErrorDetails.vue)、[FeatureArt.vue](../../desktop/ui/src/components/FeatureArt.vue)、[FeatureCard.vue](../../desktop/ui/src/components/FeatureCard.vue)、[GeminiHandoff.vue](../../desktop/ui/src/components/GeminiHandoff.vue)（交給 Gemini 精修）、[ImageAnnotationEditor.vue](../../desktop/ui/src/components/ImageAnnotationEditor.vue)、[ImageContextMenu.vue](../../desktop/ui/src/components/ImageContextMenu.vue)、[ImagePreview.vue](../../desktop/ui/src/components/ImagePreview.vue)、[LobbyView.vue](../../desktop/ui/src/components/LobbyView.vue)、[OutputViewer.vue](../../desktop/ui/src/components/OutputViewer.vue)、[SettingsPanel.vue](../../desktop/ui/src/components/SettingsPanel.vue)、[TaskToasts.vue](../../desktop/ui/src/components/TaskToasts.vue)（右下角任務完成通知）、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)（子頁頂列：返回、切換工作區、任務捷徑）。
 
 ## `desktop/ui/src/components/assets/`
 
@@ -66,11 +74,11 @@ Vue 啟動、共用樣式、根視圖與型別。
 
 ## `desktop/ui/src/components/generate/`
 
-[AssistantMarkdown.vue](../../desktop/ui/src/components/generate/AssistantMarkdown.vue)、[assistantChoices.ts](../../desktop/ui/src/components/generate/assistantChoices.ts)（各助手的模型與推理強度選項）、[flip.ts](../../desktop/ui/src/components/generate/flip.ts)、[GenAiStudio.vue](../../desktop/ui/src/components/generate/GenAiStudio.vue)、[GenAssistantPick.vue](../../desktop/ui/src/components/generate/GenAssistantPick.vue)、[GenAssistantSetup.vue](../../desktop/ui/src/components/generate/GenAssistantSetup.vue)、[GenBuilder.vue](../../desktop/ui/src/components/generate/GenBuilder.vue)、[GenCharacterPicker.vue](../../desktop/ui/src/components/generate/GenCharacterPicker.vue)、[GenComposer.vue](../../desktop/ui/src/components/generate/GenComposer.vue)、[GenFailure.vue](../../desktop/ui/src/components/generate/GenFailure.vue)、[GenImagePicker.vue](../../desktop/ui/src/components/generate/GenImagePicker.vue)、[GenLightbox.vue](../../desktop/ui/src/components/generate/GenLightbox.vue)、[GenLoraPicker.vue](../../desktop/ui/src/components/generate/GenLoraPicker.vue)、[GenManual.vue](../../desktop/ui/src/components/generate/GenManual.vue)、[GenMessageAttachments.vue](../../desktop/ui/src/components/generate/GenMessageAttachments.vue)、[GenNewChat.vue](../../desktop/ui/src/components/generate/GenNewChat.vue)、[GenProgress.vue](../../desktop/ui/src/components/generate/GenProgress.vue)、[GenProposal.vue](../../desktop/ui/src/components/generate/GenProposal.vue)、[GenRecipeSide.vue](../../desktop/ui/src/components/generate/GenRecipeSide.vue)、[GenRemixTools.vue](../../desktop/ui/src/components/generate/GenRemixTools.vue)（參考圖改編預設與換角視窗）、[GenRound.vue](../../desktop/ui/src/components/generate/GenRound.vue)、[GenSelect.vue](../../desktop/ui/src/components/generate/GenSelect.vue)、[GenSessions.vue](../../desktop/ui/src/components/generate/GenSessions.vue)、[GenSetupChips.vue](../../desktop/ui/src/components/generate/GenSetupChips.vue)、[GenSlider.vue](../../desktop/ui/src/components/generate/GenSlider.vue)、[GenSlot.vue](../../desktop/ui/src/components/generate/GenSlot.vue)、[GenTaskDialog.vue](../../desktop/ui/src/components/generate/GenTaskDialog.vue)、[GenThread.vue](../../desktop/ui/src/components/generate/GenThread.vue)、[genUi.ts](../../desktop/ui/src/components/generate/genUi.ts)、[MaskEditor.vue](../../desktop/ui/src/components/generate/MaskEditor.vue)、[menu.ts](../../desktop/ui/src/components/generate/menu.ts)、[taskIcons.ts](../../desktop/ui/src/components/generate/taskIcons.ts)。
+[AssistantMarkdown.vue](../../desktop/ui/src/components/generate/AssistantMarkdown.vue)、[assistantChoices.ts](../../desktop/ui/src/components/generate/assistantChoices.ts)（各助手的模型與推理強度選項）、[flip.ts](../../desktop/ui/src/components/generate/flip.ts)、[GenAiStudio.vue](../../desktop/ui/src/components/generate/GenAiStudio.vue)、[GenAssistantPick.vue](../../desktop/ui/src/components/generate/GenAssistantPick.vue)、[GenAssistantSetup.vue](../../desktop/ui/src/components/generate/GenAssistantSetup.vue)、[GenBuilder.vue](../../desktop/ui/src/components/generate/GenBuilder.vue)、[GenCharacterPicker.vue](../../desktop/ui/src/components/generate/GenCharacterPicker.vue)、[GenComposer.vue](../../desktop/ui/src/components/generate/GenComposer.vue)、[GenFailure.vue](../../desktop/ui/src/components/generate/GenFailure.vue)、[GenImagePicker.vue](../../desktop/ui/src/components/generate/GenImagePicker.vue)、[GenLightbox.vue](../../desktop/ui/src/components/generate/GenLightbox.vue)、[GenLoraPicker.vue](../../desktop/ui/src/components/generate/GenLoraPicker.vue)、[GenManual.vue](../../desktop/ui/src/components/generate/GenManual.vue)、[GenMessageAttachments.vue](../../desktop/ui/src/components/generate/GenMessageAttachments.vue)、[GenNewChat.vue](../../desktop/ui/src/components/generate/GenNewChat.vue)、[GenProgress.vue](../../desktop/ui/src/components/generate/GenProgress.vue)、[GenProposal.vue](../../desktop/ui/src/components/generate/GenProposal.vue)、[GenRecipeSide.vue](../../desktop/ui/src/components/generate/GenRecipeSide.vue)、[GenRemixTools.vue](../../desktop/ui/src/components/generate/GenRemixTools.vue)（參考圖改編預設與換角視窗）、[GenRound.vue](../../desktop/ui/src/components/generate/GenRound.vue)、[GenSelect.vue](../../desktop/ui/src/components/generate/GenSelect.vue)、[GenSessions.vue](../../desktop/ui/src/components/generate/GenSessions.vue)、[GenSetupChips.vue](../../desktop/ui/src/components/generate/GenSetupChips.vue)、[GenSlider.vue](../../desktop/ui/src/components/generate/GenSlider.vue)、[GenSlot.vue](../../desktop/ui/src/components/generate/GenSlot.vue)、[GenTaskDialog.vue](../../desktop/ui/src/components/generate/GenTaskDialog.vue)、[GenThread.vue](../../desktop/ui/src/components/generate/GenThread.vue)、[genUi.ts](../../desktop/ui/src/components/generate/genUi.ts)、[MaskEditor.vue](../../desktop/ui/src/components/generate/MaskEditor.vue)、[menu.ts](../../desktop/ui/src/components/generate/menu.ts)、[taskIcons.ts](../../desktop/ui/src/components/generate/taskIcons.ts)、[unsent.ts](../../desktop/ui/src/components/generate/unsent.ts)（依對話保存還沒送出的輸入文字，只在記憶體）。
 
 ## `desktop/ui/src/components/jobs/`
 
-[FilterMenu.vue](../../desktop/ui/src/components/jobs/FilterMenu.vue)、[format.ts](../../desktop/ui/src/components/jobs/format.ts)、[HistoryPanel.vue](../../desktop/ui/src/components/jobs/HistoryPanel.vue)、[HwWindow.vue](../../desktop/ui/src/components/jobs/HwWindow.vue)、[JobIcon.vue](../../desktop/ui/src/components/jobs/JobIcon.vue)、[JobRow.vue](../../desktop/ui/src/components/jobs/JobRow.vue)、[NodeGraph.vue](../../desktop/ui/src/components/jobs/NodeGraph.vue)。
+[format.ts](../../desktop/ui/src/components/jobs/format.ts)、[HistoryPanel.vue](../../desktop/ui/src/components/jobs/HistoryPanel.vue)、[HwWindow.vue](../../desktop/ui/src/components/jobs/HwWindow.vue)、[JobIcon.vue](../../desktop/ui/src/components/jobs/JobIcon.vue)、[JobRow.vue](../../desktop/ui/src/components/jobs/JobRow.vue)、[NodeGraph.vue](../../desktop/ui/src/components/jobs/NodeGraph.vue)。
 
 ## `desktop/ui/src/components/lora/`
 
@@ -86,13 +94,13 @@ Vue 啟動、共用樣式、根視圖與型別。
 
 ## `desktop/ui/src/composables/`
 
-[color.ts](../../desktop/ui/src/composables/color.ts)、[motion.ts](../../desktop/ui/src/composables/motion.ts)、[escape.ts](../../desktop/ui/src/composables/escape.ts)（彈窗與下拉選單優先處理 Esc）、[lobbyPresentation.ts](../../desktop/ui/src/composables/lobbyPresentation.ts)（首頁只看背景的收起與展開轉場）、[popover.ts](../../desktop/ui/src/composables/popover.ts)、[subRoute.ts](../../desktop/ui/src/composables/subRoute.ts)、[usePersisted.ts](../../desktop/ui/src/composables/usePersisted.ts)、[useSettings.ts](../../desktop/ui/src/composables/useSettings.ts)。
+[color.ts](../../desktop/ui/src/composables/color.ts)、[motion.ts](../../desktop/ui/src/composables/motion.ts)、[escape.ts](../../desktop/ui/src/composables/escape.ts)（Esc 的讓出順序：`escapeOwnedByOverlay()`、`escapeInField()`、`leaveFieldOnEscape()`，以及給確認框判斷的 `escapeHeld()`）、[lobbyPresentation.ts](../../desktop/ui/src/composables/lobbyPresentation.ts)（首頁只看背景的收起與展開轉場）、[popover.ts](../../desktop/ui/src/composables/popover.ts)、[subRoute.ts](../../desktop/ui/src/composables/subRoute.ts)（子頁路由、`subBar`，以及跨工作區跳轉的 `travel()`、`origin`、`returnToOrigin()`）、[usePersisted.ts](../../desktop/ui/src/composables/usePersisted.ts)、[useSettings.ts](../../desktop/ui/src/composables/useSettings.ts)、[useToast.ts](../../desktop/ui/src/composables/useToast.ts)（各功能頁底部的提示訊息與計時）。
 
 ## `desktop/ui/src/data/`
 
 桌面資料形狀、實際 API 呼叫、讀取投影與跨頁傳遞；追查 UI 變化時也要看這層。
 
-[catalog.ts](../../desktop/ui/src/data/catalog.ts)、[taskNotify.ts](../../desktop/ui/src/data/taskNotify.ts)（任務完成偵測與通知）、[chatAttachment.ts](../../desktop/ui/src/data/chatAttachment.ts)、[chatGeneration.ts](../../desktop/ui/src/data/chatGeneration.ts)、[displayImage.ts](../../desktop/ui/src/data/displayImage.ts)、[errorDetails.ts](../../desktop/ui/src/data/errorDetails.ts)、[features.ts](../../desktop/ui/src/data/features.ts)、[handoff.ts](../../desktop/ui/src/data/handoff.ts)、[jobGraph.ts](../../desktop/ui/src/data/jobGraph.ts)、[assetsStore.ts](../../desktop/ui/src/data/assetsStore.ts)、[charactersStore.ts](../../desktop/ui/src/data/charactersStore.ts)、[datasetsStore.ts](../../desktop/ui/src/data/datasetsStore.ts)、[generateStore.ts](../../desktop/ui/src/data/generateStore.ts)、[jobsStore.ts](../../desktop/ui/src/data/jobsStore.ts)、[lorasStore.ts](../../desktop/ui/src/data/lorasStore.ts)、[refsStore.ts](../../desktop/ui/src/data/refsStore.ts)、[workflowsStore.ts](../../desktop/ui/src/data/workflowsStore.ts)、[workflowLoras.ts](../../desktop/ui/src/data/workflowLoras.ts)、[production.ts](../../desktop/ui/src/data/production.ts)、[referenceDownloads.ts](../../desktop/ui/src/data/referenceDownloads.ts)、[referenceRemix.ts](../../desktop/ui/src/data/referenceRemix.ts)、[refGraph.ts](../../desktop/ui/src/data/refGraph.ts)、[workstation.ts](../../desktop/ui/src/data/workstation.ts)。
+[catalog.ts](../../desktop/ui/src/data/catalog.ts)、[taskNotify.ts](../../desktop/ui/src/data/taskNotify.ts)（任務完成偵測與通知）、[chatAttachment.ts](../../desktop/ui/src/data/chatAttachment.ts)、[chatGeneration.ts](../../desktop/ui/src/data/chatGeneration.ts)、[connection.ts](../../desktop/ui/src/data/connection.ts)（與本機工作站的連線狀態，斷線橫條與任務監控共用）、[displayImage.ts](../../desktop/ui/src/data/displayImage.ts)、[errorDetails.ts](../../desktop/ui/src/data/errorDetails.ts)、[features.ts](../../desktop/ui/src/data/features.ts)、[handoff.ts](../../desktop/ui/src/data/handoff.ts)、[jobGraph.ts](../../desktop/ui/src/data/jobGraph.ts)、[assetsStore.ts](../../desktop/ui/src/data/assetsStore.ts)、[charactersStore.ts](../../desktop/ui/src/data/charactersStore.ts)、[datasetsStore.ts](../../desktop/ui/src/data/datasetsStore.ts)、[generateStore.ts](../../desktop/ui/src/data/generateStore.ts)、[jobsStore.ts](../../desktop/ui/src/data/jobsStore.ts)、[lorasStore.ts](../../desktop/ui/src/data/lorasStore.ts)、[refsStore.ts](../../desktop/ui/src/data/refsStore.ts)、[workflowsStore.ts](../../desktop/ui/src/data/workflowsStore.ts)、[workflowLoras.ts](../../desktop/ui/src/data/workflowLoras.ts)、[production.ts](../../desktop/ui/src/data/production.ts)、[referenceDownloads.ts](../../desktop/ui/src/data/referenceDownloads.ts)、[referenceRemix.ts](../../desktop/ui/src/data/referenceRemix.ts)、[refGraph.ts](../../desktop/ui/src/data/refGraph.ts)、[workstation.ts](../../desktop/ui/src/data/workstation.ts)。
 
 ## `desktop/ui/src/i18n/`
 
@@ -100,29 +108,23 @@ Vue 啟動、共用樣式、根視圖與型別。
 
 ## `desktop/ui/src/i18n/sections/`
 
-[characters.ts](../../desktop/ui/src/i18n/sections/characters.ts)、[generate.ts](../../desktop/ui/src/i18n/sections/generate.ts)、[snapshot.ts](../../desktop/ui/src/i18n/sections/snapshot.ts)、[workflows.ts](../../desktop/ui/src/i18n/sections/workflows.ts)。
+[characters.ts](../../desktop/ui/src/i18n/sections/characters.ts)、[connection.ts](../../desktop/ui/src/i18n/sections/connection.ts)（斷線橫條與連線指示）、[empty.ts](../../desktop/ui/src/i18n/sections/empty.ts)（各清單的空狀態）、[gallery.ts](../../desktop/ui/src/i18n/sections/gallery.ts)（動作一覽與服飾一覽）、[generate.ts](../../desktop/ui/src/i18n/sections/generate.ts)、[nav.ts](../../desktop/ui/src/i18n/sections/nav.ts)（返回來源、切換工作區、任務捷徑、離開訓練工作台的確認）、[snapshot.ts](../../desktop/ui/src/i18n/sections/snapshot.ts)、[workflows.ts](../../desktop/ui/src/i18n/sections/workflows.ts)。
 
 ## `desktop/ui/src/shared/`
 
-HTTP 傳輸、目錄同步通知、表單欄位比對、生成模型設定與主題捲軸，由桌面各功能共用。`scrollbars.css` 由 `style.css` 匯入。
+HTTP 傳輸、目錄同步通知、表單欄位比對、生成模型設定、主題捲軸與跨功能共用的樣式，由桌面各功能共用。`scrollbars.css` 由 `style.css` 匯入；其餘 `*.css` 由用到的元件自己 import，直接開任何一個功能時樣式都在。
 
-[api.ts](../../desktop/ui/src/shared/api.ts)、[catalogSync.ts](../../desktop/ui/src/shared/catalogSync.ts)、[fieldDraft.ts](../../desktop/ui/src/shared/fieldDraft.ts)、[generationModels.ts](../../desktop/ui/src/shared/generationModels.ts)（讀取 `configs/generation-models.json`）、[http.ts](../../desktop/ui/src/shared/http.ts)、[scrollbars.css](../../desktop/ui/src/shared/scrollbars.css)。
+[api.ts](../../desktop/ui/src/shared/api.ts)、[assetTiles.css](../../desktop/ui/src/shared/assetTiles.css)（素材與產出圖格 `.otile*`、來源標籤 `.ttile__source`）、[catalogSync.ts](../../desktop/ui/src/shared/catalogSync.ts)、[controls.css](../../desktop/ui/src/shared/controls.css)（`.gen-ibtn`、`.gen-input`／`.gen-area`、`.lform__check`）、[fieldDraft.ts](../../desktop/ui/src/shared/fieldDraft.ts)、[generationModels.ts](../../desktop/ui/src/shared/generationModels.ts)（讀取 `configs/generation-models.json`）、[http.ts](../../desktop/ui/src/shared/http.ts)、[loraRows.css](../../desktop/ui/src/shared/loraRows.css)（LoRA 組合的列，`.gman__loras` 等）、[scrollbars.css](../../desktop/ui/src/shared/scrollbars.css)。
 
 ## `desktop/ui/src/shared/components/`
 
-多個功能共用的下拉選單、圖庫及大圖縮放元件。
+多個功能共用的下拉選單、篩選選單、空狀態、圖庫及大圖縮放元件。
 
-[ImageZoomStage.vue](../../desktop/ui/src/shared/components/ImageZoomStage.vue)（大圖縮放與拖曳）、[ReferenceGallery.vue](../../desktop/ui/src/shared/components/ReferenceGallery.vue)（動作與服飾圖庫）、[UiSelect.vue](../../desktop/ui/src/shared/components/UiSelect.vue)（共用下拉選單，可輸入或單選，清單顯示在最上層）。
+[EmptyState.vue](../../desktop/ui/src/shared/components/EmptyState.vue)（清單的空狀態：標題、說明與下一步按鈕）、[FilterMenu.vue](../../desktop/ui/src/shared/components/FilterMenu.vue)（任務歷史、我的產出、LoRA 一覽、工作流庫與參考資源的篩選下拉）、[ImageZoomStage.vue](../../desktop/ui/src/shared/components/ImageZoomStage.vue)（大圖縮放與拖曳）、[ReferenceGallery.vue](../../desktop/ui/src/shared/components/ReferenceGallery.vue)（動作與服飾圖庫）、[UiSelect.vue](../../desktop/ui/src/shared/components/UiSelect.vue)（共用下拉選單，可輸入或單選，清單顯示在最上層）。
 
 ## `desktop/ui/src/views/`
 
 [AssetsView.vue](../../desktop/ui/src/views/AssetsView.vue)、[CharactersView.vue](../../desktop/ui/src/views/CharactersView.vue)、[GenerateView.vue](../../desktop/ui/src/views/GenerateView.vue)、[JobsView.vue](../../desktop/ui/src/views/JobsView.vue)、[LoraView.vue](../../desktop/ui/src/views/LoraView.vue)、[ReferencesView.vue](../../desktop/ui/src/views/ReferencesView.vue)、[WorkflowsView.vue](../../desktop/ui/src/views/WorkflowsView.vue)。
-
-## `runtime/`
-
-專案內附的實機驗證小程式，會讀取本機環境或工作站資料。
-
-[check-installed-generation-model.py](../../runtime/check-installed-generation-model.py)、[ui-verify.py](../../runtime/ui-verify.py)。
 
 ## `scripts/`
 

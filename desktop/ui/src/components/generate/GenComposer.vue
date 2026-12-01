@@ -53,7 +53,7 @@ const dropping = ref(false)
 async function replaceAttachment(file: File, original: SlotImage) {
   const image = await uploadChatImage(file, file.name)
   const index = attach.value.indexOf(original)
-  if (index < 0) throw Error('這張附件已從草稿移除。')
+  if (index < 0) throw Error(t.value.attachments.gone)
   const updated = { ...image, annotated: true, sourceArtworkId: original.artworkId || original.sourceArtworkId }
   attach.value.splice(index, 1, updated)
   emit('replaceAttachment', original, updated)
@@ -78,7 +78,7 @@ function onPaste(e: ClipboardEvent) {
   const art = copiedArtwork(e.clipboardData?.getData('text/plain') || '')
   if (art) {
     if (!attach.value.some(item => item.artworkId === art.id)) {
-      if (attach.value.length >= MAX_ATTACH) { e.preventDefault(); fail('附件已滿，請移除一張圖片後再貼上參考資料。'); return }
+      if (attach.value.length >= MAX_ATTACH) { e.preventDefault(); fail(t.value.attachments.full); return }
       attach.value.push(artworkImage(art))
     }
     return
@@ -99,7 +99,7 @@ defineExpose({ focus: () => input.value?.focus() })
 <!-- 訊息輸入框：多行、可附加參考圖、可貼上與拖放圖片。對話、新對話畫面、設定視窗的說明欄共用。 -->
 <template>
   <form class="gchat__composer" :class="{ 'is-drop': dropping, 'is-large': large }" @submit.prevent="canSubmit() && emit('submit')" @dragover.prevent="dropping = true" @dragleave="dropping = false" @drop.prevent="onDrop">
-    <GenMessageAttachments v-if="attach.length" :attachments="attach" :annotate="replaceAttachment" save-label="套用到附件" v-slot="{ images, open }">
+    <GenMessageAttachments v-if="attach.length" :attachments="attach" :annotate="replaceAttachment" :save-label="t.attachments.apply" v-slot="{ images, open }">
     <p class="gchat__attached">
       <span v-for="(image, i) in attach" :key="i">
         <button class="attachment-preview" type="button" :disabled="!images[i]?.originalUrl" :aria-label="image.label" @click="open(String(i))">

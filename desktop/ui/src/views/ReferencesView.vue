@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { travel } from '../composables/subRoute'
+import { useToast } from '../composables/useToast'
 import { artworkDraft } from '../data/referenceRemix'
 import { escapeOwnedByOverlay } from '../composables/escape'
 import {live} from '../data/workstation'
 import {reload,desk,externalUrl} from '../data/production'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import FilterMenu from '../components/jobs/FilterMenu.vue'
+import FilterMenu from '../shared/components/FilterMenu.vue'
 import AddArtwork from '../components/refs/AddArtwork.vue'
 import { refreshCatalog } from '../data/catalog'
 import RefDetail from '../components/refs/RefDetail.vue'
@@ -23,7 +25,9 @@ const { state, workflowOf, toggleFavorite, renameWorkflow, saveWorkflow } = useR
 
 /* ---------- 版面偏好 ---------- */
 const DEFAULT_WIDTH = 480
-const MIN_WIDTH = 400
+const MIN_WIDTH = 320
+/** 詳情欄開著時，作品牆至少留這麼寬（中等縮圖約三欄） */
+const WALL_MIN = 620
 const GROUPS = ['none', 'folder', 'workflow'] as const
 const DENSITIES = { s: 132, m: 190, l: 270 } as const
 type Density = keyof typeof DENSITIES
@@ -334,7 +338,7 @@ function sendToGenerate(art: RefArt) {
   const x = art.meta
   if (!x) return
   handoff.generate = artworkDraft(art, wfLabel(workflowOf(x.workflow)))
-  location.hash = '#/generate'
+  travel(['generate'], m.value.features.references.title)
 }
 
 function onSearchTag(tag: string) {
@@ -343,14 +347,7 @@ function onSearchTag(tag: string) {
 }
 
 /* ---------- 回饋訊息 ---------- */
-const toast = ref('')
-let toastTimer = 0
-
-function notify(text: string) {
-  toast.value = text
-  window.clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => (toast.value = ''), 1900)
-}
+const { toast, notify } = useToast()
 
 async function copyPrompt(art: RefArt) {
   try {
@@ -380,7 +377,11 @@ const root = ref<HTMLElement>()
 const rootWidth = ref(0)
 const resizing = ref(false)
 
-const panelWidth = computed(() => Math.max(MIN_WIDTH, Math.min(ui.panelWidth, rootWidth.value * 0.7 || ui.panelWidth)))
+// 視窗窄的時候詳情欄讓出寬度，作品牆才不會只剩兩欄；使用者拖出來的寬度在寬視窗照舊
+const panelWidth = computed(() => {
+  const room = rootWidth.value ? Math.max(MIN_WIDTH, rootWidth.value - WALL_MIN) : ui.panelWidth
+  return Math.max(MIN_WIDTH, Math.min(ui.panelWidth, rootWidth.value * 0.7 || ui.panelWidth, room))
+})
 const sideWidth = computed(() => (!selected.value ? '0px' : full.value ? '100%' : `${panelWidth.value}px`))
 
 function onGripDown(e: PointerEvent) {
@@ -447,7 +448,6 @@ onBeforeUnmount(() => {
   ro?.disconnect()
   window.removeEventListener('keydown', onKeydown, true)
   document.removeEventListener('pointerdown', onOutside)
-  window.clearTimeout(toastTimer)
 })
 </script>
 
@@ -602,10 +602,15 @@ onBeforeUnmount(() => {
         :row-height="DENSITIES[ui.density]"
         :selected="selectedId"
         :workflows="state.workflows"
+        :total="state.arts.length"
+        :can-add="live"
         @select="select"
         @fav="toggleFavorite"
         @copy="copyPrompt"
         @group="openGroup"
+        @clear="clearFilters(); setScope([])"
+        @add="sourceOpen = false; adding = true"
+        @source="sourceOpen = true"
       />
     </div>
 
@@ -750,6 +755,7 @@ onBeforeUnmount(() => {
 }
 
 .rcrumbs button {
+  min-height: 24px;
   color: var(--text-2);
   border-bottom: 1px solid transparent;
   white-space: nowrap;

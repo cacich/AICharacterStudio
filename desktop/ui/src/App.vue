@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { escapeOwnedByOverlay } from './composables/escape'
+import { escapeOwnedByOverlay, leaveFieldOnEscape } from './composables/escape'
 import LobbyView from './components/LobbyView.vue'
 import SubPage from './components/SubPage.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
@@ -8,6 +8,7 @@ import ImagePreview from './components/ImagePreview.vue'
 import ImageContextMenu from './components/ImageContextMenu.vue'
 import ErrorDetails from './components/ErrorDetails.vue'
 import TaskToasts from './components/TaskToasts.vue'
+import ConnectionBanner from './components/ConnectionBanner.vue'
 import { startTaskNotifications } from './data/taskNotify'
 import { live } from './data/workstation'
 import { useGenerateStore } from './data/generateStore'
@@ -194,18 +195,21 @@ function clear(...els: (Element | undefined)[]) {
   for (const el of els) el?.getAnimations().forEach((a) => a.cancel())
 }
 
+/** 這個分頁已經開過的功能：再進去時轉場走快一點（第一次才完整播放） */
+const visited = new Set<string>()
+
 /** 邊線從入口的四個邊延伸到整個畫面；reverse 為縮回。 */
-function extendLines(q: Quad, reverse = false) {
+function extendLines(q: Quad, reverse = false, ms: number = LINE_MS) {
   const direction: PlaybackDirection = reverse ? 'reverse' : 'normal'
   const top = [{ clipPath: `inset(-12px ${q.vw - q.r}px -12px ${q.l + q.o}px)` }, { clipPath: 'inset(-12px 0px -12px 0px)' }]
   const bottom = [{ clipPath: `inset(-12px ${q.vw - q.r + q.o}px -12px ${q.l}px)` }, { clipPath: 'inset(-12px 0px -12px 0px)' }]
   const side = [{ clipPath: `inset(${q.t}px -12px ${q.vh - q.b}px -12px)` }, { clipPath: 'inset(0px -12px 0px -12px)' }]
   const gap = reverse ? 0 : 25
   return Promise.all([
-    play(lineT.value!, top, { duration: LINE_MS, direction }),
-    play(lineB.value!, bottom, { duration: LINE_MS, direction, delay: gap }),
-    play(lineL.value!, side, { duration: LINE_MS, direction, delay: gap * 2 }),
-    play(lineR.value!, side, { duration: LINE_MS, direction, delay: gap * 3 }),
+    play(lineT.value!, top, { duration: ms, direction }),
+    play(lineB.value!, bottom, { duration: ms, direction, delay: gap }),
+    play(lineL.value!, side, { duration: ms, direction, delay: gap * 2 }),
+    play(lineR.value!, side, { duration: ms, direction, delay: gap * 3 }),
   ])
 }
 
@@ -296,10 +300,16 @@ async function open(id: string) {
     await wait(320)
   }
 
+  // 開過的功能：邊線與放大各縮短一檔，約少四分之一的時間
+  const again = visited.has(id)
+  visited.add(id)
+  const lineMs = again ? DURATION.fast : LINE_MS
+  const growMs = again ? DURATION.slide : GROW_MS
+
   const q = quadOf(card)
   placeLines(q)
   phase.value = 'lines'
-  await extendLines(q)
+  await extendLines(q, false, lineMs)
 
   activeId.value = id
   phase.value = 'expand'
@@ -309,9 +319,9 @@ async function open(id: string) {
   const ghost = ghostEl.value!
   await Promise.all([
     play(portal, [{ opacity: 0 }, { opacity: 1 }], { duration: 110, easing: 'linear' }),
-    play(portal, portalFrames(q, card, portal), { duration: GROW_MS }),
-    play(ghost, ghostFrames(card, portal, ghost), { duration: GROW_MS }),
-    spreadLines(q, { duration: GROW_MS }),
+    play(portal, portalFrames(q, card, portal), { duration: growMs }),
+    play(ghost, ghostFrames(card, portal, ghost), { duration: growMs }),
+    spreadLines(q, { duration: growMs }),
   ])
 
   phase.value = 'open'
@@ -411,13 +421,21 @@ function goHome() {
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape') return
+  // 游標在輸入欄位：這一下只是離開欄位
+  if (leaveFieldOnEscape(e)) return
   // 彈窗或展開的下拉選單會自己處理 Esc
   if (escapeOwnedByOverlay(e)) return
-  if (e.key !== 'Escape') return
+  // Esc 只收起東西，不離開工作區：各功能自己逐層收到清單頁為止，回大廳用頂列的按鈕
   if (interfaceAway.value) void setBackgroundOnly(false)
   else if (settingsOpen.value) settingsOpen.value = false
-  else if (activeId.value) goHome()
 }
+
+// 關掉設定後把焦點還給齒輪，鍵盤操作才接得下去
+const gearButton = ref<HTMLButtonElement>()
+watch(settingsOpen, (open, was) => {
+  if (was && !open) void nextTick(() => gearButton.value?.focus({ preventScroll: true }))
+})
 
 onMounted(() => {
   // 背景任務完成時跳出通知（右下角與 Windows 通知）
@@ -500,6 +518,7 @@ onBeforeUnmount(() => {
   </button>
   <button
     v-if="!backgroundOnly"
+    ref="gearButton"
     data-app-tool
     :inert="interfaceAway || undefined"
     class="gear"
@@ -521,6 +540,7 @@ onBeforeUnmount(() => {
     </svg>
   </button>
 
+  <ConnectionBanner />
   <SettingsPanel :open="settingsOpen" @close="settingsOpen = false" />
   <ImageContextMenu v-if="live" />
   <ImagePreview />

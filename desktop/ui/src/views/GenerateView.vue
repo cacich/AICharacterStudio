@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '../shared/controls.css'
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { escapeOwnedByOverlay } from '../composables/escape'
 import GenAiStudio from '../components/generate/GenAiStudio.vue'
@@ -9,9 +10,10 @@ import GenLightbox from '../components/generate/GenLightbox.vue'
 import GenManual from '../components/generate/GenManual.vue'
 import GenTaskDialog from '../components/generate/GenTaskDialog.vue'
 import { dismissTop, genUi, notify, resetGenUi } from '../components/generate/genUi'
+import { clearUnsent } from '../components/generate/unsent'
 import { motionMs } from '../composables/motion'
 import { handoff } from '../data/handoff'
-import { genPrefs, useGenerateStore } from '../data/generateStore'
+import { DRAFT_ID, genPrefs, useGenerateStore } from '../data/generateStore'
 import { text } from '../i18n/sections/generate'
 
 const t = text
@@ -34,7 +36,11 @@ const bannerMs = computed(() => motionMs('base'))
 /* ---------- 其他功能帶過來的資料：進到這頁就消化掉 ---------- */
 watch(
   () => [handoff.generate, handoff.generateLora, handoff.generateCharacter, handoff.generateWorkflow, handoff.generateInpaint],
-  () => gen.consumeHandoff(),
+  (pending) => {
+    // 帶入的內容會開成新對話，原本打到一半的新對話描述一起清掉（和帶入前的草稿設定一樣）
+    if (pending.some(Boolean)) clearUnsent(DRAFT_ID)
+    gen.consumeHandoff()
+  },
   { immediate: true },
 )
 
@@ -43,7 +49,7 @@ function undoCarried() {
   notify(t.value.carried.undone)
 }
 
-/* ---------- Esc：由內而外逐層收起；沒有東西要收就不攔截，讓 App 回功能大廳 ---------- */
+/* ---------- Esc：由內而外逐層收起；沒有東西要收就停在這一頁 ---------- */
 function onKeydown(e: KeyboardEvent) {
   // 彈窗或展開的下拉選單會自己處理 Esc
   if (escapeOwnedByOverlay(e)) return
@@ -295,32 +301,6 @@ onBeforeUnmount(() => {
   transform: skewX(-10deg);
 }
 
-/* 斜向的圖示按鈕 */
-.gen-ibtn {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--line-strong);
-  color: var(--text-2);
-  transform: skewX(-10deg);
-  transition:
-    background-color 0.15s,
-    border-color 0.15s,
-    color 0.15s;
-}
-
-.gen-ibtn svg {
-  transform: skewX(10deg);
-}
-
-.gen-ibtn:hover {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
 /* 文字連結 */
 .gen-link {
   font-size: 12.5px;
@@ -408,47 +388,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-sans);
   font-size: 11.5px;
   color: var(--text-3);
-}
-
-.gen-input,
-.gen-area {
-  width: 100%;
-  min-height: 32px;
-  padding: 5px 10px;
-  border: 1px solid var(--line-strong);
-  outline: none;
-  background: var(--card);
-  color: var(--text);
-  font: inherit;
-  font-size: 13.5px;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
-}
-
-.gen-input--mono,
-.gen-area {
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  font-size: 12.5px;
-}
-
-.gen-area {
-  padding: 8px 10px;
-  resize: vertical;
-  line-height: 1.7;
-  /* 跟著內容長高 */
-  field-sizing: content;
-}
-
-.gen-input::placeholder,
-.gen-area::placeholder {
-  color: var(--text-3);
-}
-
-.gen-input:focus,
-.gen-area:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 /* 讓圖依比例縮到框內：外框量自己的大小，圖取「寬受限」與「高受限」中較小的那個 */

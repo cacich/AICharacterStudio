@@ -10,13 +10,14 @@ keywords: [參考資源, 參考圖庫, 配方, 外部作品]
 
 ## 入口
 
-桌面 `/desktop/#/references`，點縮圖看詳情。生成表單另有服裝／姿勢選圖器。
+桌面 `/desktop/#/references`，點縮圖看詳情。生成表單另有服裝／姿勢選圖器。從 [LoRA 詳情](../05-training/loras.md)按「找使用這個 LoRA 的參考圖」進來時，返回鈕顯示「回到〈LoRA 名稱〉」。
 
 ## 使用流程
 
-1. 瀏覽資料夾、篩選及搜尋作品。可加入圖片，儲存前解析中繼資料；已置於 `external_artworks` 的符合格式圖片也會被掃描。
+1. 瀏覽資料夾、篩選及搜尋作品。可加入圖片，儲存前解析中繼資料；已置於 `external_artworks` 的符合格式圖片也會被掃描。一張參考作品都沒有時顯示「還沒有參考作品」，附「新增參考」（正式介面）與「來源資料夾」。篩選後沒有結果時，空狀態的「清除篩選」會一併回到「全部」資料夾；篩選列上原有的「清除篩選」不重設資料夾。
+   詳情欄可拖曳分隔條調整寬度，最小 320px；視窗窄時詳情欄會讓出寬度，讓作品牆至少保有約 620px。分隔條以鍵盤聚焦時那條線加粗成主色。資料夾路徑列的按鈕至少 24px 高。
 2. 點詳情圖片可開啟[大圖縮放與拖曳](../02-interfaces/image-zoom.md)。在詳情查看配方、提示詞、流程及原始紀錄。依結構指紋查看同工作流圖片、另存工作流、匯出可用 JSON 或複製改編內容。另存工作流時可取消勾選不要的 LoRA（角色 LoRA 預設已取消），只把畫風存進[工作流管理](../03-generation/workflows.md)。
-3. 需要重用時選「帶入圖片生成」，配方包含作品 ID、可辨識的工作流、LoRA、採樣與提示詞。需要指定 LoRA 時，可查看安裝狀態與可用的 K2 來源，近似來源要確認。參考圖記錄的 LoRA 名稱常帶作者自己的資料夾與檔名前的中文分類（如 `k2\风格\电影质感m87_lora_v1`），比對已安裝檔案、K2 索引與帶入生成時都會去掉資料夾與中文前綴，用原始檔名比對。
+3. 需要重用時選「帶入圖片生成」，配方包含作品 ID、可辨識的工作流、LoRA、採樣與提示詞；圖片生成的返回鈕顯示「回到參考資源」。需要指定 LoRA 時，可查看安裝狀態與可用的 K2 來源，近似來源要確認。參考圖記錄的 LoRA 名稱常帶作者自己的資料夾與檔名前的中文分類（如 `k2\风格\电影质感m87_lora_v1`），比對已安裝檔案、K2 索引與帶入生成時都會去掉資料夾與中文前綴，用原始檔名比對。
    K2 索引也沒有的 LoRA（顯示「未安裝・搜尋」）可按「找 Civitai 來源」：用公開 API 搜尋，只列出檔名完全相同且基底為 Krea 2 的版本；有多個同名版本時列出讓你選，按「下載」後由後端重新核對檔名與基底、以 Civitai 的 SHA-256 驗證，存到 LoRA 的 `K2/` 並登錄。作者設定需登入才能下載的模型，要在系統環境變數設定 `CIVITAI_API_TOKEN`（Civitai 帳號設定中的 API Key）並重新啟動工作室服務。
 
 帶入後可在對話輸入框底部選擇[參考圖改編預設](reference-discussion.md)，編輯草稿後再送給助手討論。
@@ -43,7 +44,7 @@ ComfyUI 工作流會沿正向與負向條件接線讀取提示詞。遇到 `K2Ed
 
 ## 程式入口
 
-[ReferencesView.vue](../../desktop/ui/src/views/ReferencesView.vue)、[RefDetail.vue](../../desktop/ui/src/components/refs/RefDetail.vue)、[referenceRemix.ts](../../desktop/ui/src/data/referenceRemix.ts)、[artworks.go](../../backend/artworks.go)、[artwork_metadata.py](../../backend/artwork_metadata.py)、[artwork_groups.py](../../backend/artwork_groups.py)、[reference_resources.py](../../backend/reference_resources.py)、[reference_download.py](../../backend/reference_download.py)、[gallery_picker.py](../../backend/gallery_picker.py)。
+[ReferencesView.vue](../../desktop/ui/src/views/ReferencesView.vue)、[RefDetail.vue](../../desktop/ui/src/components/refs/RefDetail.vue)、[RefWall.vue](../../desktop/ui/src/components/refs/RefWall.vue)、[AddArtwork.vue](../../desktop/ui/src/components/refs/AddArtwork.vue)、[EmptyState.vue](../../desktop/ui/src/shared/components/EmptyState.vue)、[FilterMenu.vue](../../desktop/ui/src/shared/components/FilterMenu.vue)、[referenceRemix.ts](../../desktop/ui/src/data/referenceRemix.ts)、[artworks.go](../../backend/artworks.go)、[artwork_metadata.py](../../backend/artwork_metadata.py)、[artwork_groups.py](../../backend/artwork_groups.py)、[reference_resources.py](../../backend/reference_resources.py)、[reference_download.py](../../backend/reference_download.py)、[gallery_picker.py](../../backend/gallery_picker.py)。
 
 同路徑作品換檔時，桌面以新檔案版本重讀詳情、縮圖與工作流。搜尋會重新比對目前目錄，包括作品總數相同的替換。
 

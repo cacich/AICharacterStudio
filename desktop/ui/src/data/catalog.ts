@@ -3,6 +3,7 @@ import { loraFileKey } from './loraNames'
 import { catalogText } from '../i18n/sections/catalog'
 import {generationModelLabel, type ModelKey} from '../shared/generationModels'
 import { monitorCatalog, onCatalogChange } from '../shared/catalogSync'
+import { isConnectionError, markFailure, markOnline, onRetryConnection } from './connection'
 import { nextTick, reactive, watch } from 'vue'
 import { read, act, counts, StudioRequestError, type RecordRow } from './workstation'
 import { rows, recordsOf, row, names, metadata, imageUrl, externalUrl, setArtworkVersions, desk, fail, thumb, toGraph, sourceCode, statusCode, appearanceMap } from './production'
@@ -477,9 +478,9 @@ async function updateCatalog(domains:Set<string>) {
   const recordQuery = sync ? new URLSearchParams({scope:'all',sync:'1'}) : query
   if (sync && cursor) recordQuery.set('since',cursor)
   const [response,m,f,arts,flows] = await Promise.all([
-    readAll || progressOnly || recordKinds.length ? read<RecordRow[] | CatalogSnapshot>('/api/records?' + recordQuery) : undefined,
-    needMeta ? desk('state') : undefined, needFiles ? desk('loras') : undefined,
-    needArt ? desk('references') : undefined, needFlows ? desk('flowList') : undefined,
+    readAll || progressOnly || recordKinds.length ? bootStep('records', read<RecordRow[] | CatalogSnapshot>('/api/records?' + recordQuery)) : undefined,
+    needMeta ? bootStep('state', desk('state')) : undefined, needFiles ? bootStep('loras', desk('loras')) : undefined,
+    needArt ? bootStep('references', desk('references')) : undefined, needFlows ? bootStep('workflows', desk('flowList')) : undefined,
   ])
   if (epoch !== editEpoch) {
     for (const key of domains) pendingDomains.add(key)
@@ -590,10 +591,30 @@ export async function flushStudioChanges() {
  } while (dirty.size || saves.size)
  return true
 }
-export async function initialize(){
+/** 啟動時的每一步，給啟動畫面顯示「正在載入什麼」 */
+export type BootStep = 'connect' | 'records' | 'state' | 'loras' | 'references' | 'workflows' | 'prepare'
+/** 步驟開始（done 為 false）與完成（done 為 true，count 是讀到的筆數，算得出來才有） */
+export type BootReport = (step: BootStep, done: boolean, count?: number) => void
+let bootReport: BootReport | null = null
+/** 只在 initialize 期間回報；平常的同步不經過這裡 */
+function bootStep<T>(step: BootStep, work: Promise<T>): Promise<T> {
+  const report = bootReport
+  if (!report) return work
+  report(step, false)
+  return work.then(value => {
+    const records = (value as { records?: unknown } | null)?.records
+    report(step, true, Array.isArray(value) ? value.length : Array.isArray(records) ? records.length : undefined)
+    return value
+  })
+}
+export async function initialize(report?: BootReport){
  Object.assign(window,{studioFlush:flushStudioChanges})
- await desk('catalogVersions')
- await refreshCatalog()
+ bootReport = report ?? null
+ try {
+   await bootStep('connect', desk('catalogVersions'))
+   await refreshCatalog()
+   report?.('prepare', false)
+ } finally { bootReport = null }
  onCatalogChange(domains=>{ void requestCatalog(domains).catch(fail) })
  const state=useJobsStore().state;state.hw={gpu:[],ram:[],vram:[]}
  let lastHw=0, busy=false
@@ -609,10 +630,12 @@ export async function initialize(){
    } catch(err) { console.error(err) } finally { busy=false }
  }
  let previous = 0
- monitorCatalog((active, hasVersions)=>{
+ markOnline()
+ const monitor = monitorCatalog((active, hasVersions)=>{
    void tick(!(cursor && hasVersions) && (active > 0 || previous > 0))
    previous = active
- })
+ }, (reachable, error)=>{ if (reachable || !isConnectionError(error)) markOnline(); else markFailure() })
+ onRetryConnection(monitor.retry)
  window.setInterval(()=>void tick(false),8000)
  window.addEventListener('studio-refresh',()=>refreshCatalog().catch(fail))
 }

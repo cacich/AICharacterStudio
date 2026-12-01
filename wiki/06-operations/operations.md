@@ -38,7 +38,9 @@ keywords: [安裝, 建置, 啟停, 日誌, 測試]
 
 桌面前端新增或調整彈窗時，在 `desktop/ui` 執行 `npm run check:dialogs`。正式建置也會先跑相同檢查，遇到違規會列出來源檔與行號並停止建置。[彈窗規則與驗收方式](../02-interfaces/motion.md)
 
-建置桌面前端後，執行 `runtime\comfy-env\Scripts\python.exe scripts/test-desktop-modal-exits.py`。[桌面彈窗測試](../../scripts/test-desktop-modal-exits.py)使用隔離 Edge 與模擬 API，驗證確認框退場、取消焦點、刪除去重，以及快照和遮罩失敗後重試與成功交回結果。
+搬動或新增跨功能共用的樣式時，在 `desktop/ui` 執行 `npm run check:styles`（[check-styles.mjs](../../desktop/ui/scripts/check-styles.mjs)）。每個功能（`src/views/*.vue`）是各自延遲載入的區塊，它會列出「某個功能的樣板用了只定義在別的功能裡的 class」：這種 class 要等另一個功能開過一次才有樣式，直接開這個功能時畫面會壞掉。定義在 `style.css`、進入點 `main.ts` 靜態引入的檔案或該功能自己靜態引入的檔案裡才算可用；只出現在狀態修飾（`is-*`、`has-*`）的 class 不檢查。共用的 class 放進 `style.css` 或 `src/shared/*.css` 並由用到的元件自己 import。`package.json` 的 `prebuild` 會依序執行 `check:dialogs` 與 `check:styles`，任一項失敗就停止 `npm run build`。
+
+建置桌面前端後，執行 `runtime\comfy-env\Scripts\python.exe scripts/test-desktop-modal-exits.py`。[桌面彈窗測試](../../scripts/test-desktop-modal-exits.py)使用隔離 Edge 與模擬 API，驗證確認框退場、取消焦點、刪除去重，以及快照和遮罩失敗後重試與成功交回結果。操作路徑依現行介面：刪除角色從角色檔案的「更多操作」（⋯）選單進入，以 Esc 取消後確認焦點回到 ⋯ 按鈕；「清空待刪除」先點「待刪除」篩選才出現；「建立新快照」取第一顆（快照清單為空時空狀態裡也有一顆）。
 
 [首頁背景測試](../../scripts/test-desktop-lobby-background.py)也會在完整動態下逐幀檢查遮罩、Esc、取消和套用四條退場路徑，並重開同一個錯誤詳情視窗，確認重複關閉只觸發一次原生關閉事件。
 
@@ -48,7 +50,7 @@ keywords: [安裝, 建置, 啟停, 日誌, 測試]
 
 - [test-desktop-roster-filters.py](../../scripts/test-desktop-roster-filters.py) 用模擬角色資料驗證單行作品列、選取順序、複合條件、鍵盤收合與展開動畫。先建置 `desktop/ui`，再執行 `runtime\comfy-env\Scripts\python.exe scripts/test-desktop-roster-filters.py`。
 
-- [首頁背景測試](../../scripts/test-desktop-lobby-background.py) 使用獨立的 headless Edge 瀏覽器資料驗證選圖、重新載入、跨頁同步、試播及子頁暫停。版面測試涵蓋橫向與直向視窗，檢查頁籤鍵盤切換、頁尾背景捷徑、按鈕兩端的點擊區與斜邊預覽輪廓。先在 `desktop/ui` 執行 `npm run build`，再以 `runtime\comfy-env\Scripts\python.exe scripts/test-desktop-lobby-background.py` 執行。
+- [首頁背景測試](../../scripts/test-desktop-lobby-background.py) 使用獨立的 headless Edge 瀏覽器資料驗證選圖、重新載入、跨頁同步、試播及子頁暫停。版面測試涵蓋橫向與直向視窗，檢查頁籤鍵盤切換、頁尾背景捷徑、按鈕兩端的點擊區與斜邊預覽輪廓。先在 `desktop/ui` 執行 `npm run build`，再以 `runtime\comfy-env\Scripts\python.exe scripts/test-desktop-lobby-background.py` 執行。目前「只看背景」與幻燈片換圖的兩個斷言不通過，見[待確認事項](issues.md)。
   材質測試核對舊設定相容、跨分頁更新及圖片與卡色的同步淡換。另以多色圖測試兩個開關的四種組合，從卡面截圖像素確認取色的可見效果。滑鼠拖曳兩支材質滑桿時檢查預覽與大廳的顏色和透明度，放開後核對跨分頁、重載與重設。懸停測試檢查切換目標及移出後所有卡片的不透明度。可將 `STUDIO_BACKGROUND_DIST` 設為 `Windows版/web` 以測試已發布的檔案。
 
 - [test-desktop-game-name.py](../../scripts/test-desktop-game-name.py) 用模擬角色資料與 headless Edge 驗證「AI 填寫」的作品名稱欄位，涵蓋輸入新名稱、建議清單收合及滑鼠與鍵盤選取。先在 `desktop/ui` 執行 `npm run build`，再從專案根目錄以 `runtime\comfy-env\Scripts\python.exe scripts/test-desktop-game-name.py` 執行。

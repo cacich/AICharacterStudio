@@ -40,7 +40,13 @@ export function published(op: string, data: Record<string,unknown> = {}, refresh
   }
 }
 
-export function monitorCatalog(onJobs: (active: number, hasVersions: boolean) => void, connection?: (open:boolean) => void) {
+/**
+ * 監看目錄版本：事件連線收即時通知，另每 8 秒探測一次版本。
+ * `connection` 回報服務是否連得上：事件連線開啟或探測成功時給 true；探測失敗時給 false 並附上錯誤，
+ * 由呼叫端判斷是否算斷線。事件連線一中斷就立刻補探測，讓斷線能在數秒內被察覺。
+ * 回傳的停止函式另帶 `retry()`：立刻重新探測，事件連線已關閉時也立刻重連。
+ */
+export function monitorCatalog(onJobs: (active: number, hasVersions: boolean) => void, connection?: (reachable: boolean, error?: unknown) => void) {
   let closed = false, reading = false, again = false, lastFiles = 0
   let socket: WebSocket, retry = 0, disconnected = false
   const known: Record<string,string | number> = {}
@@ -64,7 +70,8 @@ export function monitorCatalog(onJobs: (active: number, hasVersions: boolean) =>
       }
       accept(versions)
       if (files) lastFiles = Date.now()
-    } catch (err) { console.error(err) }
+      if (!closed) connection?.(true)
+    } catch (err) { console.error(err); if (!closed) connection?.(false, err) }
     finally { reading = false; if (again) { again = false; void probe() } }
   }
   function connect() {
@@ -80,16 +87,23 @@ export function monitorCatalog(onJobs: (active: number, hasVersions: boolean) =>
       if (frame.versions) { frames++; accept(frame.versions) }
       onJobs(Number(frame.active) || 0, Boolean(frame.versions))
     }
-    socket.onclose = () => { disconnected = true; connection?.(false); if (!closed) retry = window.setTimeout(connect, 2000) }
+    // 事件連線斷了不一定是服務停了，交給探測確認；重連失敗也會再觸發這裡，斷線時約每 2 秒探測一次
+    socket.onclose = () => { disconnected = true; if (!closed) { retry = window.setTimeout(connect, 2000); void probe() } }
   }
   function resume() { if (!document.hidden) void probe() }
+  function retryNow() {
+    if (closed) return
+    if (socket.readyState === WebSocket.CLOSED) { clearTimeout(retry); connect() }
+    void probe()
+  }
   connect()
   void probe()
   const timer = window.setInterval(probe, 8000)
   window.addEventListener('focus', resume)
   document.addEventListener('visibilitychange', resume)
-  return () => {
+  const stop = () => {
     closed = true; clearTimeout(retry); clearInterval(timer); socket.close()
     window.removeEventListener('focus', resume); document.removeEventListener('visibilitychange', resume)
   }
+  return Object.assign(stop, { retry: retryNow })
 }

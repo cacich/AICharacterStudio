@@ -5,7 +5,8 @@ import CharacterConfirm from '../components/characters/CharacterConfirm.vue'
 import CharacterFile from '../components/characters/CharacterFile.vue'
 import CharacterRoster from '../components/characters/CharacterRoster.vue'
 import { isUnsaved, portraitFit, useCharacterStats, type JumpTarget, type Shape } from '../components/characters/shared'
-import { goTo, resetSubBar, route, subBar } from '../composables/subRoute'
+import { goTo, resetSubBar, route, subBar, travel } from '../composables/subRoute'
+import { useToast } from '../composables/useToast'
 import { DURATION, motionMs, play, wait } from '../composables/motion'
 import { isReducedMotion } from '../composables/useSettings'
 import { handoff } from '../data/handoff'
@@ -213,18 +214,20 @@ const removeNote = computed(() => {
 function jump(to: JumpTarget) {
   const from = character.value
   if (!from) return
+  // 目的頁的返回鈕會回到這個角色
+  const here = from.name || t.value.file.newTitle
   guard(() => {
     if (to === 'assets') {
       handoff.assetsCharacter = live?from.id:from.name
-      location.hash = '#/assets/training'
+      travel(['assets', 'training'], here)
     } else if (to === 'lora') {
       const lora = statsOf(from).lora
-      location.hash = lora ? `#/lora/${lora.id}` : '#/lora'
+      travel(lora ? ['lora', lora.id] : ['lora'], here)
     } else if (to === 'train') {
-      location.hash = '#/lora/train'
+      travel(['lora', 'train'], here)
     } else {
       handoff.generateCharacter = from.id
-      location.hash = '#/generate'
+      travel(['generate'], here)
     }
   })
 }
@@ -240,14 +243,7 @@ watchEffect(() => {
 })
 
 /* ---------- 回饋訊息 ---------- */
-const toast = ref('')
-let toastTimer = 0
-
-function notify(message: string) {
-  toast.value = message
-  window.clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => (toast.value = ''), 1900)
-}
+const { toast, notify } = useToast()
 
 /* ---------- Esc：由內而外逐層收起 ---------- */
 function onKeydown(e: KeyboardEvent) {
@@ -263,7 +259,7 @@ function onKeydown(e: KeyboardEvent) {
     return
   }
   if (busy) return e.stopImmediatePropagation()
-  // 陣容沒有東西要收時不攔截，讓 App 回功能大廳
+  // 陣容沒有東西要收時不攔截；Esc 不離開工作區，所以停在陣容
   if (!inFile) {
     if (roster.value?.dismiss()) e.stopImmediatePropagation()
     return
@@ -276,7 +272,6 @@ onMounted(() => window.addEventListener('keydown', onKeydown, true))
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown, true)
-  window.clearTimeout(toastTimer)
   if (character.value) purge(character.value.id)
   resetSubBar()
 })

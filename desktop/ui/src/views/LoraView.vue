@@ -5,7 +5,10 @@ import LoraDetail from '../components/lora/LoraDetail.vue'
 import LoraLibrary from '../components/lora/LoraLibrary.vue'
 import TrainBench from '../components/lora/TrainBench.vue'
 import { viewMorph } from '../composables/motion'
-import { goTo, resetSubBar, route, subBar } from '../composables/subRoute'
+import { goTo, resetSubBar, route, subBar, travel } from '../composables/subRoute'
+import { useToast } from '../composables/useToast'
+import ConfirmationDialog from '../components/ConfirmationDialog.vue'
+import { text as nav } from '../i18n/sections/nav'
 import { handoff } from '../data/handoff'
 import { useLorasStore, type Lora } from '../data/lorasStore'
 import { messages } from '../i18n'
@@ -33,38 +36,48 @@ function navigate(parts: string[], morphId?: string, back = false) {
 const openLora = (item: Lora) => navigate([item.id], item.id)
 const backToLibrary = () => navigate([], lora.value?.id, true)
 
+/* ---------- 訓練工作台：設定到一半要離開時先問 ---------- */
+const bench = ref<InstanceType<typeof TrainBench>>()
+const leaving = ref<(() => void) | null>(null)
+
+function guard(action: () => void) {
+  if (mode.value === 'train' && bench.value?.dirty) leaving.value = action
+  else action()
+}
+
+function confirmLeave() {
+  const action = leaving.value
+  leaving.value = null
+  action?.()
+}
+
 // 第三層改寫頂列：標題換成名稱，返回鈕回 LoRA 一覽
 watchEffect(() => {
   if (mode.value === 'library') return resetSubBar()
   subBar.title = mode.value === 'train' ? m.value.lora.trainPage.title : (lora.value?.name ?? null)
   subBar.backLabel = m.value.features.lora.title
-  subBar.back = backToLibrary
+  subBar.back = () => guard(backToLibrary)
+  subBar.guardLeave = mode.value === 'train' ? guard : null
 })
 
-/* ---------- 跨功能 ---------- */
+/* ---------- 跨功能：目的頁的返回鈕會回到這裡 ---------- */
 function sendToGenerate(item: Lora) {
   handoff.generateLora = { name: item.name, weight: item.strength, clip: item.clip, triggers: [...item.triggers] }
-  location.hash = '#/generate'
+  travel(['generate'], item.name)
 }
 
+/** 訓練送出後到任務監控看進度；工作台已經沒有東西可回，返回鈕回 LoRA 一覽 */
 function openJobs() {
-  location.hash = '#/jobs'
+  travel(['jobs'], m.value.features.lora.title, '#/lora')
 }
 
 function showInReferences(item: Lora) {
   handoff.referencesLora = item.name
-  location.hash = '#/references'
+  travel(['references'], item.name)
 }
 
 /* ---------- 回饋訊息 ---------- */
-const toast = ref('')
-let toastTimer = 0
-
-function notify(text: string) {
-  toast.value = text
-  window.clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => (toast.value = ''), 1900)
-}
+const { toast, notify } = useToast()
 
 /* ---------- Esc：第三層先回上一層 ---------- */
 const detail = ref<InstanceType<typeof LoraDetail>>()
@@ -76,7 +89,8 @@ function onKeydown(e: KeyboardEvent) {
   if (e.key !== 'Escape' || mode.value === 'library') return
   if (document.querySelector('.shell.is-muted')) return
   if ((e.target as HTMLElement | null)?.closest?.('.fmenu.is-open')) return
-  if (!detail.value?.dismiss()) backToLibrary()
+  if (mode.value === 'train') guard(backToLibrary)
+  else if (!detail.value?.dismiss()) backToLibrary()
   e.stopImmediatePropagation()
 }
 
@@ -84,7 +98,6 @@ onMounted(() => window.addEventListener('keydown', onKeydown, true))
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown, true)
-  window.clearTimeout(toastTimer)
   resetSubBar()
 })
 </script>
@@ -118,7 +131,12 @@ onBeforeUnmount(() => {
     />
 
     <!-- 第三層：訓練工作台。送出後跳到任務監控看進度 -->
-    <TrainBench v-else-if="mode === 'train'" :from="trainFrom" @notify="notify" @submitted="openJobs" />
+    <TrainBench v-else-if="mode === 'train'" ref="bench" :from="trainFrom" @notify="notify" @submitted="openJobs" />
+
+    <ConfirmationDialog v-if="leaving" class="lora__leave" :title="nav.leaveTrain.title" :cancel-label="nav.leaveTrain.cancel" :confirm-label="nav.leaveTrain.ok" @cancel="leaving = null" @confirm="confirmLeave">
+      <h3>{{ nav.leaveTrain.title }}</h3>
+      <p>{{ nav.leaveTrain.note }}</p>
+    </ConfirmationDialog>
 
     <Transition name="rtoast">
       <p v-if="toast" class="rtoast" role="status"><span>{{ toast }}</span></p>
@@ -127,6 +145,19 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
+/* 離開訓練工作台前的確認 */
+.lora__leave h3 {
+  margin-bottom: 10px;
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1.35;
+}
+
+.lora__leave p {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
 .lora {
   position: relative;
   flex: 1;

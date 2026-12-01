@@ -1,7 +1,7 @@
 import { defineSection } from '../section'
 
 const tw = {
-  computer: '從電腦選擇', outputs: '生成圖片', references: '參考圖片', library: '選擇背景圖片',
+  computer: '從電腦選擇', outputs: '我的產出', references: '參考圖片', library: '選擇背景圖片',
   search: '搜尋檔名、角色或資料夾', apply: '使用選取圖片', fetching: '正在加入圖片…',
   title: '首頁背景',
   display: '圖片顯示', playback: '幻燈片播放',
@@ -38,7 +38,7 @@ const tw = {
 }
 
 const cn = {
-  computer: '从电脑选择', outputs: '生成图片', references: '参考图片', library: '选择背景图片',
+  computer: '从电脑选择', outputs: '我的产出', references: '参考图片', library: '选择背景图片',
   search: '搜索文件名、角色或文件夹', apply: '使用所选图片', fetching: '正在添加图片…',
   title: '首页背景',
   display: '图片显示', playback: '幻灯片播放',
@@ -75,7 +75,7 @@ const cn = {
 }
 
 const en = {
-  computer: 'From computer', outputs: 'Generated images', references: 'Reference images', library: 'Choose background images',
+  computer: 'From computer', outputs: 'My outputs', references: 'Reference images', library: 'Choose background images',
   search: 'Search filenames, characters or folders', apply: 'Use selected images', fetching: 'Adding images…',
   title: 'Lobby background',
   display: 'Image display', playback: 'Slideshow playback',
@@ -112,7 +112,7 @@ const en = {
 }
 
 const ja = {
-  computer: 'パソコンから選択', outputs: '生成画像', references: '参考画像', library: '背景画像を選択',
+  computer: 'パソコンから選択', outputs: '自分の生成物', references: '参考画像', library: '背景画像を選択',
   search: 'ファイル名・キャラクター・フォルダーを検索', apply: '選択した画像を使う', fetching: '画像を追加中…',
   title: 'ホーム背景',
   display: '画像の表示', playback: 'スライドショー再生',

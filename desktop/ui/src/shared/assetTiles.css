@@ -1,0 +1,165 @@
+/*
+ * 圖格：我的產出、訓練素材與快照建立器共用。
+ * 這三處分屬不同的延遲載入區塊，樣式放在這裡，各元件自行 import，才不會依賴別的工作區先被開過。
+ */
+/* ---------- 縮圖 ---------- */
+.otile {
+  position: relative;
+  min-width: 0;
+  aspect-ratio: 1;
+  overflow: hidden;
+  outline: 0 solid var(--accent);
+  background: var(--card);
+  transition: outline-width 0.12s;
+}
+
+.otile__open {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.otile__open:focus-visible {
+  outline-offset: -3px;
+}
+
+.otile__open i, .ttile .otile__open img {
+  position: absolute;
+  inset: 0;
+  transition:
+    scale 0.5s var(--ease-out),
+    filter 0.2s;
+}
+
+.otile:hover .otile__open i, .ttile:hover .otile__open img {
+  scale: 1.05;
+}
+
+.otile.is-selected {
+  z-index: 1;
+  outline-width: 3px;
+}
+
+.otile.is-keep {
+  box-shadow: inset 0 -4px 0 var(--ok);
+}
+
+/* 待刪除：變暗變灰，一眼看得出來要丟 */
+.otile.is-trash .otile__open i {
+  filter: grayscale(0.9) brightness(0.5);
+}
+
+.otile__state {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  padding: 0 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 20px;
+  color: #fff;
+  background: var(--ok);
+  pointer-events: none;
+}
+
+.otile.is-trash .otile__state {
+  background: var(--bad);
+}
+
+.otile__promoted {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--on-accent);
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.otile__quick {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 3px;
+}
+
+.otile__quick button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #fff;
+  background: rgba(8, 8, 12, 0.6);
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.otile:hover .otile__quick button,
+.otile__quick button:focus-visible,
+.otile.is-fav .otile__quick .is-star {
+  opacity: 1;
+}
+
+.otile__quick .is-keep:hover,
+.otile__quick .is-keep[aria-pressed='true'] {
+  background: var(--ok);
+}
+
+.otile__quick .is-trash:hover,
+.otile__quick .is-trash[aria-pressed='true'] {
+  background: var(--bad);
+}
+
+.otile__quick .is-star:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.otile.is-fav .otile__quick .is-star {
+  color: #ffd257;
+}
+
+/* 來源標籤：官方、他人作品、自產、修正 */
+.ttile__source {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  line-height: 20px;
+  color: #fff;
+  background: rgba(8, 8, 12, 0.62);
+  pointer-events: none;
+}
+
+/* 來源用顏色區分：官方、他人作品、自產、修正 */
+.ttile__source.is-official,
+.ta__meta b.is-official {
+  color: #1c1300;
+  background: #f2b84b;
+}
+
+.ttile__source.is-others,
+.ta__meta b.is-others {
+  color: #fff;
+  background: #8f5bd8;
+}
+
+.ttile__source.is-own,
+.ta__meta b.is-own {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.ttile__source.is-corrected,
+.ta__meta b.is-corrected {
+  color: #fff;
+  background: #1f8f7a;
+}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '../../shared/controls.css'
 import { loraStem } from '../../data/loraNames'
 import { splitTags } from '../../data/tags'
 
@@ -15,6 +16,7 @@ import { useRefsStore } from '../../data/refsStore'
 import { messages } from '../../i18n'
 import { clock } from '../jobs/format'
 import { artwork } from '../refs/art'
+import ConfirmationDialog from '../ConfirmationDialog.vue'
 
 const props = defineProps<{
   lora: Lora
@@ -132,28 +134,36 @@ const draft = reactive({
 
 /* ---------- 刪除：檔案移到資源回收筒，並清掉工作室裡的資料 ---------- */
 const ld = deleteText
-const confirmingDelete = ref(false)
+const askingDelete = ref(false)
 const deleting = ref(false)
-watch(() => props.lora.id, () => { confirmingDelete.value = false })
+/** 後端拒絕刪除的原因（任務或角色預設仍在用、自訓 LoRA 等），留在刪除鈕下方直到重試或換頁 */
+const deleteError = ref('')
+watch(() => props.lora.id, () => {
+  askingDelete.value = false
+  deleteError.value = ''
+})
+/** 確認框收起之後才執行（ConfirmationDialog 保證只送出一次） */
 async function removeLora() {
+  askingDelete.value = false
   const file = current.value?.file
   if (!file || deleting.value) return
   deleting.value = true
+  deleteError.value = ''
   try {
     if (live) {
       await desk('deleteLora', { id: file })
-      await refreshCatalog()
     } else {
       const state = useLorasStore().state
       state.loras = state.loras.filter((l) => l.id !== props.lora.id)
     }
+    // 刪除成功後目錄會自動重新整理，這一頁隨時可能被卸載：先送出回饋並回一覽
     emit('notify', ld.value.done)
     location.hash = '#/lora'
+    if (live) await refreshCatalog()
   } catch (error) {
-    emit('notify', String(error instanceof Error ? error.message : error))
+    deleteError.value = String(error instanceof Error ? error.message : error)
   } finally {
     deleting.value = false
-    confirmingDelete.value = false
   }
 }
 
@@ -451,18 +461,19 @@ function day(ms: number) {
         </div>
       </dl>
 
-      <!-- 自己訓練的 LoRA 不從這裡刪 -->
+      <!-- 自己訓練的 LoRA 不從這裡刪。被拒絕時原因留在按鈕下方，可直接再按一次重試 -->
       <div v-if="!lora.own" class="ld__delete">
-        <button v-if="!confirmingDelete" class="ld__textbtn is-danger" type="button" @click="confirmingDelete = true">{{ ld.open }}</button>
-        <template v-else>
-          <p role="alert">{{ ld.confirm(current.file) }}</p>
-          <div>
-            <button class="btn btn--danger" type="button" :disabled="deleting" @click="removeLora"><span>{{ deleting ? ld.working : ld.yes }}</span></button>
-            <button class="btn" type="button" :disabled="deleting" @click="confirmingDelete = false"><span>{{ ld.no }}</span></button>
-          </div>
-        </template>
+        <button class="ld__textbtn is-danger" type="button" :disabled="deleting" @click="askingDelete = true">{{ deleting ? ld.working : ld.open }}</button>
+        <p v-if="deleteError" class="ld__delerr" role="alert">{{ deleteError }}</p>
       </div>
     </aside>
+
+    <ConfirmationDialog v-if="askingDelete" class="ldx" :title="ld.title" :cancel-label="ld.no" :confirm-label="ld.yes" danger
+      @cancel="askingDelete = false" @confirm="removeLora">
+      <h3>{{ ld.title }}</h3>
+      <p class="ldx__file">{{ current.file }}</p>
+      <p>{{ ld.note }}</p>
+    </ConfirmationDialog>
 
     <!-- 右側：編輯資料，或效果／版本／訓練紀錄 -->
     <div class="ld__main">
@@ -1174,22 +1185,51 @@ function day(ms: number) {
   border-top: 1px solid var(--line);
 }
 
-.ld__delete p {
+/* 被拒絕的原因（可能附上仍在使用的角色清單）：留在畫面上，不像提示訊息一閃即逝 */
+.ld__delerr {
+  padding: 7px 11px;
+  border-left: 2px solid var(--bad);
   font-size: 12.5px;
   line-height: 1.6;
-  color: var(--text-2);
-}
-
-.ld__delete div {
-  display: flex;
-  gap: 8px;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
 }
 
 .ld__textbtn.is-danger {
   justify-self: start;
   margin-left: 0;
-  color: var(--bad);
+  color: color-mix(in srgb, var(--bad) 85%, var(--text));
   border-color: color-mix(in srgb, var(--bad) 45%, transparent);
+}
+
+.ld__textbtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* 刪除確認：框與按鈕由 ConfirmationDialog 負責 */
+.ldx h3 {
+  font-size: 19px;
+  font-weight: 900;
+}
+
+.ldx p {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-2);
+}
+
+.ldx p.ldx__file {
+  margin-top: 10px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--bad);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--card);
+  overflow-wrap: anywhere;
 }
 
 .ld__coverset {
@@ -1490,53 +1530,6 @@ function day(ms: number) {
   flex-wrap: wrap;
   gap: 5px;
   padding-left: 3px;
-}
-
-/* 勾選：自己訓練的 */
-.lform__check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13.5px;
-  cursor: pointer;
-}
-
-.lform__check input {
-  position: absolute;
-  opacity: 0;
-}
-
-.lform__check i {
-  position: relative;
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--line-strong);
-  transform: skewX(-10deg);
-  transition:
-    background-color 0.15s,
-    border-color 0.15s;
-}
-
-.lform__check input:checked + i {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-
-.lform__check input:checked + i::after {
-  content: '';
-  position: absolute;
-  left: 5px;
-  top: 1px;
-  width: 5px;
-  height: 10px;
-  border: solid var(--on-accent);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-}
-
-.lform__check input:focus-visible + i {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
 }
 
 .lform__actions {

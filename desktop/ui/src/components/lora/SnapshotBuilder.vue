@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '../../shared/assetTiles.css'
 import { clampInt } from '../../composables/numbers'
 import SnapshotRecovery from './SnapshotRecovery.vue'
 import { closeDialog } from '../../composables/motion'
@@ -13,12 +14,27 @@ import { LORA_TYPES, type LoraType } from '../../data/lorasStore'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/snapshot'
 import { artwork } from '../refs/art'
+import { text as et } from '../../i18n/sections/empty'
+import EmptyState from '../../shared/components/EmptyState.vue'
 
+const props = defineProps<{
+  /** 從訓練素材帶過來的角色（實際模式是角色 ID，示意模式是角色名稱）：開啟時直接選好它 */
+  character?: string | null
+}>()
 const emit = defineEmits<{ close: []; created: [id: string] }>()
 const dialog = ref<HTMLDialogElement>()
 const saving = ref(false)
 const error = ref('')
-onMounted(() => dialog.value?.showModal())
+/** 窄視窗時摘要收成底部一條，抽樣次數與快照名稱按了才展開 */
+const moreOpen = ref(false)
+onMounted(() => {
+  dialog.value?.showModal()
+  // 只有認得的角色才帶入；它還沒有可選的圖時只填名稱與 Trigger，不套篩選（篩選列不會列出它，套了就關不掉）
+  const key = props.character
+  if (!key || !characterInfo(key)) return
+  pickCharacter(key)
+  if (!poolCharacters.value.includes(key)) filters.character = []
+})
 function cancel() {
   if (!saving.value) closeDialog(dialog.value, () => emit('close'))
 }
@@ -78,6 +94,11 @@ function passes(asset: TrainAsset, skip?: Facet) {
 }
 
 const shown = computed(() => pool.value.filter((asset) => passes(asset)))
+
+/** 空狀態的「清除篩選」：搜尋字與所有篩選條件一起清掉（已選的圖與訓練對象不動） */
+function clearFilters() {
+  Object.assign(filters, { q: '', fav: false, rating: 0, character: [], source: [] })
+}
 
 function facet(key: Facet) {
   const tally = new Map<string, number>()
@@ -339,7 +360,11 @@ async function create() {
           </button>
         </div>
 
-        <p v-if="!shown.length" class="sb__empty">{{ t.empty }}</p>
+        <!-- 完全沒有可選的圖：先去核准素材；有圖但都被篩掉：清除搜尋與篩選 -->
+        <EmptyState v-if="!pool.length" class="sb__empty" :title="et.snapshotPool.title" :hint="et.snapshotPool.hint" />
+        <EmptyState v-else-if="!shown.length" class="sb__empty" :title="t.empty">
+          <button class="btn" type="button" @click="clearFilters"><span>{{ et.clearFilters }}</span></button>
+        </EmptyState>
       </div>
     </div>
 
@@ -351,20 +376,26 @@ async function create() {
         <small>{{ m.lora.bench.trainVal(counts.train, counts.val) }}</small>
       </p>
 
-      <div class="sb__field">
-        <span>{{ t.repeats }}<small>{{ t.repeatsHint }}</small></span>
-        <div class="sb__repeats">
-          <label v-for="item in bySource" :key="item.source" :class="{ 'is-empty': !item.count }">
-            <em>{{ m.assets.sources[item.source] }} · {{ item.count }}</em>
-            <input v-model.number="form.repeats[item.source]" type="number" min="1" max="100" step="1" />
-          </label>
+      <!-- 窄視窗才出現：展開抽樣次數與快照名稱（寬視窗兩者一直顯示） -->
+      <button class="tchip sb__moretoggle" type="button" :class="{ 'is-on': moreOpen }" :aria-expanded="moreOpen" @click="moreOpen = !moreOpen">
+        <span>{{ t.repeats }}・{{ t.name }}</span>
+      </button>
+      <div class="sb__more" :class="{ 'is-open': moreOpen }">
+        <div class="sb__field">
+          <span>{{ t.repeats }}<small>{{ t.repeatsHint }}</small></span>
+          <div class="sb__repeats">
+            <label v-for="item in bySource" :key="item.source" :class="{ 'is-empty': !item.count }">
+              <em>{{ m.assets.sources[item.source] }} · {{ item.count }}</em>
+              <input v-model.number="form.repeats[item.source]" type="number" min="1" max="100" step="1" />
+            </label>
+          </div>
         </div>
-      </div>
 
-      <label class="sb__field">
-        <span>{{ t.name }}<small>{{ t.nameHint }}</small></span>
-        <input v-model="form.name" type="text" maxlength="60" spellcheck="false" />
-      </label>
+        <label class="sb__field">
+          <span>{{ t.name }}<small>{{ t.nameHint }}</small></span>
+          <input v-model="form.name" type="text" maxlength="60" spellcheck="false" />
+        </label>
+      </div>
 
       <div v-if="picked.length" class="sb__checks" :class="{ 'is-blocked': blocked }">
         <h4>
@@ -684,17 +715,16 @@ async function create() {
   background: #f2b84b;
 }
 
+/* 空狀態（EmptyState）在換行排列的格子裡佔滿一整列 */
 .sb__empty {
   flex: 1 1 100%;
-  padding: 70px 20px;
-  font-size: 14px;
-  text-align: center;
-  color: var(--text-3);
 }
 
 /* ---------- 右：摘要 ---------- */
 .sb__summary {
   padding-right: var(--gutter);
+  /* 底部的留白由釘住的按鈕列負責 */
+  padding-bottom: 0;
   border-left: 1px solid var(--line-strong);
 }
 
@@ -852,11 +882,44 @@ async function create() {
   background: color-mix(in srgb, var(--warn) 9%, transparent);
 }
 
+/* 按鈕釘在摘要欄底部：視窗比較矮、上面的內容要捲動時，「建立快照」還是一直看得到 */
 .sb__btns {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
+  /* 按鈕文字較長的語言（例如日文）放不下一列時，主要按鈕換到下一列，不超出欄寬 */
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: auto;
-  padding: 10px 0 0 4px;
+  padding: 10px 0 20px 4px;
+  background: var(--card);
+}
+
+/* 寬視窗：抽樣次數與快照名稱直接排在摘要欄裡 */
+.sb__more {
+  display: contents;
+}
+
+.sb__moretoggle {
+  display: none;
+}
+
+/* 視窗比較矮（筆電、放大顯示比例）：數字與間距收一點，少捲一些 */
+@media (max-height: 720px) {
+  .sb__head {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+
+  .sb__summary {
+    gap: 10px;
+    padding-top: 12px;
+  }
+
+  .sb__big b {
+    font-size: 38px;
+  }
 }
 
 .sb__btns .btn {
@@ -872,6 +935,7 @@ async function create() {
   justify-content: center;
 }
 
+/* 窄視窗：右欄放不下，摘要改成底部的一條。已選張數、缺的項目與「建立快照」一直看得到，選圖區保有大部分高度 */
 @media (max-width: 1100px) {
   .sb {
     grid-template-columns: 260px minmax(0, 1fr);
@@ -880,9 +944,99 @@ async function create() {
 
   .sb__summary {
     grid-column: 1 / -1;
-    max-height: 40vh;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 18px;
+    max-height: 46vh;
+    padding: 10px var(--gutter) 12px;
     border-left: 0;
     border-top: 1px solid var(--line-strong);
+  }
+
+  .sb__big {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .sb__big b {
+    font-size: 30px;
+  }
+
+  .sb__big small {
+    margin-top: 0;
+  }
+
+  /* 抽樣次數與快照名稱收起來，按了才展開成一整列 */
+  .sb__moretoggle {
+    display: inline-flex;
+  }
+
+  .sb__more {
+    display: none;
+  }
+
+  .sb__more.is-open {
+    order: 9;
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px 18px;
+  }
+
+  .sb__more > .sb__field {
+    flex: 0 1 auto;
+  }
+
+  .sb__more > label.sb__field {
+    flex: 0 1 220px;
+  }
+
+  .sb__summary .sb__repeats {
+    grid-template-columns: repeat(4, minmax(78px, 96px));
+  }
+
+  /* 重複與低解析度的清單可能很長，自己捲，不把按鈕擠出畫面 */
+  .sb__summary .sb__checks {
+    flex: 1 1 100%;
+    max-height: 96px;
+    overflow-y: auto;
+  }
+
+  .sb__summary .sb__missing {
+    flex: 1 1 260px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+  }
+
+  .sb__summary .sb__missing li {
+    margin: 0;
+  }
+
+  .sb__summary > .sb__blocked {
+    flex: 1 1 100%;
+  }
+
+  .sb__summary .sb__btns {
+    position: static;
+    flex: 0 0 auto;
+    margin: 0 0 0 auto;
+    padding: 0;
+    background: none;
+  }
+
+  /* 資料檢查排在按鈕後面的整列，不把按鈕擠到下一行 */
+  .sb__summary .sb__checks {
+    order: 8;
+  }
+
+  .sb__summary .sb__btns .btn--solid {
+    flex: none;
+    min-width: 150px;
   }
 }
 </style>

@@ -1,0 +1,118 @@
+/*
+ * 跨工作區共用的小型控制項：斜向圖示鈕、輸入框、勾選框。
+ * 使用到的元件自行 import，避免依賴別的工作區的延遲載入區塊。
+ */
+/* 斜向的圖示按鈕 */
+.gen-ibtn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line-strong);
+  color: var(--text-2);
+  transform: skewX(-10deg);
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+
+.gen-ibtn svg {
+  transform: skewX(10deg);
+}
+
+.gen-ibtn:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* 輸入框與多行輸入 */
+.gen-input,
+.gen-area {
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--line-strong);
+  outline: none;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.gen-input--mono,
+.gen-area {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 12.5px;
+}
+
+.gen-area {
+  padding: 8px 10px;
+  resize: vertical;
+  line-height: 1.7;
+  /* 跟著內容長高 */
+  field-sizing: content;
+}
+
+.gen-input::placeholder,
+.gen-area::placeholder {
+  color: var(--text-3);
+}
+
+.gen-input:focus,
+.gen-area:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+/* 勾選框 */
+.lform__check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.lform__check input {
+  position: absolute;
+  opacity: 0;
+}
+
+.lform__check i {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line-strong);
+  transform: skewX(-10deg);
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.lform__check input:checked + i {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.lform__check input:checked + i::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 1px;
+  width: 5px;
+  height: 10px;
+  border: solid var(--on-accent);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.lform__check input:focus-visible + i {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}

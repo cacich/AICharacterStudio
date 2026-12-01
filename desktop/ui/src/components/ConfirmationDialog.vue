@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { closeDialog } from '../composables/motion'
+import { escapeHeld } from '../composables/escape'
 
 defineProps<{ title: string; cancelLabel: string; confirmLabel: string; danger?: boolean; confirmClass?: string }>()
 const emit = defineEmits<{ (event: 'confirm' | 'cancel'): void }>()
 const dialog = ref<HTMLDialogElement>()
-onMounted(() => dialog.value?.showModal())
+onMounted(() => {
+  // 由 Esc 開出來的（按 Esc 離開、有變更先問）要等這一下按鍵處理完再開：
+  // 否則瀏覽器會把同一下 Esc 當成要關掉剛開的彈窗，確認框一閃就消失
+  if (escapeHeld()) window.setTimeout(() => dialog.value?.showModal())
+  else dialog.value?.showModal()
+})
 function finish(result: 'confirm' | 'cancel') {
   if (dialog.value?.open) closeDialog(dialog.value, () => emit(result))
 }
@@ -17,7 +23,7 @@ function finish(result: 'confirm' | 'cancel') {
     <slot />
     <footer>
       <button type="button" class="btn" autofocus @click="finish('cancel')"><span>{{ cancelLabel }}</span></button>
-      <button type="button" class="btn" :class="danger ? ['btn--danger', confirmClass] : 'btn--solid'" @click="finish('confirm')">
+      <button type="button" class="btn" :class="danger ? ['btn--danger-solid', confirmClass] : 'btn--solid'" @click="finish('confirm')">
         <span>{{ confirmLabel }}</span>
       </button>
     </footer>
@@ -39,6 +45,4 @@ function finish(result: 'confirm' | 'cancel') {
 .confirmation-dialog.is-danger { border-color: var(--bad) }
 .confirmation-dialog::backdrop { background: rgb(8 8 12 / 62%); backdrop-filter: blur(3px) }
 footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px }
-.is-danger .btn--danger { border-color: var(--bad); background: var(--bad); color: #fff; font-weight: 700 }
-.is-danger .btn--danger:hover { filter: brightness(1.1) }
 </style>

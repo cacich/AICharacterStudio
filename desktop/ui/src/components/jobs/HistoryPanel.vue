@@ -2,9 +2,11 @@
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import type { Job, JobStatus, JobType } from '../../data/jobsStore'
 import { messages } from '../../i18n'
-import FilterMenu from './FilterMenu.vue'
+import FilterMenu from '../../shared/components/FilterMenu.vue'
 import JobIcon from './JobIcon.vue'
 import JobRow from './JobRow.vue'
+import { text as et } from '../../i18n/sections/empty'
+import EmptyState from '../../shared/components/EmptyState.vue'
 
 const props = defineProps<{ history: Job[]; running: Job | null; previewUrl?: string }>()
 const emit = defineEmits<{ rerun: [job: Job]; close: [] }>()
@@ -100,6 +102,15 @@ function warnMissing() {
 onBeforeUnmount(() => window.clearTimeout(warningTimer))
 
 const expanded = ref<string | null>(null)
+
+/** Esc：先收起展開的那一筆。有東西可收時回傳 true */
+function dismiss() {
+  if (!expanded.value) return false
+  expanded.value = null
+  return true
+}
+
+defineExpose({ dismiss })
 </script>
 
 <template>
@@ -188,7 +199,11 @@ const expanded = ref<string | null>(null)
         @rerun="emit('rerun', job)"
         @filter="(key, value) => toggleIn(filters[key], value)"
       />
-      <p v-if="!filtered.length" class="hist__empty">{{ m.jobs.empty }}</p>
+      <!-- 一筆紀錄都沒有；有紀錄但都被篩掉：清除篩選 -->
+      <EmptyState v-if="!history.length" compact :title="et.history.title" />
+      <EmptyState v-else-if="!filtered.length" compact :title="m.jobs.empty">
+        <button class="btn" type="button" @click="clearFilters"><span>{{ m.jobs.clear }}</span></button>
+      </EmptyState>
     </div>
     <Teleport to="body">
       <Transition name="hist-toast">
@@ -332,12 +347,5 @@ const expanded = ref<string | null>(null)
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-}
-
-.hist__empty {
-  padding: 40px 18px;
-  font-size: 13px;
-  text-align: center;
-  color: var(--text-3);
 }
 </style>

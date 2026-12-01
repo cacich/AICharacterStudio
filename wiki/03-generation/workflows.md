@@ -14,9 +14,9 @@ keywords: [工作流, ComfyUI, 版本, LoRA載入節點, 移除LoRA]
 
 ## 使用流程
 
-1. 選 JSON 匯入，或在參考作品詳情選另存工作流。`inspectFlow` 解析 canvas/API 圖並辨識節點、技術與圖結構指紋。
-2. 填名稱、版本並儲存。從參考作品另存時，表單下方列出圖中的 LoRA，取消勾選的會從存下的工作流移除；LoRA 一覽分類為「角色」的權重預設不勾選，只保留畫風。詳情可看作品、流程、版本、參數、編輯備註、指定預設或匯出 JSON。
-3. 點作品可檢視圖片，選同工作流的參考作品可跳參考庫。按「用這個工作流生成」帶入生成配方。
+1. 選 JSON 匯入，或在參考作品詳情選另存工作流。`inspectFlow` 解析 canvas/API 圖並辨識節點、技術與圖結構指紋。一個工作流都沒有時，工作流庫顯示「還沒有工作流」與「匯入工作流」；篩選後沒有結果時有「清除篩選」。
+2. 填名稱、版本並儲存。從參考作品另存時，表單下方列出圖中的 LoRA，取消勾選的會從存下的工作流移除；LoRA 一覽分類為「角色」的權重預設不勾選，只保留畫風。詳情可看產出、流程、版本、參數、編輯備註、指定預設或匯出 JSON。
+3. 在「產出」分頁點圖可檢視，選同工作流的參考作品可跳參考庫。按「用這個工作流生成」帶入生成配方。這兩個入口以 `travel()` 跳轉，圖片生成或參考資源的返回鈕顯示「回到〈工作流名稱〉」，按下回到這個工作流詳情。
 
 已存的版本不就地修改，因為方案卡與任務以檔案雜湊對照版本。要拿掉某個 LoRA 時，在詳情的「參數」分頁按 LoRA 插槽旁的「移除 LoRA」，取消勾選要移除的權重、確認新版本名稱後「存成新版本」。原版本與已生成的圖片不受影響，畫面切到新版本。
 
@@ -42,6 +42,6 @@ keywords: [工作流, ComfyUI, 版本, LoRA載入節點, 移除LoRA]
 
 ## 程式入口
 
-[WorkflowsView.vue](../../desktop/ui/src/views/WorkflowsView.vue)、[WflDetail.vue](../../desktop/ui/src/components/workflows/WflDetail.vue)、[WflLoraChoice.vue](../../desktop/ui/src/components/workflows/WflLoraChoice.vue)、[workflowLoras.ts](../../desktop/ui/src/data/workflowLoras.ts)、[workflowsStore.ts](../../desktop/ui/src/data/workflowsStore.ts)、[desktop_api.py](../../backend/desktop_api.py)、[desktop_workflow.py](../../backend/desktop_workflow.py)、[workflow_loras.py](../../backend/workflow_loras.py)、[studio.py](../../backend/studio.py)。
+[WorkflowsView.vue](../../desktop/ui/src/views/WorkflowsView.vue)、[WflDetail.vue](../../desktop/ui/src/components/workflows/WflDetail.vue)、[WflLibrary.vue](../../desktop/ui/src/components/workflows/WflLibrary.vue)、[EmptyState.vue](../../desktop/ui/src/shared/components/EmptyState.vue)、[WflLoraChoice.vue](../../desktop/ui/src/components/workflows/WflLoraChoice.vue)、[workflowLoras.ts](../../desktop/ui/src/data/workflowLoras.ts)、[workflowsStore.ts](../../desktop/ui/src/data/workflowsStore.ts)、[desktop_api.py](../../backend/desktop_api.py)、[desktop_workflow.py](../../backend/desktop_workflow.py)、[workflow_loras.py](../../backend/workflow_loras.py)、[studio.py](../../backend/studio.py)。
 
 可編輯配方以版本 ID 跟隨工作流改名。其他分頁的匯入、刪除或切換預設會更新版本列表，新增任務後重新計算使用次數。

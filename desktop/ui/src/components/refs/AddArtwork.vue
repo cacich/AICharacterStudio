@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '../../shared/controls.css'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { desk, fileBytes } from '../../data/production'
 import { messages as m } from '../../i18n'

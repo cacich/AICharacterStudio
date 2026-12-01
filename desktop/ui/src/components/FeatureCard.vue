@@ -58,13 +58,16 @@ defineEmits<{ open: [] }>()
 <style>
 .card {
   --s: 1;
+  /* 七個入口均分入口列的寬度（100cqi 是入口列扣掉左右留白後的寬度），太窄時維持最小寬度、改成橫向捲動 */
+  --card-w: clamp(150px, calc((100cqi - 6 * var(--rail-gap, 14px)) / 7), 284px);
   position: relative;
   flex: 0 0 var(--card-w);
   height: 100%;
   max-height: 620px;
   display: flex;
   flex-direction: column;
-  padding: 24px 22px 20px;
+  /* 字級與內距跟著卡寬縮放，窄卡片也放得下功能名稱 */
+  padding: 24px clamp(14px, calc(var(--card-w) * 0.092), 22px) 20px;
   text-align: left;
   color: var(--text);
   --card-base: var(--card);
@@ -185,7 +188,7 @@ defineEmits<{ open: [] }>()
 
 .card__title {
   margin-top: 12px;
-  font-size: clamp(24px, 2.1vw, 31px);
+  font-size: clamp(17px, calc(var(--card-w) * 0.12), 31px);
   font-weight: 900;
   line-height: 1.2;
   letter-spacing: 0.02em;
@@ -197,7 +200,7 @@ defineEmits<{ open: [] }>()
   font-family: var(--font-display);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.24em;
+  letter-spacing: clamp(0.12em, calc(var(--card-w) * 0.001), 0.24em);
   color: var(--card-caption, var(--text-3));
 }
 
@@ -236,7 +239,7 @@ defineEmits<{ open: [] }>()
 
 .card__desc {
   min-height: 3.2em;
-  font-size: 13px;
+  font-size: clamp(12px, calc(var(--card-w) * 0.056), 13px);
   line-height: 1.6;
   color: var(--card-caption, var(--text-2));
 }

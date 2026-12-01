@@ -9,12 +9,14 @@ import { live as workstation } from '../../data/workstation'
 import GenSetupChips from './GenSetupChips.vue'
 import { genUi, notify, openTask } from './genUi'
 import { TASK_ICON } from './taskIcons'
+import { clearUnsent, unsentText } from './unsent'
 
 const t = text
 const gen = useGenerateStore()
 const { state } = gen
 
-const draft = ref('')
+// 打到一半的描述放在共用的地方：離開圖片生成再回來還在
+const draft = unsentText(() => DRAFT_ID)
 const attach = ref<SlotImage[]>([])
 const deepReview = ref(false)
 const composer = ref<InstanceType<typeof GenComposer>>()
@@ -42,6 +44,7 @@ function start(delegatePlan = false) {
   const taken = remix.value?.take(draft.value.trim())
   const extra = taken?.touched ? { referencePreset: taken.referencePreset, swap: taken.swap } : {}
   gen.startSession(gen.setupOf(state.draft), draft.value, attach.value, delegatePlan, deepReview.value, extra)
+  clearUnsent(DRAFT_ID)
 }
 
 /** 設定視窗或其他按鈕要填進來的文字：接在已經打的內容後面，不會送出 */

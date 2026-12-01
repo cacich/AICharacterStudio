@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, type Component } from 'vue'
-import { subBar } from '../composables/subRoute'
+import { computed, defineAsyncComponent, ref, type Component } from 'vue'
+import { origin, returnToOrigin, subBar, travel } from '../composables/subRoute'
 import { DURATION } from '../composables/motion'
 import { reducedMotion } from '../composables/useSettings'
-import type { Feature, FeatureId } from '../data/features'
-import { handoff } from '../data/handoff'
+import { FEATURES, type Feature, type FeatureId } from '../data/features'
+import { useJobsStore } from '../data/jobsStore'
 import { messages } from '../i18n'
+import { text as navText } from '../i18n/sections/nav'
 const AssetsView = defineAsyncComponent(() => import('../views/AssetsView.vue'))
 const CharactersView = defineAsyncComponent(() => import('../views/CharactersView.vue'))
 const GenerateView = defineAsyncComponent(() => import('../views/GenerateView.vue'))
@@ -15,10 +16,10 @@ const ReferencesView = defineAsyncComponent(() => import('../views/ReferencesVie
 const WorkflowsView = defineAsyncComponent(() => import('../views/WorkflowsView.vue'))
 
 /**
- * 已經設計好的次級介面。還沒登記的功能會顯示暫定區塊。
+ * 各功能的次級介面。
  * fill：內容佔滿頂列以下的整個畫面、自行處理捲動（工作台式的版面）。
  */
-const VIEWS: Partial<Record<FeatureId, { component: Component; fill?: boolean }>> = {
+const VIEWS: Record<FeatureId, { component: Component; fill?: boolean }> = {
   jobs: { component: JobsView, fill: true },
   references: { component: ReferencesView, fill: true },
   lora: { component: LoraView, fill: true },
@@ -45,30 +46,100 @@ const titleMotion = computed(() => props.phase === 'open' && !reducedMotion.valu
 // 明確指定時間：分頁在背景時瀏覽器不會送出轉場結束事件
 const titleMs = { enter: DURATION.base, leave: DURATION.fast }
 const view = computed(() => VIEWS[props.feature.id])
-/** 從其他功能帶進來、等這個畫面套用的參數（目前只有圖片生成） */
-const draft = computed(() => (props.feature.id === 'generate' ? handoff.generate : null))
-const loraDraft = computed(() => (props.feature.id === 'generate' ? handoff.generateLora : null))
+/** 返回鈕的文字：從別的畫面跳過來時是「回到〈來源〉」，否則回上一層或功能大廳 */
+const backLabel = computed(() => (origin.value ? navText.value.backTo(origin.value.label) : (subBar.backLabel ?? m.value.sub.back)))
 
-/** 第三層畫面可以把返回鈕改成回上一層 */
+/** 有未儲存的內容時，離開這一頁前先讓該功能問一聲 */
+const leave = (action: () => void) => (subBar.guardLeave ? subBar.guardLeave(action) : action())
+
+/** 從別的畫面跳過來的，返回鈕先回來源；第三層畫面可以把返回鈕改成回上一層 */
 function onBack() {
+  if (origin.value) return leave(returnToOrigin)
   if (subBar.back) subBar.back()
   else emit('back')
 }
+
+/* ---------- 切換工作區：不必先回功能大廳 ---------- */
+const switchButton = ref<HTMLButtonElement>()
+const switchMenu = ref<HTMLElement>()
+const switchOpen = ref(false)
+
+/** 選單是原生 Popover（在最上層，Esc 與點外面會自己關）；展開前把它擺到按鈕下方 */
+function placeMenu(e: Event) {
+  switchOpen.value = (e as ToggleEvent).newState === 'open'
+  const button = switchButton.value
+  const menu = switchMenu.value
+  if (!switchOpen.value || !button || !menu) return
+  const box = button.getBoundingClientRect()
+  menu.style.left = `${Math.round(box.left)}px`
+  menu.style.top = `${Math.round(box.bottom + 8)}px`
+  // 焦點放到目前所在的那一項，鍵盤可以直接用上下鍵選
+  menu.querySelector<HTMLButtonElement>('.is-here')?.focus()
+}
+
+function switchTo(id: FeatureId | null) {
+  switchMenu.value?.hidePopover()
+  if (id === props.feature.id) return
+  leave(() => {
+    location.hash = id ? `#/${id}` : '#/'
+  })
+}
+
+function onMenuKey(e: KeyboardEvent) {
+  const items = Array.from(switchMenu.value?.querySelectorAll<HTMLButtonElement>('button') ?? [])
+  const at = items.indexOf(document.activeElement as HTMLButtonElement)
+  const to = e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : null
+  if (to === null) return
+  e.preventDefault()
+  items[(to + items.length) % items.length]?.focus()
+}
+
+/* ---------- 有任務在跑或排隊時，頂列放一個到任務監控的捷徑 ---------- */
+const jobs = useJobsStore()
+const jobsLabel = computed(() => navText.value.jobsChip(jobs.counts.value.running, jobs.counts.value.queued))
+const jobsShort = computed(() => [jobs.counts.value.running, jobs.counts.value.queued].join(' · '))
+function openJobs() {
+  leave(() => travel(['jobs'], title.value))
+}
 </script>
 
-<!-- 次級介面的外殼：頁首共用，內容由各功能的 view 提供；尚未設計的先放暫定區塊。 -->
+<!-- 次級介面的外殼：頁首共用，內容由各功能的 view 提供。 -->
 <template>
-  <article class="sub" :class="[`is-${phase}`, { 'is-fill': view?.fill }]">
+  <article class="sub" :class="[`is-${phase}`, { 'is-fill': view.fill }]">
     <!-- 固定在頂端的一列：返回鈕在左、標題置中，右側是各功能自己的按鈕與全站的設定按鈕 -->
     <header class="sub__bar">
-      <button class="sub__back reveal" type="button" style="--i: 0" @click="onBack">
-        <span>
-          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6">
-            <path d="M14 8H3M7.5 3.5 3 8l4.5 4.5" />
+      <div class="sub__lead reveal" style="--i: 0">
+        <button class="sub__back" type="button" :title="backLabel" @click="onBack">
+          <span>
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M14 8H3M7.5 3.5 3 8l4.5 4.5" />
+            </svg>
+            <b>{{ backLabel }}</b>
+          </span>
+        </button>
+
+        <!-- 切換工作區 -->
+        <button ref="switchButton" class="sub__switch" type="button" popovertarget="sub-switch-menu" aria-haspopup="menu" :aria-expanded="switchOpen" :aria-label="navText.switcher" :title="navText.switcher">
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true">
+            <path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z" />
           </svg>
-          {{ subBar.backLabel ?? m.sub.back }}
-        </span>
-      </button>
+        </button>
+        <div id="sub-switch-menu" ref="switchMenu" class="sub__menu" popover role="menu" :aria-label="navText.switcher" @toggle="placeMenu" @keydown="onMenuKey">
+          <button type="button" role="menuitem" class="sub__menu-home" @click="switchTo(null)">{{ m.lobby.title }}</button>
+          <button v-for="item in FEATURES" :key="item.id" type="button" role="menuitem" :class="{ 'is-here': item.id === feature.id }" :aria-current="item.id === feature.id ? 'page' : undefined" @click="switchTo(item.id)">
+            {{ m.features[item.id].title }}
+          </button>
+        </div>
+
+        <!-- 有任務在跑或排隊：隨時看得到，點了去任務監控，返回鈕會回到這一頁 -->
+        <button v-if="feature.id !== 'jobs' && jobsLabel" class="sub__jobs" type="button" :class="{ 'is-running': jobs.counts.value.running > 0 }" :title="`${m.features.jobs.title}：${jobsLabel}`" :aria-label="`${m.features.jobs.title}：${jobsLabel}`" @click="openJobs">
+          <span>
+            <i aria-hidden="true" />
+            <b class="sub__jobs-long">{{ jobsLabel }}</b>
+            <b class="sub__jobs-short">{{ jobsShort }}</b>
+          </span>
+        </button>
+      </div>
 
       <!-- 外框固定不換，入口轉場量的是它的位置；換字只換裡面的文字 -->
       <h1 class="sub__title">
@@ -81,70 +152,8 @@ function onBack() {
       <div id="sub-bar-tools" class="sub__tools reveal" style="--i: 1" />
     </header>
 
-    <div v-if="view" class="sub__body">
+    <div class="sub__body">
       <component :is="view.component" />
-    </div>
-
-    <div v-else class="sub__body">
-      <!-- 帶入的 LoRA：畫面設計好之後改成直接加進 LoRA 組合 -->
-      <section v-if="loraDraft" class="sub__draft reveal" style="--i: 2">
-        <header>
-          <h2>{{ m.sub.carriedLora(loraDraft.name) }}</h2>
-          <button type="button" :aria-label="m.sub.dismiss" :title="m.sub.dismiss" @click="handoff.generateLora = null">
-            <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6">
-              <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
-            </svg>
-          </button>
-        </header>
-        <dl>
-          <div><dt>LoRA</dt><dd>{{ loraDraft.name }}</dd></div>
-          <div><dt>Strength</dt><dd>{{ loraDraft.weight }} / {{ loraDraft.clip }}</dd></div>
-          <div v-if="loraDraft.triggers.length"><dt>Trigger</dt><dd>{{ loraDraft.triggers.join(', ') }}</dd></div>
-        </dl>
-      </section>
-
-      <!-- 帶入的參數：畫面設計好之後改成直接填進表單 -->
-      <section v-if="draft" class="sub__draft reveal" style="--i: 2">
-        <header>
-          <h2>{{ m.sub.carried(draft.source) }}</h2>
-          <button type="button" :aria-label="m.sub.dismiss" :title="m.sub.dismiss" @click="handoff.generate = null">
-            <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6">
-              <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
-            </svg>
-          </button>
-        </header>
-        <dl>
-          <div><dt>Workflow</dt><dd>{{ draft.workflow }}</dd></div>
-          <div><dt>Model</dt><dd>{{ draft.model }}</dd></div>
-          <div><dt>Sampler</dt><dd>{{ draft.sampler }} / {{ draft.scheduler }}</dd></div>
-          <div><dt>Steps · CFG</dt><dd>{{ draft.steps }} · {{ draft.cfg }}</dd></div>
-          <div><dt>Size</dt><dd>{{ draft.width }} × {{ draft.height }}</dd></div>
-          <div><dt>Seed</dt><dd>{{ draft.seed }}</dd></div>
-          <div v-if="draft.loras.length" class="is-wide">
-            <dt>LoRA</dt>
-            <dd>{{ draft.loras.map((l) => `${l.name} (${l.weight})`).join(', ') }}</dd>
-          </div>
-          <div class="is-wide"><dt>Positive</dt><dd>{{ draft.positive }}</dd></div>
-          <div class="is-wide"><dt>Negative</dt><dd>{{ draft.negative }}</dd></div>
-        </dl>
-      </section>
-
-      <p class="sub__notice reveal" style="--i: 3">
-        <b>{{ m.sub.notDesigned }}</b>{{ m.sub.notice }}
-      </p>
-
-      <div class="sub__grid">
-        <section
-          v-for="(span, i) in feature.spans"
-          :key="i"
-          class="ph reveal"
-          :style="{ '--span': span, '--i': 4 + i }"
-        >
-          <span class="ph__no">{{ m.sub.block(i + 1) }}</span>
-          <h2 class="ph__title">{{ text.outline[i]?.title }}</h2>
-          <p class="ph__note">{{ text.outline[i]?.note }}</p>
-        </section>
-      </div>
     </div>
   </article>
 </template>
@@ -182,8 +191,192 @@ function onBack() {
   backdrop-filter: none;
 }
 
-.sub__bar .sub__back {
+/* 左側：返回、切換工作區、任務捷徑。放不下時返回鈕的文字先縮 */
+.sub__lead {
   justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sub__lead .sub__back {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.sub__switch {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  color: var(--text-2);
+  transform: skewX(-10deg);
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+
+.sub__switch svg {
+  transform: skewX(10deg);
+}
+
+.sub__switch:hover,
+.sub__switch[aria-expanded='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.sub__menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  background: var(--card);
+  box-shadow: var(--lift);
+}
+
+.sub__menu:popover-open {
+  display: flex;
+  flex-direction: column;
+  animation: sub-menu-in var(--dur-fast) var(--ease-out);
+}
+
+@keyframes sub-menu-in {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+.sub__menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+  text-align: left;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.sub__menu button::before {
+  content: '';
+  flex: none;
+  width: 3px;
+  height: 14px;
+  background: transparent;
+  transform: skewX(-10deg);
+}
+
+.sub__menu button.is-here {
+  font-weight: 700;
+}
+
+.sub__menu button.is-here::before {
+  background: var(--accent);
+}
+
+.sub__menu button:hover,
+.sub__menu button:focus-visible {
+  background: var(--accent);
+  color: var(--on-accent);
+  outline: none;
+}
+
+.sub__menu button:hover::before,
+.sub__menu button:focus-visible::before {
+  background: currentColor;
+}
+
+.sub__menu-home {
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+}
+
+.sub__jobs {
+  flex: none;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-2);
+  transform: skewX(-10deg);
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+
+.sub__jobs span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transform: skewX(10deg);
+}
+
+.sub__jobs b {
+  font-weight: 600;
+}
+
+.sub__jobs i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.sub__jobs.is-running i {
+  background: var(--accent);
+  animation: sub-jobs-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes sub-jobs-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.sub__jobs:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.sub__jobs:hover i {
+  background: currentColor;
+}
+
+.sub__jobs-short {
+  display: none;
+}
+
+/* 窄視窗：任務捷徑只留數字，來源名稱縮短，讓出標題的位置 */
+@media (max-width: 1240px) {
+  .sub__jobs-long {
+    display: none;
+  }
+
+  .sub__jobs-short {
+    display: inline;
+  }
+
+  .sub__back b {
+    max-width: min(16vw, 240px);
+  }
 }
 
 /* 右側工具：最右邊留給固定在畫面上的圓鈕（數量由 App 的 --app-tools 決定） */
@@ -232,6 +425,15 @@ function onBack() {
   transform: skewX(10deg);
 }
 
+/* 來源名稱可能很長（角色名），超過就截斷，完整名稱在 title */
+.sub__back b {
+  max-width: min(22vw, 240px);
+  overflow: hidden;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sub__back:hover {
   background: var(--accent);
   border-color: var(--accent);
@@ -275,129 +477,13 @@ function onBack() {
   translate: 0 -6px;
 }
 
-/* ---------- 內容（暫定） ---------- */
+/* ---------- 內容 ---------- */
 .sub__body {
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: 20px;
   padding-top: 26px;
-}
-
-.sub__draft {
-  padding: 14px 18px 16px;
-  border: 1px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 7%, var(--card));
-}
-
-.sub__draft header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.sub__draft h2 {
-  flex: 1;
-  min-width: 0;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.sub__draft header button {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  color: var(--text-2);
-  transition:
-    background-color 0.15s,
-    color 0.15s;
-}
-
-.sub__draft header button:hover {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.sub__draft dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 8px 22px;
-  margin: 0;
-}
-
-.sub__draft dl > div.is-wide {
-  grid-column: 1 / -1;
-}
-
-.sub__draft dt {
-  font-family: var(--font-display);
-  font-size: 11.5px;
-  letter-spacing: 0.08em;
-  color: var(--text-3);
-}
-
-.sub__draft dd {
-  margin: 0;
-  font-size: 13.5px;
-  overflow-wrap: anywhere;
-}
-
-.sub__notice {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  font-size: 13px;
-  color: var(--text-2);
-}
-
-.sub__notice b {
-  flex: none;
-  padding: 1px 10px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  color: var(--on-accent);
-  background: var(--accent);
-  transform: skewX(-10deg);
-}
-
-.sub__grid {
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-auto-rows: minmax(150px, 1fr);
-  gap: 14px;
-}
-
-.ph {
-  grid-column: span var(--span);
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: 18px 20px;
-  border: 1px dashed var(--line-strong);
-  background: color-mix(in srgb, var(--card) 60%, transparent);
-}
-
-.ph__no {
-  margin-bottom: auto;
-  font-family: var(--font-display);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: var(--text-3);
-}
-
-.ph__title {
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.ph__note {
-  font-size: 12px;
-  color: var(--text-3);
 }
 
 /* ---------- 與轉場同步 ---------- */
@@ -429,12 +515,6 @@ function onBack() {
   to {
     opacity: 1;
     translate: 0 0;
-  }
-}
-
-@media (max-width: 900px) {
-  .ph {
-    grid-column: span 12;
   }
 }
 </style>

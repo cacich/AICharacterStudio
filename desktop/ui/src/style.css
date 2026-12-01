@@ -42,12 +42,15 @@
   --line-strong: rgba(255, 255, 255, 0.22);
   --text: #f3f2ee;
   --text-2: #a6a5a1;
-  --text-3: #6b6a68;
+  /* 小字也要對 --bg、--bg-raise、--card 達 4.5:1，同時比 --text-2 淡一階 */
+  --text-3: #84837f;
   --grid: rgba(255, 255, 255, 0.035);
   --mute-filter: grayscale(1) brightness(0.36) contrast(1.05);
   --ok: #3ecf8e;
   --warn: #f2b84b;
   --bad: #ff6b6b;
+  /* 壓在 --bad 上的文字：深色主題的紅偏亮，用深色字 */
+  --on-bad: #1c0707;
   --lift: 0 34px 60px -28px rgba(0, 0, 0, 0.85);
 }
 
@@ -61,12 +64,13 @@
   --line-strong: rgba(18, 18, 22, 0.34);
   --text: #131315;
   --text-2: #56565b;
-  --text-3: #8b8a87;
+  --text-3: #6a6966;
   --grid: rgba(18, 18, 22, 0.05);
   --mute-filter: grayscale(1) brightness(0.6) contrast(1.05);
   --ok: #1f8f5c;
   --warn: #a96b00;
   --bad: #d23a3a;
+  --on-bad: #ffffff;
   --lift: 0 34px 60px -30px rgba(50, 44, 30, 0.45);
 }
 
@@ -118,6 +122,22 @@ a {
 }
 
 :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* 可拖曳的分隔條（任務監控、參考資源、圖片生成）：鍵盤聚焦時把那條線加粗成主色，才看得出焦點在這裡 */
+.jobs__grip:focus-visible::after,
+.refs__grip:focus-visible::after,
+.gpanel__grip:focus-visible::after {
+  width: 3px;
+  opacity: 1;
+  background: var(--accent);
+}
+
+/* 確認框開啟時由程式聚焦的按鈕（預設的「取消」）不算 :focus-visible，
+   一樣畫出外框，才看得出按 Enter 會按到哪一顆。只限確認框：其他彈窗一開啟焦點是落在關閉鈕上，畫框反而干擾 */
+.confirmation-dialog button:focus:not(:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
@@ -202,10 +222,32 @@ a {
   filter: brightness(1.1);
 }
 
+/* 危險操作：平常就是紅字紅框，滑過填滿。
+   紅字混入一點 --text：淺色主題的 --bad 壓在 --bg 上只有約 4:1，混合後兩個主題都在 4.5:1 以上 */
+.btn--danger {
+  border-color: color-mix(in srgb, var(--bad) 60%, transparent);
+  color: color-mix(in srgb, var(--bad) 85%, var(--text));
+}
+
 .btn--danger:hover:not(:disabled) {
   border-color: var(--bad);
   background: var(--bad);
-  color: #fff;
+  color: var(--on-bad);
+}
+
+/* 實心紅：確認框裡真正執行刪除的那一顆。
+   滑過往 --text 靠（淺色變深、深色變亮），和 --on-bad 的對比只增不減 */
+.btn--danger-solid,
+.btn--danger-solid:hover:not(:disabled) {
+  border-color: var(--bad);
+  background: var(--bad);
+  color: var(--on-bad);
+  font-weight: 700;
+}
+
+.btn--danger-solid:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--bad) 85%, var(--text));
+  background: color-mix(in srgb, var(--bad) 85%, var(--text));
 }
 
 /* 標籤：LoRA、篩選條件等 */

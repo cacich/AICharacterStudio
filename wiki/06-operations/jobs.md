@@ -10,13 +10,15 @@ keywords: [任務監控, 歷史紀錄, 生成進度, 即時預覽, 重現]
 
 ## 入口
 
-`/desktop/#/jobs`；從生成對話右下角進入時是 `/desktop/#/jobs/from-generate/<sessionId>`。
+`/desktop/#/jobs`；從生成對話右下角進入時是 `/desktop/#/jobs/from-generate/<sessionId>`。其他工作區的子頁頂列在有任務執行中或等待中時顯示任務捷徑「執行中 n · 等待 n」（視窗寬 1240px 以下只顯示數字），點下來到這一頁，返回鈕顯示「回到〈來源〉」；在任務監控頁不顯示捷徑。[桌面設定、導覽與圖片檢視](../02-interfaces/settings.md)
 
 ## 使用流程
 
 1. 查看執行中及等待中任務。生成時有當前預覽、步數、估計剩餘時間與節點圖；打開歷史面板可看正在生成和已結束的工作。
-2. 依狀態、任務類型、角色、模型、工作流、LoRA 篩選歷史，點列展開參數、錯誤與輸出。點縮圖可檢視圖片；已刪除的輸出會在畫面下方中央提示「該圖片已被刪除」，約三秒後淡出。
-3. 可取消等待任務、停止執行中任務、訓練中保存 checkpoint，或從歷史重現、重用參數、查看 Console Log。從生成頁來可返回同一對話。
+2. 沒有任務在跑時，主區顯示佇列閒置的提示與「去圖片生成」，歷史面板關著時另有「查看歷史紀錄」。此時若歷史面板開著且有紀錄、頁面寬於 720px，歷史面板自動展寬，主區只留約 340～460px 放提示、系統監控與等待列，分隔條暫時隱藏；任務開始後縮回使用者設定的寬度。
+3. 依狀態、任務類型、角色、模型、工作流、LoRA 篩選歷史，點列展開參數、錯誤與產出。按 Esc 先收起展開的那一列（彈窗、展開的篩選選單、大圖檢視與輸入欄位優先處理 Esc）。點縮圖可檢視圖片；已刪除的產出會在畫面下方中央提示「該圖片已被刪除」，約三秒後淡出。歷史一筆都沒有時顯示「還沒有任務紀錄」；篩選後沒有結果時有「清除篩選」。
+4. 可取消等待任務、停止執行中任務、訓練中保存 checkpoint，或從歷史重現、重用參數、查看 Console Log。「重用參數」與「去圖片生成」以 `travel()` 跳到圖片生成，返回鈕回到任務監控。從生成頁來可返回同一對話。
+5. 節點圖左下角的系統監控可縮小成一條；沒調整過時，視窗寬度在 1600px 以下預設縮小（偏好存在 `jobs-hw`）。底部的連線指示平常是「本機工作站已連線」，與工作站斷線時顯示「連線中斷」，和頂列下方的斷線橫條共用同一個狀態。[跨頁資料同步與驗收](catalog-sync.md)
 
 ## 資料與其他功能的關聯
 
@@ -28,7 +30,7 @@ keywords: [任務監控, 歷史紀錄, 生成進度, 即時預覽, 重現]
 
 ## 程式入口
 
-[JobsView.vue](../../desktop/ui/src/views/JobsView.vue)、[HistoryPanel.vue](../../desktop/ui/src/components/jobs/HistoryPanel.vue)、[NodeGraph.vue](../../desktop/ui/src/components/jobs/NodeGraph.vue)、[catalog.ts](../../desktop/ui/src/data/catalog.ts)、[main.go](../../backend/main.go)、[worker.py](../../backend/worker.py)。
+[JobsView.vue](../../desktop/ui/src/views/JobsView.vue)、[HistoryPanel.vue](../../desktop/ui/src/components/jobs/HistoryPanel.vue)、[JobRow.vue](../../desktop/ui/src/components/jobs/JobRow.vue)、[HwWindow.vue](../../desktop/ui/src/components/jobs/HwWindow.vue)、[NodeGraph.vue](../../desktop/ui/src/components/jobs/NodeGraph.vue)、[FilterMenu.vue](../../desktop/ui/src/shared/components/FilterMenu.vue)、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)（頂列任務捷徑）、[connection.ts](../../desktop/ui/src/data/connection.ts)、[catalog.ts](../../desktop/ui/src/data/catalog.ts)、[main.go](../../backend/main.go)、[worker.py](../../backend/worker.py)。
 
 展開歷史任務的日誌時，每八秒補讀追加內容。今日完成數使用目前日期的午夜為界。
 

@@ -50,6 +50,8 @@ export interface CharactersText {
     newTitle: string
     generate: string
     delete: string
+    /** 收藏鈕右側「⋯」選單的名稱（刪除角色收在裡面） */
+    more: string
     addFav: string
     removeFav: string
     jumps: Record<'assets' | 'lora' | 'train', { label: string; go: string }>
@@ -169,12 +171,13 @@ export const text = defineSection<CharactersText>({
       mixedHint: '不同作品的角色同框的產出',
       addFav: '加入收藏',
       removeFav: '取消收藏',
-      stats: { works: '角色作品', assets: '訓練素材', versions: 'LoRA 版本', snapshots: '資料集快照' },
+      stats: { works: '角色產出', assets: '訓練素材', versions: 'LoRA 版本', snapshots: '資料集快照' },
     },
     file: {
       newTitle: '新增角色',
       generate: '用這個角色生成',
       delete: '刪除角色',
+      more: '更多操作',
       addFav: '加入收藏',
       removeFav: '取消收藏',
       jumps: {
@@ -182,8 +185,8 @@ export const text = defineSection<CharactersText>({
         lora: { label: 'LoRA 版本', go: '查看' },
         train: { label: '資料集快照', go: '訓練' },
       },
-      works: '角色作品',
-      emptyWorks: '這個角色還沒有生成作品。',
+      works: '角色產出',
+      emptyWorks: '這個角色還沒有產出。',
       lora: { title: '生成時自動帶入的 LoRA', none: '不自動帶入', missing: '未安裝', strength: '模型強度', clip: 'CLIP 強度' },
       sections: { basic: '基本設定', appearance: '外觀細節', source: '版權與來源' },
       filled: (n, total) => `已填 ${n} / ${total}`,
@@ -306,12 +309,13 @@ export const text = defineSection<CharactersText>({
       mixedHint: '不同作品的角色同框的产出',
       addFav: '加入收藏',
       removeFav: '取消收藏',
-      stats: { works: '角色作品', assets: '训练素材', versions: 'LoRA 版本', snapshots: '数据集快照' },
+      stats: { works: '角色产出', assets: '训练素材', versions: 'LoRA 版本', snapshots: '数据集快照' },
     },
     file: {
       newTitle: '新增角色',
       generate: '用这个角色生成',
       delete: '删除角色',
+      more: '更多操作',
       addFav: '加入收藏',
       removeFav: '取消收藏',
       jumps: {
@@ -319,8 +323,8 @@ export const text = defineSection<CharactersText>({
         lora: { label: 'LoRA 版本', go: '查看' },
         train: { label: '数据集快照', go: '训练' },
       },
-      works: '角色作品',
-      emptyWorks: '这个角色还没有生成作品。',
+      works: '角色产出',
+      emptyWorks: '这个角色还没有产出。',
       lora: { title: '生成时自动带入的 LoRA', none: '不自动带入', missing: '未安装', strength: '模型强度', clip: 'CLIP 强度' },
       sections: { basic: '基本设定', appearance: '外观细节', source: '版权与来源' },
       filled: (n, total) => `已填 ${n} / ${total}`,
@@ -443,12 +447,13 @@ export const text = defineSection<CharactersText>({
       mixedHint: 'Group scenes with characters from different works',
       addFav: 'Add to favorites',
       removeFav: 'Remove from favorites',
-      stats: { works: 'Works', assets: 'Training assets', versions: 'LoRA versions', snapshots: 'Snapshots' },
+      stats: { works: 'Outputs', assets: 'Training assets', versions: 'LoRA versions', snapshots: 'Snapshots' },
     },
     file: {
       newTitle: 'New character',
       generate: 'Generate with this character',
       delete: 'Delete character',
+      more: 'More actions',
       addFav: 'Add to favorites',
       removeFav: 'Remove from favorites',
       jumps: {
@@ -456,7 +461,7 @@ export const text = defineSection<CharactersText>({
         lora: { label: 'LoRA versions', go: 'View' },
         train: { label: 'Dataset snapshots', go: 'Train' },
       },
-      works: 'Character artwork',
+      works: 'Character outputs',
       emptyWorks: 'No images generated for this character yet.',
       lora: { title: 'Default generation LoRA', none: 'None', missing: 'Not installed', strength: 'Model strength', clip: 'CLIP strength' },
       sections: { basic: 'Basics', appearance: 'Appearance', source: 'Rights & sources' },
@@ -580,12 +585,13 @@ export const text = defineSection<CharactersText>({
       mixedHint: '別作品のキャラクターが並ぶ集合シーン',
       addFav: 'お気に入りに追加',
       removeFav: 'お気に入りから外す',
-      stats: { works: '作品', assets: '学習素材', versions: 'LoRA バージョン', snapshots: 'スナップショット' },
+      stats: { works: '生成物', assets: '学習素材', versions: 'LoRA バージョン', snapshots: 'スナップショット' },
     },
     file: {
       newTitle: 'キャラクターを追加',
       generate: 'このキャラクターで生成',
       delete: 'キャラクターを削除',
+      more: 'その他の操作',
       addFav: 'お気に入りに追加',
       removeFav: 'お気に入りから外す',
       jumps: {
@@ -593,8 +599,8 @@ export const text = defineSection<CharactersText>({
         lora: { label: 'LoRA バージョン', go: '見る' },
         train: { label: 'データセットスナップショット', go: '学習' },
       },
-      works: 'キャラクター作品',
-      emptyWorks: 'このキャラクターの生成作品はまだありません。',
+      works: 'キャラクターの生成物',
+      emptyWorks: 'このキャラクターの生成物はまだありません。',
       lora: { title: '生成時のデフォルト LoRA', none: '使用しない', missing: '未インストール', strength: 'モデル強度', clip: 'CLIP 強度' },
       sections: { basic: '基本設定', appearance: '外見の詳細', source: '権利と出典' },
       filled: (n, total) => `${n} / ${total} 入力済み`,

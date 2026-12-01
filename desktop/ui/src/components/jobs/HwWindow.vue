@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { usePersisted } from '../../composables/usePersisted'
+import { connection } from '../../data/connection'
 import { HARDWARE } from '../../data/jobsStore'
 import { messages } from '../../i18n'
+import { text as connectionText } from '../../i18n/sections/connection'
 
 const props = defineProps<{
   /** 近期使用率（百分比），由舊到新 */
@@ -15,7 +17,8 @@ const props = defineProps<{
 const m = messages
 
 // 固定在節點圖左下角，只記住展開或縮小
-const ui = usePersisted('jobs-hw', { min: window.innerWidth < 1280 })
+// 沒調整過的話，只有寬螢幕才預設展開：1366 這類寬度展開會蓋住節點圖左側，先收成一條
+const ui = usePersisted('jobs-hw', { min: window.innerWidth < 1600 })
 
 const last = (series: number[]) => series[series.length - 1] ?? 0
 const gpuNow = computed(() => Math.round(last(props.gpu)))
@@ -134,7 +137,7 @@ const vramLine = computed(() => sparkline(props.vram))
       </dl>
 
       <footer class="hw__foot">
-        <span class="hw__conn"><i />{{ m.jobs.connected }}</span>
+        <span class="hw__conn" :class="{ 'is-off': !connection.online }"><i />{{ connection.online ? m.jobs.connected : connectionText.offline }}</span>
         <a href="http://127.0.0.1:8189/" target="_blank" rel="noreferrer">
           {{ m.jobs.openComfy }}
           <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.4">
@@ -478,6 +481,17 @@ const vramLine = computed(() => sparkline(props.vram))
   border-radius: 50%;
   background: var(--ok);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent);
+}
+
+/* 與工作站斷線：和頂列下方的斷線橫條同一個狀態 */
+.hw__conn.is-off {
+  font-weight: 700;
+  color: var(--bad);
+}
+
+.hw__conn.is-off i {
+  background: var(--bad);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 22%, transparent);
 }
 
 .hw__foot a {

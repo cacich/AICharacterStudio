@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "check:dialogs": "node scripts/check-dialogs.mjs",
-    "prebuild": "npm run check:dialogs",
+    "check:styles": "node scripts/check-styles.mjs",
+    "prebuild": "npm run check:dialogs && npm run check:styles",
     "build": "vite build --mode prototype && vite build --emptyOutDir false",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit"

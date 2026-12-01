@@ -6,6 +6,8 @@ import { text } from '../../i18n/sections/generate'
 import { artwork } from '../refs/art'
 import { genUi } from './genUi'
 import { TASK_ICON } from './taskIcons'
+import { text as et } from '../../i18n/sections/empty'
+import EmptyState from '../../shared/components/EmptyState.vue'
 
 const emit = defineEmits<{
   /** 回到新對話畫面 */
@@ -157,7 +159,12 @@ watch(q, () => (genUi.renaming = null))
         </ul>
       </section>
 
-      <p v-if="!groups.length" class="gses__empty">{{ t.sessions.empty }}</p>
+      <!-- 一場對話都沒有（上方已有「新對話」）；有對話但搜尋不到：清除搜尋。
+           標題用 h4，避開分組標題 .gses__list h3 的黏頂樣式 -->
+      <EmptyState v-if="!state.sessions.length" compact :level="4" :title="et.sessions.title" />
+      <EmptyState v-else-if="!groups.length" compact :level="4" :title="t.sessions.empty">
+        <button class="btn" type="button" @click="q = ''"><span>{{ et.clearSearch }}</span></button>
+      </EmptyState>
     </nav>
   </div>
 </template>
@@ -406,13 +413,6 @@ watch(q, () => (genUi.renaming = null))
   border-color: var(--bad);
   background: var(--bad);
   color: #fff;
-}
-
-.gses__empty {
-  padding: 50px 12px;
-  font-size: 13px;
-  text-align: center;
-  color: var(--text-2);
 }
 
 @media (max-width: 900px) {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AnnotationColorPicker from './AnnotationColorPicker.vue'
+import { text as sectionText } from '../i18n/sections/generate'
 
 const props = defineProps<{ src: string; file: string; saveLabel: string; save: (file: File) => Promise<void>
   /** 另外提供「轉成遮罩重繪」與「標記交給 Gemini」；由父層接手後續流程 */
@@ -9,6 +10,7 @@ const emit = defineEmits<{ cancel: []; saved: []; busy: [value: boolean] }>()
 type Tool = 'pen' | 'ellipse' | 'text'
 type Point = { x: number; y: number }
 type Mark = { tool: Tool; points: Point[]; color: string; width: number; text: string }
+const t = sectionText
 const canvas = ref<HTMLCanvasElement>()
 const toolbar = ref<HTMLFieldSetElement>()
 const base = new Image()
@@ -48,7 +50,7 @@ onMounted(async () => {
     canvas.value.height = base.naturalHeight
     ready.value = true
     paint()
-  } catch { error.value = '無法讀取原圖，請重新開啟圖片。' }
+  } catch { error.value = t.value.annotate.readFailed }
 })
 onBeforeUnmount(() => dialog?.removeEventListener('keydown', shortcut))
 
@@ -99,13 +101,13 @@ function sampleColor(surface: HTMLCanvasElement, location: Point) {
   try {
     const pixel = surface.getContext('2d')!.getImageData(x, y, 1, 1).data
     if (!pixel[3]) {
-      error.value = '此處完全透明，請點選有顏色的位置。'
+      error.value = t.value.annotate.transparent
       return
     }
     color.value = '#' + Array.from(pixel.subarray(0, 3), value => value.toString(16).padStart(2, '0')).join('')
     sampling.value = false
   } catch {
-    error.value = '無法讀取這張圖片的像素，請手動選色。'
+    error.value = t.value.annotate.pixelsFailed
     sampling.value = false
   }
 }
@@ -125,7 +127,7 @@ function start(event: PointerEvent) {
     sampleColor(surface, point(event))
     return
   }
-  if (tool.value === 'text' && !label.value.trim()) { error.value = '請輸入文字，再點選圖片上的位置。'; return }
+  if (tool.value === 'text' && !label.value.trim()) { error.value = t.value.annotate.needText; return }
   pointer = event.pointerId
   surface.setPointerCapture(pointer)
   active = { tool: tool.value, points: [point(event)], color: color.value, width: width.value * surface.width / surface.getBoundingClientRect().width, text: label.value.trim() }
@@ -198,7 +200,7 @@ function maskFile() {
   }
   return new Promise<File>((resolve, reject) => surface.toBlob(result => result
     ? resolve(new File([result], props.file.replace(/\.[^.]+$/, '').replace(/-標記$/, '') + '-重繪遮罩.png', { type: 'image/png' }))
-    : reject(Error('無法輸出遮罩')), 'image/png'))
+    : reject(Error(t.value.annotate.maskFailed)), 'image/png'))
 }
 
 async function toMask() {
@@ -214,7 +216,7 @@ async function toMask() {
 async function toHandoff() {
   if (!props.convert || !count.value || !canvas.value || busy.value || active) return
   try {
-    const blob = await new Promise<Blob>((resolve, reject) => canvas.value!.toBlob(result => result ? resolve(result) : reject(Error('無法輸出標記圖')), 'image/png'))
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.value!.toBlob(result => result ? resolve(result) : reject(Error(t.value.annotate.markedFailed)), 'image/png'))
     props.convert.handoff(new File([blob], props.file.replace(/\.[^.]+$/, '').replace(/-標記$/, '') + '-標記.png', { type: 'image/png' }))
   } catch (e) { error.value = e instanceof Error ? e.message : String(e) }
 }
@@ -224,7 +226,7 @@ async function save() {
   busy.value = true
   emit('busy', true)
   try {
-    const blob = await new Promise<Blob>((resolve, reject) => canvas.value!.toBlob(result => result ? resolve(result) : reject(Error('無法輸出標記圖')), 'image/png'))
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.value!.toBlob(result => result ? resolve(result) : reject(Error(t.value.annotate.markedFailed)), 'image/png'))
     const name = props.file.replace(/\.[^.]+$/, '').replace(/-標記$/, '') + '-標記.png'
     await props.save(new File([blob], name, { type: 'image/png' }))
     emit('saved')
@@ -235,22 +237,22 @@ async function save() {
 
 <template>
   <div class="editor-stage">
-    <canvas ref="canvas" v-show="ready" :class="{ sampling }" tabindex="-1" aria-label="圖片標記畫布" @keydown.esc="cancelSampling" @pointerdown.prevent="start" @pointermove="move" @pointerup="finish" @lostpointercapture="release" @pointercancel="release" />
+    <canvas ref="canvas" v-show="ready" :class="{ sampling }" tabindex="-1" :aria-label="t.annotate.canvas" @keydown.esc="cancelSampling" @pointerdown.prevent="start" @pointermove="move" @pointerup="finish" @lostpointercapture="release" @pointercancel="release" />
   </div>
   <p v-if="error" role="alert">{{ error }}</p>
-  <fieldset ref="toolbar" class="tools" aria-label="圖片標記工具" :disabled="busy" @keydown.esc="cancelSampling">
-    <button v-for="choice in (['pen', 'ellipse', 'text'] as const)" :key="choice" type="button" :aria-pressed="!sampling && choice === tool" @click="sampling = false; tool = choice">{{ {pen:'畫筆', ellipse:'畫圈', text:'文字'}[choice] }}</button>
-    <input v-if="tool === 'text'" v-model="label" aria-label="標記文字" placeholder="輸入文字後點圖放置" @keydown.enter.stop.prevent />
+  <fieldset ref="toolbar" class="tools" :aria-label="t.annotate.tools" :disabled="busy" @keydown.esc="cancelSampling">
+    <button v-for="choice in (['pen', 'ellipse', 'text'] as const)" :key="choice" type="button" :aria-pressed="!sampling && choice === tool" @click="sampling = false; tool = choice">{{ t.annotate.toolNames[choice] }}</button>
+    <input v-if="tool === 'text'" v-model="label" :aria-label="t.annotate.label" :placeholder="t.annotate.labelPlaceholder" @keydown.enter.stop.prevent />
     <AnnotationColorPicker v-model="color" :sampling="sampling" @sample="beginSampling" @cancel-sample="sampling = false" />
-    <label>粗細 <input type="range" min="1" max="12" v-model.number="width" aria-label="筆畫粗細" /></label>
-    <button type="button" :disabled="count === 0" @click="undo(-1)">復原</button>
-    <button type="button" :disabled="count === total" @click="undo(1)">重做</button>
+    <label>{{ t.annotate.width }} <input type="range" min="1" max="12" v-model.number="width" :aria-label="t.annotate.widthLabel" /></label>
+    <button type="button" :disabled="count === 0" @click="undo(-1)">{{ t.annotate.undo }}</button>
+    <button type="button" :disabled="count === total" @click="undo(1)">{{ t.annotate.redo }}</button>
     <template v-if="convert">
-      <button type="button" :disabled="!ready || !maskable" title="畫筆與畫圈的範圍轉成遮罩，開到手動配方用 Anima 局部重繪" @click="toMask">轉成遮罩重繪</button>
-      <button type="button" :disabled="!ready || !count" title="把標記副本和提示詞範本交給 Gemini 修改" @click="toHandoff">標記交給 Gemini</button>
+      <button type="button" :disabled="!ready || !maskable" :title="t.annotate.toMaskHint" @click="toMask">{{ t.annotate.toMask }}</button>
+      <button type="button" :disabled="!ready || !count" :title="t.annotate.handoffHint" @click="toHandoff">{{ t.annotate.handoff }}</button>
     </template>
-    <button type="button" @click="emit('cancel')">取消</button>
-    <button class="save" type="button" :disabled="!ready || !count" @click="save">{{ busy ? '儲存中…' : saveLabel }}</button>
+    <button type="button" @click="emit('cancel')">{{ t.annotate.cancel }}</button>
+    <button class="save" type="button" :disabled="!ready || !count" @click="save">{{ busy ? t.annotate.saving : saveLabel }}</button>
   </fieldset>
 </template>
 

@@ -114,14 +114,16 @@ export function notify(text: string) {
   toastTimer = window.setTimeout(() => (genUi.toast = ''), 1900)
 }
 
-/** 收起最上面的一層；有收起就回傳 true（Esc 用） */
+/**
+ * 收起最上面的一層；有收起就回傳 true（Esc 用）。
+ * 刪除對話的確認框是原生 <dialog>，Esc 由它自己的 cancel 事件經 closeDialog() 收起，不在這裡處理。
+ */
 export function dismissTop() {
   if (genUi.menu) genUi.menu = null
   else if (genUi.setup) closeSetup()
   else if (genUi.picker) closePicker()
   else if (genUi.characters) closeCharacters()
   else if (genUi.lightbox) genUi.lightbox = null
-  else if (genUi.removing) genUi.removing = null
   else if (genUi.renaming) genUi.renaming = null
   else if (genUi.task) genUi.task = null
   else if (genUi.drawer) genUi.drawer = null

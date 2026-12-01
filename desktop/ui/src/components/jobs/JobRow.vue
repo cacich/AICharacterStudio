@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { travel } from '../../composables/subRoute'
 import {live} from '../../data/workstation'
 import OutputViewer, { type ViewerImage } from '../OutputViewer.vue'
 import {fail, imageUrl, row} from '../../data/production'
@@ -157,7 +158,7 @@ function reuse() {
     positive: job.prompt,
     negative:live?row(job.id)?.data.negative||'':'',
   }
-  location.hash = '#/generate'
+  travel(['generate'], m.value.features.jobs.title)
 }
 
 function onKey(e: KeyboardEvent) {
@@ -422,6 +423,9 @@ function onKey(e: KeyboardEvent) {
 .jrow__link {
   max-width: 100%;
   min-width: 0;
+  /* 文字只有一行高，上下各多 3px 的可點範圍（不改變列高） */
+  margin-block: -3px;
+  padding-block: 3px;
   overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;

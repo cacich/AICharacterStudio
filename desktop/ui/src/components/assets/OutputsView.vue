@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '../../shared/assetTiles.css'
 import OutputViewer from '../OutputViewer.vue'
 import { live } from '../../data/workstation'
 import AssetDetailsPanel from "./AssetDetailsPanel.vue"
@@ -6,7 +7,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { handoff } from '../../data/handoff'
 import { OUTPUT_STATES, useAssetsStore, type OutputBatch, type OutputImage, type OutputState } from '../../data/assetsStore'
 import { messages } from '../../i18n'
-import FilterMenu from '../jobs/FilterMenu.vue'
+import FilterMenu from '../../shared/components/FilterMenu.vue'
 import { timestamp } from '../jobs/format'
 import { fail } from '../../data/production'
 import AssetThumbnail from './AssetThumbnail.vue'
@@ -15,11 +16,15 @@ import AssetConfirm from './AssetConfirm.vue'
 import CullMode from './CullMode.vue'
 import AssetMoveDialog from './AssetMoveDialog.vue'
 import type { PickItem } from './CharacterPicker.vue'
-import { owner, rows } from '../../data/production'
+import { owner, row, rows } from '../../data/production'
 import { CHARACTERS } from '../../data/assetsStore'
 import { useCharactersStore } from '../../data/charactersStore'
 import { usePersisted } from '../../composables/usePersisted'
 import { text as tt } from '../../i18n/sections/training'
+import { text as nav } from '../../i18n/sections/nav'
+import { travel } from '../../composables/subRoute'
+import { text as et } from '../../i18n/sections/empty'
+import EmptyState from '../../shared/components/EmptyState.vue'
 
 const props = defineProps<{
   /** 目前是否在挑片模式（由網址決定） */
@@ -235,12 +240,19 @@ function reuse(item: Item) {
     positive: item.batch.prompt,
     negative: item.batch.negative,
   }
-  location.hash = '#/generate'
+  travel(['generate'], m.value.assets.hub.outputs.title)
 }
 
 function addToTraining(image: OutputImage) {
   promote(image)
   emit('notify', m.value.assets.panel.promotedToast)
+}
+
+/** 到訓練素材看這張產出加入後的那一張：切到同一個角色並選中它，返回鈕會回到這裡 */
+function viewInTraining(item: Item) {
+  handoff.assetsCharacter = live ? owner(item.image.id) : item.batch.character
+  handoff.assetsFocus = live ? (row(item.image.id)?.data.promoted ?? null) : `asset-p-${item.image.id}`
+  travel(['assets', 'training'], m.value.assets.hub.outputs.title)
 }
 
 /* ---------- 挑片 ---------- */
@@ -348,6 +360,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </button>
           <i class="ao__sep" />
           <FilterMenu v-for="key in MENUS" :key="key" v-model="filters[key]" anchored :label="m.assets.filters[key]" :options="menuOptions[key]" />
+          <!-- 待刪除：先累積，確定後一次清空。排在篩選列右側，不蓋在圖上 -->
+          <div v-if="trash.length" class="abar abar--inline is-danger">
+            <b>{{ m.assets.trashBar(trash.length) }}</b>
+            <button class="btn" type="button" @click="restoreAll"><span>{{ m.assets.restoreAll }}</span></button>
+            <button class="btn btn--danger-solid" type="button" @click="confirmTrash"><span>{{ m.assets.emptyTrash }}</span></button>
+          </div>
         </div>
 
         <div v-if="hasFilters" class="ao__row ao__row--active">
@@ -413,20 +431,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </div>
         </div>
 
-        <div v-if="!filtered.length" class="ao__empty">
-          <h3>{{ m.assets.empty }}</h3>
-          <p>{{ m.assets.emptyHint }}</p>
-        </div>
+        <!-- 一張產出都沒有：引導去生成；有產出但都被篩掉：清除搜尋與篩選 -->
+        <EmptyState v-if="!items.length" :title="et.outputs.title" :hint="et.outputs.hint">
+          <button class="btn btn--solid" type="button" @click="travel(['generate'], m.assets.hub.outputs.title)"><span>{{ et.goGenerate }}</span></button>
+        </EmptyState>
+        <EmptyState v-else-if="!filtered.length" :title="m.assets.empty" :hint="m.assets.emptyHint">
+          <button class="btn" type="button" @click="clearFilters"><span>{{ et.clearFilters }}</span></button>
+        </EmptyState>
       </div>
 
-      <!-- 待刪除：先累積，確定後一次清空 -->
-      <Transition name="abar">
-        <div v-if="trash.length" class="abar is-danger">
-          <b>{{ m.assets.trashBar(trash.length) }}</b>
-          <button class="btn" type="button" @click="restoreAll"><span>{{ m.assets.restoreAll }}</span></button>
-          <button class="btn abar__go" type="button" @click="confirmTrash"><span>{{ m.assets.emptyTrash }}</span></button>
-        </div>
-      </Transition>
     </div>
 
     <!-- 右側：選中的圖與生成參數 -->
@@ -473,8 +486,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </div>
 
         <div class="ao__panelbtns">
-          <button class="btn btn--solid" type="button" :disabled="selected.image.promoted" @click="addToTraining(selected.image)">
-            <span>{{ selected.image.promoted ? m.assets.panel.promoted : m.assets.panel.promote }}</span>
+          <!-- 已加入之後，這顆按鈕變成前往訓練素材的入口 -->
+          <button v-if="selected.image.promoted" class="btn ao__promoted" type="button" :title="m.assets.panel.promoted" @click="viewInTraining(selected)">
+            <span>
+              <svg viewBox="0 0 14 14" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 7.500 5.500 11 12 3.500" /></svg>
+              {{ nav.viewInTraining }}
+              <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 6h7.5M6.5 2.5 10 6 6.5 9.500" /></svg>
+            </span>
+          </button>
+          <button v-else class="btn btn--solid" type="button" @click="addToTraining(selected.image)">
+            <span>{{ m.assets.panel.promote }}</span>
           </button>
           <button class="btn" type="button" @click="reuse(selected)">
             <span>
@@ -497,7 +518,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <div class="ao__batchmeta">{{ timestamp(selected.batch.createdAt) }} · {{ m.assets.batch.images(selected.batch.images.length) }}</div>
         <div class="ao__batchbtns">
           <button class="btn" type="button" @click="startCull(selected.batch.images)"><span>{{ m.assets.batch.cull }}</span></button>
-          <button class="btn btn--danger" type="button" :disabled="!selected.batch.images.some(image => image.state === 'new')" @click="dropRest(selected.batch)"><span>{{ m.assets.batch.dropRest }}</span></button>
+          <button class="btn" type="button" :disabled="!selected.batch.images.some(image => image.state === 'new')" @click="dropRest(selected.batch)"><span>{{ m.assets.batch.dropRest }}</span></button>
           <button class="btn" type="button" @click="movingBatch = selected.batch"><span>{{ tt.move.outputsOpen }}</span></button>
         </div>
         <p v-if="selected.batch.loras.length" class="ao__loras">
@@ -590,6 +611,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   color: var(--text-2);
 }
 
+/* 已加入訓練素材：主色外框，和還沒加入時的實心鈕區分 */
+.ao__promoted {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .ao__delete-mode[aria-pressed="true"] { background: var(--bad); border-color: var(--bad); color: white }
 .output-wall[data-delete-mode] .otile.is-trash { outline: 2px solid var(--bad); outline-offset: -2px }
 .ao__cull {
@@ -680,150 +707,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   gap: 0;
 }
 
-/* ---------- 縮圖 ---------- */
-.otile {
-  position: relative;
-  min-width: 0;
-  aspect-ratio: 1;
-  overflow: hidden;
-  outline: 0 solid var(--accent);
-  background: var(--card);
-  transition: outline-width 0.12s;
-}
-
-.otile__open {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
-
-.otile__open:focus-visible {
-  outline-offset: -3px;
-}
-
-.otile__open i, .ttile .otile__open img {
-  position: absolute;
-  inset: 0;
-  transition:
-    scale 0.5s var(--ease-out),
-    filter 0.2s;
-}
-
-.otile:hover .otile__open i, .ttile:hover .otile__open img {
-  scale: 1.05;
-}
-
-.otile.is-selected {
-  z-index: 1;
-  outline-width: 3px;
-}
-
-.otile.is-keep {
-  box-shadow: inset 0 -4px 0 var(--ok);
-}
-
-/* 待刪除：變暗變灰，一眼看得出來要丟 */
-.otile.is-trash .otile__open i {
-  filter: grayscale(0.9) brightness(0.5);
-}
-
-.otile__state {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  padding: 0 9px;
-  font-size: 11.5px;
-  font-weight: 700;
-  line-height: 20px;
-  color: #fff;
-  background: var(--ok);
-  pointer-events: none;
-}
-
-.otile.is-trash .otile__state {
-  background: var(--bad);
-}
-
-.otile__promoted {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  color: var(--on-accent);
-  background: var(--accent);
-  pointer-events: none;
-}
-
-.otile__quick {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  display: flex;
-  gap: 3px;
-}
-
-.otile__quick button {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  color: #fff;
-  background: rgba(8, 8, 12, 0.6);
-  opacity: 0;
-  transition:
-    opacity 0.15s,
-    background-color 0.15s,
-    color 0.15s;
-}
-
-.otile:hover .otile__quick button,
-.otile__quick button:focus-visible,
-.otile.is-fav .otile__quick .is-star {
-  opacity: 1;
-}
-
-.otile__quick .is-keep:hover,
-.otile__quick .is-keep[aria-pressed='true'] {
-  background: var(--ok);
-}
-
-.otile__quick .is-trash:hover,
-.otile__quick .is-trash[aria-pressed='true'] {
-  background: var(--bad);
-}
-
-.otile__quick .is-star:hover {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.otile.is-fav .otile__quick .is-star {
-  color: #ffd257;
-}
-
-.ao__empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 90px 20px;
-  text-align: center;
-}
-
-.ao__empty h3 {
-  font-size: 22px;
-  font-weight: 900;
-  transform: skewX(-10deg);
-}
-
-.ao__empty p {
-  font-size: 13px;
-  color: var(--text-2);
-}
-
 /* ---------- 底部浮動列（待刪除、批次操作共用） ---------- */
 .abar {
   position: absolute;
@@ -849,6 +732,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   border-color: var(--bad);
 }
 
+/* 排在篩選列裡的版本（我的產出的待刪除）：不浮在圖上，靠右、和篩選鈕同高 */
+.abar.abar--inline {
+  position: static;
+  width: auto;
+  max-width: none;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  gap: 6px;
+  background: none;
+  box-shadow: none;
+  translate: none;
+}
+
+.abar--inline > b {
+  margin-right: 4px;
+  font-size: 13px;
+}
+
+.abar--inline .btn {
+  height: 30px;
+  font-size: 12.5px;
+}
+
 .abar > b {
   margin-right: 8px;
   font-size: 14.5px;
@@ -871,18 +778,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   margin: 0 4px;
   background: var(--line-strong);
   transform: skewX(-10deg);
-}
-
-.abar .abar__go {
-  border-color: var(--bad);
-  background: var(--bad);
-  color: #fff;
-  font-weight: 700;
-}
-
-.abar .abar__go:hover:not(:disabled) {
-  color: #fff;
-  filter: brightness(1.1);
 }
 
 .abar-enter-active,

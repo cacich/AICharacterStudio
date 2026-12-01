@@ -18,7 +18,8 @@ keywords: [轉場, 動畫, 動態效果, 精簡動態, 跟隨系統]
 | --- | --- |
 | [首頁背景](lobby-background.md) | 啟用背景取色時，圖片與入口卡片底色共用 `base` 時長線性淡換。精簡動態下兩者直接切換，停留時間仍依背景設定。拖曳材質滑桿時卡面即時更新。 |
 | [首頁只看背景](lobby-presentation.md) | 標題故障消失、工具列淡出，入口卡片收成一條線再收成一點，最後背景蓋層淡去；返回時倒放。精簡動態直接切換。 |
-| 功能大廳 → 功能 | 滑鼠移入卡片時，其他入口淡至 55% 不透明度。點選後，卡片四條邊線延伸到整個畫面，平行四邊形放大蓋滿畫面，功能名稱同時移到頂列標題的位置，接著子頁內容依序浮上。回首頁時整段倒放。 |
+| 功能大廳 → 功能 | 滑鼠移入卡片時，其他入口淡至 55% 不透明度。點選後，卡片四條邊線延伸到整個畫面，平行四邊形放大蓋滿畫面，功能名稱同時移到頂列標題的位置，接著子頁內容依序浮上。回首頁時整段倒放。同一個分頁第二次以後進入同一個功能，邊線改用 `fast`、放大改用 `slide`（第一次是 `base`＋`move`）。不是用滑鼠點進來（例如直接改網址）而入口排在畫面外時，先把入口捲到畫面中間再開始轉場。 |
+| 功能大廳的入口列 | 入口放不下時，按兩端的箭頭、左右方向鍵或滾輪，入口列以平滑捲動移動一張卡的距離；精簡動態直接跳到定位。 |
 | 功能之間直接跳轉（例如「帶入圖片生成」） | 舊內容往上淡出，新內容由下浮上。 |
 | 進出第三層 | 頂列標題換成項目名稱：舊字往上淡出，新字由下浮上。 |
 | 角色陣容 ↔ 角色檔案 | 被點的立繪條展開成檔案左側的立繪欄，其餘立繪條往兩邊滑出，右側表單晚一拍浮上。返回時反向播放。 |
@@ -50,9 +51,17 @@ keywords: [轉場, 動畫, 動態效果, 精簡動態, 跟隨系統]
 
 桌面以 `showModal()` 開啟的視窗統一由 [closeDialog()](../../desktop/ui/src/composables/motion.ts) 關閉，涵蓋背景選圖、錯誤詳情、大圖檢視、換角、匯入參考作品、試產選圖、AI 填寫、立繪取景、匯入素材及移動素材或產出。完整動態會從當前畫面收攏並淡出 260 毫秒，期間仍是模態視窗，會擋住後方操作。退場中的重複關閉只採用第一次。收攏完成後才呼叫原生 `close()`、回傳結果或卸載元件。精簡動態立即完成這些步驟。
 
-進場樣式在 [style.css](../../desktop/ui/src/style.css) 的 `dialog:modal`。元件攔截原生 `cancel` 事件，再依目前操作決定要返回內層或呼叫 `closeDialog()`。例如在服裝庫按 Esc 會回到換角表單，在大圖標記中按 Esc 會回到檢視器。[背景選圖](background-picker.md)的遮罩、Esc、取消與成功套用都交給同一個關閉入口。頁面的返回快捷鍵以 `escapeOwnedByOverlay()` 將 Esc 優先交給彈窗或已展開的 Popover。
+進場樣式在 [style.css](../../desktop/ui/src/style.css) 的 `dialog:modal`。元件攔截原生 `cancel` 事件，再依目前操作決定要返回內層或呼叫 `closeDialog()`。例如在服裝庫按 Esc 會回到換角表單，在大圖標記中按 Esc 會回到檢視器。[背景選圖](background-picker.md)的遮罩、Esc、取消與成功套用都交給同一個關閉入口。
 
-工作流、角色、素材及清空待刪除使用同一個[確認框](../../desktop/ui/src/components/ConfirmationDialog.vue)，預設聚焦取消。Esc、取消、點擊框外及按下確認都經過 `closeDialog()`，只有確認會在退場後執行操作。資料集快照與重繪遮罩也使用這個共用退場函式。送出期間會等待寫入，成功後才收起並交回結果，失敗時留在原視窗。設定抽屜、工作流匯入及生成頁選圖面板使用各自的 Vue 轉場。
+頁面層的 Esc 依 [escape.ts](../../desktop/ui/src/composables/escape.ts) 的順序讓出：
+
+1. 彈窗（`dialog:modal`）或已展開的 Popover 自己處理。
+2. 游標在輸入欄位（input、textarea、select、contenteditable，且不在 `[aria-modal="true"]` 的自繪模態面板裡）時，`escapeInField()` 成立，Esc 只離開欄位。App 在冒泡階段呼叫 `leaveFieldOnEscape()` 讓欄位失焦；欄位自己處理過（`defaultPrevented`，例如取消改名）就不動它；搜尋框有內容時先由瀏覽器清空並保留游標。
+3. 其餘情況才交給頁面。各功能以 `escapeOwnedByOverlay()` 判斷前兩種情況，由內而外逐層收起（關詳情、收起展開的列、回上一層），收到該功能的清單頁為止。
+
+Esc 不會離開工作區。App 的 `onKeydown` 只負責收起「只看背景」與設定面板；回大廳或換功能用頂列的返回鈕、切換工作區選單或首頁鈕。[桌面設定、導覽與圖片檢視](settings.md)
+
+工作流、角色、素材、清空待刪除、刪除對話、刪除 LoRA 及離開訓練工作台使用同一個[確認框](../../desktop/ui/src/components/ConfirmationDialog.vue)，預設聚焦取消，由程式聚焦的按鈕也顯示焦點外框。危險操作的確認鈕使用實心的 `.btn--danger-solid`。Esc、取消、點擊框外及按下確認都經過 `closeDialog()`，只有確認會在退場後執行操作。確認框由 Esc 開出時（例如角色檔案有未儲存的變更時按 Esc 離開），會等這一下按鍵處理完才 `showModal()`（`escapeHeld()` 成立時晚一拍開啟），否則瀏覽器會把同一下 Esc 當成要關掉剛開的確認框。資料集快照與重繪遮罩也使用這個共用退場函式。送出期間會等待寫入，成功後才收起並交回結果，失敗時留在原視窗。設定抽屜、工作流匯入及生成頁選圖面板使用各自的 Vue 轉場。
 
 ## 新增桌面彈窗
 
@@ -73,4 +82,4 @@ keywords: [轉場, 動畫, 動態效果, 精簡動態, 跟隨系統]
 
 ## 程式入口
 
-[motion.ts](../../desktop/ui/src/composables/motion.ts)、[lobbyPresentation.ts](../../desktop/ui/src/composables/lobbyPresentation.ts)、[useSettings.ts](../../desktop/ui/src/composables/useSettings.ts)、[App.vue](../../desktop/ui/src/App.vue)、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)、[CharactersView.vue](../../desktop/ui/src/views/CharactersView.vue)、[LoraView.vue](../../desktop/ui/src/views/LoraView.vue)、[WorkflowsView.vue](../../desktop/ui/src/views/WorkflowsView.vue)、[AssetsView.vue](../../desktop/ui/src/views/AssetsView.vue)、[flip.ts](../../desktop/ui/src/components/generate/flip.ts)、[style.css](../../desktop/ui/src/style.css)、[escape.ts](../../desktop/ui/src/composables/escape.ts)、[UiSelect.vue](../../desktop/ui/src/shared/components/UiSelect.vue)。
+[motion.ts](../../desktop/ui/src/composables/motion.ts)、[lobbyPresentation.ts](../../desktop/ui/src/composables/lobbyPresentation.ts)、[useSettings.ts](../../desktop/ui/src/composables/useSettings.ts)、[App.vue](../../desktop/ui/src/App.vue)、[LobbyView.vue](../../desktop/ui/src/components/LobbyView.vue)、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)、[ConfirmationDialog.vue](../../desktop/ui/src/components/ConfirmationDialog.vue)、[CharactersView.vue](../../desktop/ui/src/views/CharactersView.vue)、[LoraView.vue](../../desktop/ui/src/views/LoraView.vue)、[WorkflowsView.vue](../../desktop/ui/src/views/WorkflowsView.vue)、[AssetsView.vue](../../desktop/ui/src/views/AssetsView.vue)、[flip.ts](../../desktop/ui/src/components/generate/flip.ts)、[style.css](../../desktop/ui/src/style.css)、[escape.ts](../../desktop/ui/src/composables/escape.ts)、[UiSelect.vue](../../desktop/ui/src/shared/components/UiSelect.vue)。

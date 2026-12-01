@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, reactive, t
 import type { RefArt, RefWorkflow } from '../../data/refsStore'
 import { messages } from '../../i18n'
 import { artwork } from './art'
+import { text as emptyText } from '../../i18n/sections/empty'
+import EmptyState from '../../shared/components/EmptyState.vue'
 
 export interface WallGroup {
   key: string
@@ -22,11 +24,27 @@ const props = defineProps<{
   rowHeight: number
   selected: string | null
   workflows: RefWorkflow[]
+  /** 篩選前的作品總數：0 表示還沒有任何作品（不是被篩掉） */
+  total: number
+  /** 能不能從畫面直接新增作品（實際資料才有） */
+  canAdd?: boolean
 }>()
 
-const emit = defineEmits<{ select: [art: RefArt]; fav: [art: RefArt]; copy: [art: RefArt]; group: [key: string] }>()
+const emit = defineEmits<{
+  select: [art: RefArt]
+  fav: [art: RefArt]
+  copy: [art: RefArt]
+  group: [key: string]
+  /** 空狀態：清除搜尋、篩選與資料夾 */
+  clear: []
+  /** 空狀態：開啟新增參考 */
+  add: []
+  /** 空狀態：打開來源資料夾選單 */
+  source: []
+}>()
 
 const m = messages
+const et = emptyText
 import { wallRows } from './wallRows'
 
 /* ---------- 等高排列：每列塞到滿寬，再把整列等比縮到剛好 ---------- */
@@ -159,10 +177,14 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <div v-if="!groups.length" class="rwall__empty">
-        <h3>{{ m.refs.empty }}</h3>
-        <p>{{ m.refs.emptyHint }}</p>
-      </div>
+      <!-- 一張作品都沒有：說明怎麼加入；有作品但都被篩掉：清除搜尋、篩選與資料夾 -->
+      <EmptyState v-if="!total" :title="et.refs.title" :hint="canAdd ? et.refs.hint : et.refs.folderHint">
+        <button v-if="canAdd" class="btn btn--solid" type="button" aria-haspopup="dialog" @click="emit('add')"><span>{{ m.refs.addArtwork }}</span></button>
+        <button class="btn" :class="{ 'btn--solid': !canAdd }" type="button" aria-haspopup="menu" @click="emit('source')"><span>{{ m.refs.source }}</span></button>
+      </EmptyState>
+      <EmptyState v-else-if="!groups.length" :title="m.refs.empty" :hint="m.refs.emptyHint">
+        <button class="btn" type="button" @click="emit('clear')"><span>{{ et.clearFilters }}</span></button>
+      </EmptyState>
     </div>
   </div>
 </template>
@@ -372,25 +394,5 @@ button.rwall__title:hover {
 
 .rtile.is-fav .rtile__star:hover {
   color: var(--on-accent);
-}
-
-.rwall__empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 90px 20px;
-  text-align: center;
-}
-
-.rwall__empty h3 {
-  font-size: 22px;
-  font-weight: 900;
-  transform: skewX(-10deg);
-}
-
-.rwall__empty p {
-  font-size: 13px;
-  color: var(--text-2);
 }
 </style>

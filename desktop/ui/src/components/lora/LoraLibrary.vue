@@ -4,8 +4,11 @@ import { usePersisted } from '../../composables/usePersisted'
 import { useJobsStore } from '../../data/jobsStore'
 import { LORA_TYPES, useLorasStore, type Lora, type LoraType } from '../../data/lorasStore'
 import { messages } from '../../i18n'
-import FilterMenu from '../jobs/FilterMenu.vue'
+import FilterMenu from '../../shared/components/FilterMenu.vue'
 import LoraCard from './LoraCard.vue'
+import { goTo } from '../../composables/subRoute'
+import { text as et } from '../../i18n/sections/empty'
+import EmptyState from '../../shared/components/EmptyState.vue'
 
 defineProps<{ morph: string | null }>()
 const emit = defineEmits<{ open: [lora: Lora] }>()
@@ -281,10 +284,13 @@ const trainJobs = computed(() => [jobs.state.running, ...jobs.state.queue].filte
         </div>
       </section>
 
-      <div v-if="!groups.length" class="llib__empty">
-        <h3>{{ m.lora.empty }}</h3>
-        <p>{{ m.lora.emptyHint }}</p>
-      </div>
+      <!-- 一個 LoRA 都沒有：引導放檔案或訓練；有 LoRA 但都被篩掉：清除搜尋與篩選 -->
+      <EmptyState v-if="!state.loras.length" :title="et.lora.title" :hint="et.lora.hint">
+        <button class="btn btn--solid" type="button" @click="goTo('lora', 'train')"><span>{{ et.lora.action }}</span></button>
+      </EmptyState>
+      <EmptyState v-else-if="!groups.length" :title="m.lora.empty" :hint="m.lora.emptyHint">
+        <button class="btn" type="button" @click="clearFilters"><span>{{ et.clearFilters }}</span></button>
+      </EmptyState>
     </div>
   </div>
 </template>
@@ -457,25 +463,5 @@ const trainJobs = computed(() => [jobs.state.running, ...jobs.state.queue].filte
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
   gap: 16px 14px;
-}
-
-.llib__empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 90px 20px;
-  text-align: center;
-}
-
-.llib__empty h3 {
-  font-size: 22px;
-  font-weight: 900;
-  transform: skewX(-10deg);
-}
-
-.llib__empty p {
-  font-size: 13px;
-  color: var(--text-2);
 }
 </style>

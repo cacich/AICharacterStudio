@@ -18,6 +18,7 @@ import {
 import { text as ct } from '../../i18n/sections/charTest'
 import { text as chars } from '../../i18n/sections/characters'
 import { mockPicture } from '../refs/art'
+import UiSelect from '../../shared/components/UiSelect.vue'
 import { sameText, tagDiff, textDiff } from './promptDiff'
 
 /**
@@ -155,6 +156,8 @@ const canLeave = computed(() => stage.value === 'rendering' || stage.value === '
 
 /* ---------- 原作圖 ---------- */
 const prefs = usePersisted('character-test', { source: 'Official' as ReferenceSource })
+/** 新加入的原作圖要存成哪個來源 */
+const sourceOptions = computed(() => (['Official', 'Others'] as const).map((value) => ({ value, label: t.value.references.sources[value] })))
 const references = computed(() => state.value.references)
 const refUrl = (r: TestReference) => r.url ?? imageUrl(r.id)
 const uploading = ref(0)
@@ -445,10 +448,7 @@ watch(selectedId, () => { concernInput.value = '' })
           <div class="ctest__tools">
             <label class="ctest__saveas">
               <span>{{ t.references.saveAs }}</span>
-              <select v-model="prefs.source">
-                <option value="Official">{{ t.references.sources.Official }}</option>
-                <option value="Others">{{ t.references.sources.Others }}</option>
-              </select>
+              <UiSelect :model-value="prefs.source" class="ctest__source" @update:model-value="prefs.source = $event as ReferenceSource" :label="t.references.saveAs" :options="sourceOptions" />
             </label>
             <button type="button" class="btn" @click="openPicker"><span>{{ t.references.pick }}</span></button>
           </div>
@@ -637,7 +637,9 @@ watch(selectedId, () => { concernInput.value = '' })
 .ctest__h h3 small { font-family:var(--font-display); font-size:12.5px; font-weight:400; color:var(--text-3) }
 .ctest__tools { display:flex; align-items:center; gap:8px }
 .ctest__saveas { display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--text-2) }
-.ctest__saveas select { padding:4px 6px; color:var(--text); background:var(--card); border:1px solid var(--line-strong); font:inherit }
+.ctest__saveas .usel { min-width:120px }
+.ctest__source { height:34px; padding:0 10px; color:var(--text); background:var(--card); border:1px solid var(--line-strong); font:inherit; font-size:13px }
+.ctest__source:focus-visible { outline-offset:-2px }
 .ctest__tiles { display:grid; gap:10px }
 .ctest__tiles.is-refs { grid-template-columns:repeat(2,minmax(0,1fr)) }
 .ctest__tiles.is-renders { grid-template-columns:repeat(3,minmax(0,1fr)) }

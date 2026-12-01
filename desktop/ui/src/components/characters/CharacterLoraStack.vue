@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import '../../shared/loraRows.css'
+import '../../shared/controls.css'
 import { computed, nextTick, ref } from 'vue'
 import type { CharacterLora } from '../../data/charactersStore'
 import { KREA_PRESET } from '../../data/generateStore'

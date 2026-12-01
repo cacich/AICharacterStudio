@@ -5,8 +5,10 @@ import { useWorkflowsStore, WF_FORMATS, WF_ORIGINS, type WfGroup } from '../../d
 import { TECHNIQUES } from '../../data/refGraph'
 import { messages } from '../../i18n'
 import { text, type WfSort } from '../../i18n/sections/workflows'
-import FilterMenu from '../jobs/FilterMenu.vue'
+import FilterMenu from '../../shared/components/FilterMenu.vue'
 import WflCard from './WflCard.vue'
+import { text as emptyText } from '../../i18n/sections/empty'
+import EmptyState from '../../shared/components/EmptyState.vue'
 
 const props = defineProps<{
   /** 進出詳情頁時要做放大轉場的那個工作流 */
@@ -15,10 +17,15 @@ const props = defineProps<{
   active: boolean
 }>()
 
-const emit = defineEmits<{ open: [group: WfGroup] }>()
+const emit = defineEmits<{
+  open: [group: WfGroup]
+  /** 空狀態：開啟匯入工作流 */
+  import: []
+}>()
 
 const m = messages
 const t = text
+const et = emptyText
 const { state, groups, shotsOfGroup } = useWorkflowsStore()
 
 const SORTS: WfSort[] = ['recent', 'name', 'shots']
@@ -246,11 +253,13 @@ onBeforeUnmount(() => window.clearTimeout(freshTimer))
         />
       </div>
 
-      <div v-else class="wfll__empty">
-        <h3>{{ t.empty }}</h3>
-        <p>{{ t.emptyHint }}</p>
+      <!-- 一個工作流都沒有：引導匯入；有工作流但都被篩掉：清除搜尋與篩選 -->
+      <EmptyState v-else-if="!groups.length" :title="et.workflows.title" :hint="et.workflows.hint">
+        <button class="btn btn--solid" type="button" aria-haspopup="dialog" @click="emit('import')"><span>{{ et.workflows.action }}</span></button>
+      </EmptyState>
+      <EmptyState v-else :title="t.empty" :hint="t.emptyHint">
         <button class="btn" type="button" @click="clearFilters"><span>{{ t.clear }}</span></button>
-      </div>
+      </EmptyState>
     </div>
   </div>
 </template>
@@ -347,26 +356,5 @@ onBeforeUnmount(() => window.clearTimeout(freshTimer))
   grid-template-columns: repeat(auto-fill, minmax(276px, 1fr));
   gap: 30px 26px;
   padding-right: 14px;
-}
-
-.wfll__empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 90px 20px;
-  text-align: center;
-}
-
-.wfll__empty h3 {
-  font-size: 22px;
-  font-weight: 900;
-  transform: skewX(-10deg);
-}
-
-.wfll__empty p {
-  margin-bottom: 10px;
-  font-size: 13px;
-  color: var(--text-2);
 }
 </style>

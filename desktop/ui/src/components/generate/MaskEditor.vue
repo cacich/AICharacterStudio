@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { closeDialog } from '../../composables/motion'
 import { desk, fileBytes, imageUrl } from '../../data/production'
 import type { SlotImage } from '../../data/generateStore'
+import { text as sectionText } from '../../i18n/sections/generate'
 
 const props = defineProps<{ image: SlotImage }>()
 const emit = defineEmits<{ close: []; save: [image: SlotImage] }>()
@@ -13,6 +14,7 @@ const ready = ref(false)
 const busy = ref(false)
 const error = ref('')
 const original = new Image()
+const t = sectionText
 
 onMounted(async () => {
   dialog.value?.showModal()
@@ -61,7 +63,7 @@ async function save() {
   error.value = ''
   try {
     const blob = await new Promise<Blob>((resolve, reject) => surface.value!.toBlob(
-      value => value ? resolve(value) : reject(Error('無法編碼遮罩')), 'image/png'))
+      value => value ? resolve(value) : reject(Error(t.value.maskEditor.encodeFailed)), 'image/png'))
     const name = 'inpaint-mask.png'
     const id = await desk('upload', { bytes: await fileBytes(blob), name })
     const image: SlotImage = { ...props.image, from: 'upload', url: imageUrl(id), label: name }
@@ -75,16 +77,16 @@ async function save() {
 </script>
 
 <template>
-  <dialog ref="dialog" aria-label="繪製重繪遮罩" class="mask-tool" @cancel.prevent="cancel">
-    <h2>繪製重繪遮罩</h2>
-    <p>在圖上塗出要重新生成的範圍。格紋處會寫入 PNG 透明通道。</p>
+  <dialog ref="dialog" :aria-label="t.maskEditor.title" class="mask-tool" @cancel.prevent="cancel">
+    <h2>{{ t.maskEditor.title }}</h2>
+    <p>{{ t.maskEditor.hint }}</p>
     <canvas ref="surface" @pointerdown.prevent="paint" @pointermove.prevent="paint" />
     <p v-if="error" role="alert">{{ error }}</p>
     <footer>
-      <label>筆刷 <input v-model.number="brush" type="range" min="1" max="15" :disabled="busy"></label>
-      <button class="btn" :disabled="!ready || busy" @click="reset">重設</button>
-      <button class="btn" :disabled="busy" @click="cancel">取消</button>
-      <button class="btn btn--solid" :disabled="!ready || busy" @click="save">套用遮罩</button>
+      <label>{{ t.maskEditor.brush }} <input v-model.number="brush" type="range" min="1" max="15" :disabled="busy"></label>
+      <button class="btn" :disabled="!ready || busy" @click="reset">{{ t.maskEditor.reset }}</button>
+      <button class="btn" :disabled="busy" @click="cancel">{{ t.maskEditor.cancel }}</button>
+      <button class="btn btn--solid" :disabled="!ready || busy" @click="save">{{ t.maskEditor.apply }}</button>
     </footer>
   </dialog>
 </template>

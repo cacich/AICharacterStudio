@@ -54,6 +54,10 @@ class NativeTitleBar:
                          key=lambda h: self.bounds(h).left)
         assert len(buttons) >= 6, buttons
         button = buttons[index]
+        # The menu button stays disabled until the page finishes loading, which is later than its URL appearing.
+        deadline = time.monotonic() + 5
+        while not self.user.IsWindowEnabled(button) and time.monotonic() < deadline:
+            time.sleep(.02)
         rect = self.bounds(button)
         point = win.POINT((rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2)
         target = self.hwnd

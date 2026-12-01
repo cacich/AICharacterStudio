@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import '../../shared/controls.css'
+import '../../shared/assetTiles.css'
 import { splitTags } from '../../data/tags'
 
 import AssetDetailsPanel from "./AssetDetailsPanel.vue"
@@ -28,8 +30,12 @@ import CharacterSwitch from './CharacterSwitch.vue'
 import type { PickItem } from './CharacterPicker.vue'
 import { useCharactersStore } from '../../data/charactersStore'
 import { text as tt } from '../../i18n/sections/training'
+import { text as nav } from '../../i18n/sections/nav'
+import { text as et } from '../../i18n/sections/empty'
+import EmptyState from '../../shared/components/EmptyState.vue'
+import { travel } from '../../composables/subRoute'
 
-const emit = defineEmits<{ notify: [text: string]; snapshot: [] }>()
+const emit = defineEmits<{ notify: [text: string]; snapshot: [character: string] }>()
 
 const m = messages
 const { state, toggleFavorite, deleteAssets, moveAssets, suggest } = useAssetsStore()
@@ -161,6 +167,21 @@ async function editCaption(id: string) {
   captionField.value?.focus()
 }
 const focusId = ref<string | null>(null)
+
+// 從我的產出跳過來：選中剛加入的那一張。實際模式要等目錄同步到這張圖，所以先記著，圖出現了才選
+const pendingFocus = ref<string | null>(null)
+watch(() => handoff.assetsFocus, (id) => {
+  if (!id) return
+  pendingFocus.value = id
+  handoff.assetsFocus = null
+}, { immediate: true })
+watch([pendingFocus, () => mine.value.length], () => {
+  const id = pendingFocus.value
+  if (!id || !mine.value.some((asset) => asset.id === id)) return
+  pendingFocus.value = null
+  focusId.value = id
+  void nextTick(() => document.querySelector('.ta .otile.is-selected')?.scrollIntoView({ block: 'nearest' }))
+}, { immediate: true })
 const focus = computed(() => state.assets.find((asset) => asset.id === focusId.value) ?? null)
 /** 第一下選取並打開右側審核欄，再點同一張或點審核欄的圖才放大檢視 */
 const viewing = ref(false)
@@ -377,21 +398,25 @@ defineExpose({ dismiss })
         <div class="ao__row ta__top">
           <CharacterSwitch :items="perCharacter" :model-value="currentKey" :recent="recent.keys" :label="m.assets.filters.character" @update:model-value="switchCharacter" />
 
-          <dl class="ta__ready">
-            <div v-for="key in READY_KEYS" :key="key" :class="{ 'is-warn': key === 'noCaption' && ready.noCaption > 0, 'is-main': key === 'usable' }">
-              <dt>{{ m.assets.ready[key] }}</dt>
-              <dd>{{ ready[key] }}</dd>
-            </div>
-          </dl>
-          <button v-if="captionless.length" class="btn ta__fill" type="button" :disabled="!fillable.length" :title="tt.caption.fillHint" @click="fillCaptions(captionless)">
-            <span>{{ fillable.length ? tt.caption.fillAll(fillable.length) : m.assets.review.wd14Working }}</span>
-          </button>
-          <button class="btn" type="button" :disabled="!ready.usable" @click="emit('snapshot')">
-            <span>
-              {{ m.assets.ready.snapshot }}
-              <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 6h7.5M6.5 2.5 10 6 6.5 9.5" /></svg>
-            </span>
-          </button>
+          <!-- 準備訓練：這個角色離建快照還差多少，以及通往訓練的下一步。整組一起換行，不會拆開 -->
+          <div class="ta__prep" role="group" :aria-label="nav.readyLabel">
+            <dl class="ta__ready">
+              <div v-for="key in READY_KEYS" :key="key" :class="{ 'is-warn': key === 'noCaption' && ready.noCaption > 0, 'is-main': key === 'usable' }">
+                <dt>{{ m.assets.ready[key] }}</dt>
+                <dd>{{ ready[key] }}</dd>
+              </div>
+            </dl>
+            <button v-if="captionless.length" class="btn ta__fill" type="button" :disabled="!fillable.length" :title="tt.caption.fillHint" @click="fillCaptions(captionless)">
+              <span>{{ fillable.length ? tt.caption.fillAll(fillable.length) : m.assets.review.wd14Working }}</span>
+            </button>
+            <button class="btn" type="button" :class="{ 'btn--solid': ready.usable > 0 }" :disabled="!ready.usable" :title="ready.usable ? undefined : nav.snapshotNeed" @click="emit('snapshot', currentKey)">
+              <span>
+                {{ m.assets.ready.snapshot }}
+                <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 6h7.5M6.5 2.5 10 6 6.5 9.5" /></svg>
+              </span>
+            </button>
+            <p v-if="!ready.usable" class="ta__need">{{ nav.snapshotNeed }}</p>
+          </div>
         </div>
 
         <div class="ao__row">
@@ -409,7 +434,7 @@ defineExpose({ dismiss })
           </label>
           <p class="ao__count">{{ m.assets.count(filtered.length, mine.length) }}</p>
           <button class="btn" type="button" :class="{ 'btn--solid': allChecked }" :aria-pressed="allChecked" :title="allChecked ? tt.selectAll.off : undefined" :disabled="!filtered.length" @click="toggleAll"><span>{{ m.assets.bulk.selectAll }}</span></button>
-          <button class="btn btn--solid" type="button" aria-haspopup="dialog" @click="openImport()">
+          <button class="btn" type="button" :class="{ 'btn--solid': !ready.usable }" aria-haspopup="dialog" @click="openImport()">
             <span>
               <svg viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 9.500V2M4 5l3-3 3 3M2 9.500v2.500h10V9.500" /></svg>
               {{ m.assets.importer.open }}
@@ -479,10 +504,16 @@ defineExpose({ dismiss })
           </div>
         </div>
 
-        <div v-if="!filtered.length" class="ao__empty">
-          <h3>{{ m.assets.empty }}</h3>
-          <p>{{ m.assets.emptyHint }}</p>
-        </div>
+        <!-- 一個角色都沒有 → 先去建立角色；目前角色沒有素材 → 匯入；有素材但都被篩掉 → 清除搜尋與篩選 -->
+        <EmptyState v-if="!perCharacter.length" :title="et.trainingNoCharacter.title" :hint="et.trainingNoCharacter.hint">
+          <button class="btn btn--solid" type="button" @click="travel(['characters'], m.assets.hub.training.title)"><span>{{ et.trainingNoCharacter.action }}</span></button>
+        </EmptyState>
+        <EmptyState v-else-if="!mine.length" :title="et.training.title" :hint="et.training.hint">
+          <button class="btn btn--solid" type="button" aria-haspopup="dialog" @click="openImport()"><span>{{ et.training.action }}</span></button>
+        </EmptyState>
+        <EmptyState v-else-if="!filtered.length" :title="m.assets.empty" :hint="m.assets.emptyHint">
+          <button class="btn" type="button" @click="clearFilters"><span>{{ et.clearFilters }}</span></button>
+        </EmptyState>
       </div>
 
       <!-- 批次操作 -->
@@ -724,6 +755,23 @@ defineExpose({ dismiss })
   font-weight: 900;
 }
 
+/* 準備狀況與「建立快照」綁在一起靠右，寬度不夠時整組換到下一行 */
+.ta__prep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 14px;
+  margin-left: auto;
+}
+
+.ta__need {
+  flex-basis: 100%;
+  font-size: 12px;
+  text-align: right;
+  color: var(--text-2);
+}
+
 .ta__ready {
   display: flex;
   gap: 20px;
@@ -751,6 +799,25 @@ defineExpose({ dismiss })
 
 .ta__ready .is-warn dd {
   color: var(--warn);
+}
+
+/* 主區變窄（窄視窗，或右側審核面板開著）：角色分頁只留目前這個與「全部角色」，其餘從選單切換，工具列少佔兩列 */
+.ta .ao__main {
+  container: ta-main / inline-size;
+}
+
+@container ta-main (max-width: 760px) {
+  .chsw:has(.chsw__all) .ta__chars > button:not(.is-on) {
+    display: none;
+  }
+
+  .ta__prep {
+    gap: 8px 10px;
+  }
+
+  .ta__ready {
+    gap: 12px;
+  }
 }
 
 /* ---------- 拖放匯入 ---------- */
@@ -887,43 +954,6 @@ defineExpose({ dismiss })
   outline: 3px solid var(--accent);
 }
 
-.ttile__source {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  padding: 0 8px;
-  font-size: 11.5px;
-  line-height: 20px;
-  color: #fff;
-  background: rgba(8, 8, 12, 0.62);
-  pointer-events: none;
-}
-
-/* 來源用顏色區分：官方、他人作品、自產、修正 */
-.ttile__source.is-official,
-.ta__meta b.is-official {
-  color: #1c1300;
-  background: #f2b84b;
-}
-
-.ttile__source.is-others,
-.ta__meta b.is-others {
-  color: #fff;
-  background: #8f5bd8;
-}
-
-.ttile__source.is-own,
-.ta__meta b.is-own {
-  color: var(--on-accent);
-  background: var(--accent);
-}
-
-.ttile__source.is-corrected,
-.ta__meta b.is-corrected {
-  color: #fff;
-  background: #1f8f7a;
-}
-
 .ttile__status {
   position: absolute;
   left: 0;
@@ -966,7 +996,10 @@ defineExpose({ dismiss })
   font-family: var(--font-display);
   font-size: 11px;
   font-weight: 700;
-  line-height: 21px;
+  /* 可點範圍至少 24px */
+  min-width: 24px;
+  line-height: 24px;
+  text-align: center;
   color: #fff;
   background: var(--ok);
   cursor: help;

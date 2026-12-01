@@ -30,4 +30,24 @@ keywords: [已知問題, 待確認, 限制, 量測]
 
 版本比較矩陣隨網頁版移除，後端 `POST /api/evaluation` 與 `records(kind=evaluation)` 仍保留，但沒有介面會寫入。需要決定是否在桌面 LoRA 頁重做版本比較，或移除這個端點。[後端 API](../02-interfaces/api.md) · [LoRA 一覽](../05-training/loras.md)
 
+## 介面排佈修正後仍待確認的項目
+
+**首頁背景測試的兩個斷言**：[首頁背景測試](../../scripts/test-desktop-lobby-background.py)在「只看背景」時期待 `.bg-photo__wash` 隱藏，但它是以透明度 0 收起，Playwright 仍判定為可見；略過這個斷言後，「快轉 11 秒後幻燈片換圖」的斷言也不成立。在這批修改之前的已發布建置（`Windows版/web`）就會失敗。需要對照首頁背景的設計，決定是更新測試（改判透明度、調整快轉時間）還是修正幻燈片在只看背景時的換圖行為。[首頁只看背景](../02-interfaces/lobby-presentation.md) · [首頁背景](../02-interfaces/lobby-background.md)
+
+**刪除 LoRA 被後端拒絕時的畫面**：仍在使用時的原因常駐在刪除鈕下方、可再按一次重試，目前只在程式層確認。需要以實際後端，讓一個 LoRA 被等待中的任務或角色預設組合使用後按刪除，確認訊息內容（含角色名稱）與重試結果。[LoRA 一覽](../05-training/loras.md)
+
+**服務尚未啟動時的外殼啟動畫面**：外殼的啟動畫面只在本機服務已經執行的情況下實際跑過（前兩步直接完成）。「啟動本機服務」那一步的等待畫面與啟動失敗時的紅色步驟只用獨立的繪圖程式確認過外觀，需要在服務停止的狀態下開啟 Windows 版確認一次。[桌面設定、導覽與圖片檢視](../02-interfaces/settings.md)
+
+**WebView2 外殼與實際斷線**：Esc 規則、切換工作區選單、啟動載入畫面、斷線橫條等介面修改只在 Edge（headless）與開發伺服器、`desktop/ui/dist` 驗證，斷線是以攔截請求模擬。需要在 Windows 版外殼內實際操作一次，並在執行中停掉 Studio 服務，確認啟動畫面的重新連線、斷線橫條出現與恢復的時間。[桌面設定、導覽與圖片檢視](../02-interfaces/settings.md) · [跨頁資料同步](catalog-sync.md)
+
+**其他語言的版面**：簡體中文、英文、日文在 1024 與 1366 寬已用腳本檢查過各工作區沒有橫向溢出、頂列元素不互相擠壓、快照建立器的按鈕看得到（日文的「建立」按鈕較長，會換到取消鈕下一列）。空狀態、啟動畫面與斷線提示的文字還沒有逐頁用眼睛看過，需要切換語言確認沒有不自然的截斷或換行。
+
+**淺色主題紅字的對比**：直接以 `color: var(--bad)` 顯示的小字（例如角色檔案的欄位錯誤、工作流選單的危險項目）在淺色主題約 4.0～4.4:1，未達 4.5:1。需要決定是否新增專給文字用的 `--bad-text`，並找出所有直接用 `--bad` 當字色的地方。
+
+**共用元件是否再合併**：生成頁的 `GenSelect` 與共用的 `UiSelect`、參考資源的 `refs/WorkflowMenu.vue` 與共用的 `FilterMenu.vue` 仍是兩套實作（`GenSelect` 掛在生成頁自己的浮層上）。需要決定是否合併，合併前要確認生成頁浮層與 Esc 的處理順序不受影響。[原始碼導覽](../01-architecture/source-map.md)
+
+**仍寫死在元件裡的介面文字**：`GenComposer`、`MaskEditor`、`GeminiHandoff`、`ImageAnnotationEditor` 與動作／服飾一覽的文字已搬進 i18n，但下列元件仍有寫死的中文，切換語言時不會跟著換：`OutputViewer.vue`（符合視窗、原始大小、放大、上一張、下一張、標記、交給 Gemini）、`AnnotationColorPicker.vue`、`GenProposal.vue`（生成方案卡的多數標題與按鈕）、`GenManual.vue`、`GenRecipeSide.vue`、`GenRound.vue`、`GenThread.vue`、`GenRemixTools.vue`、`GenLightbox.vue`、`GenImagePicker.vue`、`GenAssistantSetup.vue`、`JobRow.vue`、`LoraDetail.vue`、`SnapshotRecovery.vue`、`OutputsView.vue`；`ImageContextMenu.vue` 與 `SettingsPanel.vue` 各自帶一份四語對照表。需要決定是否全部搬進 `i18n/sections`，其中 `GeminiHandoff` 送給 Gemini 的提示詞範本刻意維持中文。[介面用語](../02-interfaces/glossary.md)
+
+**跨頁同步測試在短檔名的暫存路徑下會失敗**：[test-catalog-sync.py](../../scripts/test-catalog-sync.py) 一開始比對 `studio.WORK.parent == root`；`TEMP` 是 8.3 短檔名路徑（例如 `C:\Users\ABCDEF~1\...`）時，後端解析成長路徑，兩者不相等而中止。把 `TEMP`、`TMP` 設成長路徑後測試可完整通過。需要決定是否在測試裡先把暫存路徑解析成長路徑。[建置與驗證腳本](operations.md)
+
 工作流與快照的清理條件、參考索引更新及助手提案確認，分別見[工作流](../03-generation/workflows.md)、[資料集快照](../05-training/datasets.md)、[參考資源](../04-assets-and-refs/references.md)與[AI 協作助手](../03-generation/assistants.md)。
