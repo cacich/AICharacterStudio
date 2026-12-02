@@ -108,6 +108,58 @@ def check(root, desktop):
     rejected("找不到指定的服裝圖", mode="reference", reference=unmasked, outfit="0" * 32, owner=char)
     rejected("工作流版本已被移除", mode="text", workflowId="0" * 32)
     assert jobs() == before, "a rejected round left a job behind"
+
+    # a saved workflow with one image node cannot take two images; with enough nodes it queues
+    def saved_workflow(name, loaders):
+        graph = {str(i + 1): {"class_type": "LoadImage", "inputs": {"image": f"template-{i}.png"}} for i in range(loaders)}
+        graph["90"] = {"class_type": "KSampler", "inputs": {"seed": 1, "steps": 20, "cfg": 4, "sampler_name": "euler", "scheduler": "simple", "denoise": 1}}
+        graph["91"] = {"class_type": "SaveImage", "inputs": {"images": ["90", 0], "filename_prefix": "fixture"}}
+        return dispatch(dict(op="workflowSave", name=name, version="v1", json=json.dumps(graph)), studio)
+    one, three = saved_workflow("One loader", 1), saved_workflow("Three loaders", 3)
+    studio.db.commit()
+    outfit = studio.save_reference(plain, "outfit", "outfit.png")
+    studio.db.commit()
+    masked = studio.WORK / "incoming-source.png"
+    Image.new("RGBA", (64, 64), (120, 120, 120, 255)).save(masked)
+    source = studio.image_record(char, masked, "source.png", "Others", "fixture")
+    studio.db.commit()
+    before = jobs()
+    rejected("只有 1 個圖片輸入節點（LoadImage），這次生成要送 2 張圖", mode="reference", reference=source, outfit=outfit, workflowId=one, owner=char)
+    rejected("只有 1 個圖片輸入節點", mode="reference", reference=source, outfit=outfit, workflowId=one, workflowImageSlots=9, owner=char)
+    assert len(queue(mode="reference", reference=source, outfit=outfit, workflowId=three, owner=char)) == 1
+    assert len(queue(mode="img2img", reference=source, workflowId=one, owner=char)) == 1
+    assert jobs() == before + 2, "the two rejected rounds must not leave jobs behind"
+    flows = {item["id"]: item["imageSlots"] for item in dispatch(dict(op="flowList"), studio)}
+    assert (flows[one], flows[three]) == (1, 3), flows
+    print("PASS a saved workflow's image nodes are counted from its own file, and too few of them block the round")
+
+    # an oversized source image is fitted to the model's size limit before it is used; the original is left alone
+    big = root / "external_artworks" / "fixture-large.png"
+    large = Image.new("RGBA", (3000, 2000), (60, 90, 140, 255))
+    large.paste((0, 0, 0, 0), (100, 100, 400, 400))
+    large.save(big)
+    def source_size(**extra):
+        key = dispatch(dict(op="slot", slot="source", ref="fixture-large.png", name="fixture-large.png", character=char, **extra), studio)
+        data = studio.get(key, "image", char)["data"]
+        with Image.open(studio.inside(data["path"])) as fitted:
+            return key, fitted.size, fitted.getchannel("A").getextrema()[0] if "A" in fitted.getbands() else None
+    key, size, alpha = source_size(maxSize=1536)
+    assert size == (1536, 1024) and alpha == 0, (size, alpha)
+    _, untouched, _ = source_size()
+    assert untouched == (3000, 2000), untouched
+    with Image.open(big) as original:
+        assert original.size == (3000, 2000)
+    # an existing character image: reused as is when it fits, copied and fitted when it does not
+    assert dispatch(dict(op="slot", slot="source", id=source, character=char, maxSize=1536), studio) == source
+    huge = studio.image_record(char, big, "huge.png", "Others", "fixture")
+    studio.db.commit()
+    fitted_key = dispatch(dict(op="slot", slot="source", id=huge, name="huge.png", character=char, maxSize=1024), studio)
+    assert fitted_key != huge
+    assert (studio.get(fitted_key)["data"]["width"], studio.get(fitted_key)["data"]["height"]) == (1024, 672), studio.get(fitted_key)["data"]
+    assert not list(studio.WORK.glob("tmp*.png")), "a temporary fitted file was left behind"
+    studio.db.commit()
+    print("PASS a source image larger than the model's limit is scaled down to it, keeping its mask, before generation")
+
     # a LoRA from the official list is accepted by the same lookup the worker uses
     official = next(Path(m["path"]).name for m in json.loads((root / "configs/official-loras.json").read_text("utf8"))
                     if m["path"].startswith("loras/") and m.get("architecture") == "Anima")
@@ -218,7 +270,7 @@ def check(root, desktop):
 
         # ---- carry-in: a low-denoise artwork does not turn the recipe into img2img ----
         refs = page_at("desktop/#/references")
-        refs.locator(".rtile").first.click()
+        refs.locator('.rtile[data-art*="fixture-two-pass"]').click()
         refs.get_by_role("button", name="帶入圖片生成").click()
         refs.wait_for_url("**/#/generate")
         expect(manual(refs)("文生圖")).to_have_attribute("aria-checked", "true")

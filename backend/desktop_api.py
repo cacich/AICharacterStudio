@@ -326,6 +326,33 @@ def reveal_image_file(path):
         ole.CoUninitialize()
 
 
+def oversize(path, limit):
+    """圖的長邊是否超過模型的尺寸上限；沒有上限時一律不算。"""
+    if not isinstance(limit, (int, float)) or limit < 128:
+        return False
+    from PIL import Image
+    with Image.open(path) as image:
+        return max(image.size) > limit
+
+
+def fit_source(path, limit, folder):
+    """把超過尺寸上限的來源圖等比縮小成暫存檔（兩邊都是 16 的倍數，保留透明通道）；不需要縮小時回傳 None。"""
+    if not oversize(path, limit):
+        return None
+    from tempfile import NamedTemporaryFile
+    from pathlib import Path as FilePath
+    from PIL import Image, ImageOps
+    with Image.open(path) as image:
+        image = ImageOps.exif_transpose(image)
+        scale = limit / max(image.size)
+        size = tuple(max(16, int(side * scale) // 16 * 16) for side in image.size)
+        resized = image.convert("RGBA" if "A" in image.getbands() or "transparency" in image.info else "RGB").resize(size, Image.LANCZOS)
+    with NamedTemporaryFile(dir=folder, suffix=".png", delete=False) as handle:
+        target = FilePath(handle.name)
+    resized.save(target, "PNG")
+    return target
+
+
 def dispatch(p, s):
     db = s.db
     op = p.get("op")
@@ -530,7 +557,7 @@ def dispatch(p, s):
                 settings={},
             )
             read_graph(parsed, graph)
-            return dict(info, graph=graph, params=parsed)
+            return dict(info, graph=graph, params=parsed, imageSlots=s.workflow_image_slots(doc))
 
         if op == "inspectFlow":
             return flow(json.loads(p["json"]))
@@ -687,10 +714,17 @@ def dispatch(p, s):
                 rec = s.get(p["id"])
                 if rec["kind"] not in ("reference", "image"):
                     raise ValueError("來源無效")
-                if slot in ("source", "character") and rec["kind"] == "image":
-                    return rec["id"]
                 path = s.inside(rec["data"]["path"])
+                if slot in ("source", "character") and rec["kind"] == "image" and not (slot == "source" and oversize(path, p.get("maxSize"))):
+                    return rec["id"]
+            uploaded = path if op == "upload" else None
+            fitted = None
             try:
+                if slot == "source":
+                    # 圖生圖會以來源圖的原尺寸編碼：超過模型尺寸上限時先縮小一份，原圖不動
+                    fitted = fit_source(path, p.get("maxSize"), s.WORK)
+                    if fitted:
+                        path = fitted
                 if slot in ("outfit", "pose"):
                     return s.save_reference(path, slot, p.get("name", path.name))
                 if slot in ("source", "character"):
@@ -708,8 +742,10 @@ def dispatch(p, s):
                     kind="reference",
                 )
             finally:
-                if op == "upload":
-                    path.unlink(missing_ok=True)
+                if fitted:
+                    fitted.unlink(missing_ok=True)
+                if uploaded:
+                    uploaded.unlink(missing_ok=True)
         if op == "registerCheckpoint":
             parent = s.get(p["parent"], "model")
             for (key,) in db.execute(

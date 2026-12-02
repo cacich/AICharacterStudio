@@ -42,6 +42,7 @@ export interface Issue {
     | 'prompt-empty'
     | 'input-missing'
     | 'input-unsupported'
+    | 'workflow-inputs-short'
     | 'lora-unsupported'
     | 'out-of-range'
     | 'refinement-ignored'
@@ -93,6 +94,13 @@ export function checkGeneration(item: GenerationItem, capabilities: Capabilities
   const textOnly = Object.keys(cap.modes).join() === 'text'
   for (const name of IMAGE_INPUTS)
     if (present(item[name]) && !(name in inputs)) issues.push(issue('input-unsupported', { input: name, model, mode, textOnly }))
+
+  // 自訂工作流：這次要送的圖依序填進它的 LoadImage 節點，節點不夠就排不進去
+  const slots = numberOf(item.workflowImageSlots)
+  if (slots !== null) {
+    const needed = IMAGE_INPUTS.filter((name) => present(item[name])).length
+    if (needed > slots) issues.push(issue('workflow-inputs-short', { need: needed, have: Math.trunc(slots) }))
+  }
 
   const loras = (Array.isArray(item.loras) ? item.loras : []) as Record<string, unknown>[]
   const enabled = loras.filter((lora) => lora.enabled !== false)

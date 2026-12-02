@@ -23,6 +23,7 @@ export interface GenerationIssueText {
   inputTextOnly: (model: string) => string
   poseUnsupported: string
   inputUnsupported: (mode: string, input: string) => string
+  workflowInputsShort: (have: number, need: number) => string
   loraUnsupported: (model: string) => string
   outOfRange: (field: string, min: number, max: number) => string
   loraOutOfRange: (name: string, field: string, min: number, max: number) => string
@@ -53,6 +54,7 @@ export const text = defineSection<GenerationIssueText>({
     inputTextOnly: (model) => `${model} 目前只支援純文字生成，服裝和姿勢請用文字描述。`,
     poseUnsupported: '動作參考只能用在文生圖或參考圖生成。',
     inputUnsupported: (mode, input) => `${mode}不會用到${input}，請移除或改用參考圖生成。`,
+    workflowInputsShort: (have, need) => `這個工作流只有 ${have} 個圖片輸入節點（LoadImage），這次生成要送 ${need} 張圖。請改用內建配方，或選用有足夠圖片節點的工作流。`,
     loraUnsupported: (model) => `${model} 不支援 LoRA，請停用所有 LoRA。`,
     outOfRange: (field, min, max) => `${field}超出範圍 ${min}–${max}。`,
     loraOutOfRange: (name, field, min, max) => `「${name}」的${field}超出範圍 ${min}–${max}。`,
@@ -81,6 +83,7 @@ export const text = defineSection<GenerationIssueText>({
     inputTextOnly: (model) => `${model} 目前只支持纯文字生成，服装和姿势请用文字描述。`,
     poseUnsupported: '动作参考只能用在文生图或参考图生成。',
     inputUnsupported: (mode, input) => `${mode}不会用到${input}，请移除或改用参考图生成。`,
+    workflowInputsShort: (have, need) => `这个工作流只有 ${have} 个图片输入节点（LoadImage），这次生成要送 ${need} 张图。请改用内置配方，或选用有足够图片节点的工作流。`,
     loraUnsupported: (model) => `${model} 不支持 LoRA，请停用所有 LoRA。`,
     outOfRange: (field, min, max) => `${field}超出范围 ${min}–${max}。`,
     loraOutOfRange: (name, field, min, max) => `“${name}”的${field}超出范围 ${min}–${max}。`,
@@ -109,6 +112,7 @@ export const text = defineSection<GenerationIssueText>({
     inputTextOnly: (model) => `${model} only supports text to image for now. Describe outfits and poses in the prompt.`,
     poseUnsupported: 'A pose reference only works with text to image or reference image mode.',
     inputUnsupported: (mode, input) => `${mode} does not use the ${input}. Remove it or switch to reference image mode.`,
+    workflowInputsShort: (have, need) => `This workflow has ${have} image input node(s) (LoadImage) and this request sends ${need} image(s). Use the built-in recipe, or a workflow with enough image nodes.`,
     loraUnsupported: (model) => `${model} does not support LoRAs. Turn off every LoRA.`,
     outOfRange: (field, min, max) => `${field} is outside ${min}–${max}.`,
     loraOutOfRange: (name, field, min, max) => `${field} of “${name}” is outside ${min}–${max}.`,
@@ -137,6 +141,7 @@ export const text = defineSection<GenerationIssueText>({
     inputTextOnly: (model) => `${model} は今のところテキストからの生成のみです。衣装やポーズは文章で説明してください。`,
     poseUnsupported: 'ポーズ参照はテキストから生成、または参照画像で生成のときだけ使えます。',
     inputUnsupported: (mode, input) => `${mode}では${input}を使いません。外すか、参照画像で生成に切り替えてください。`,
+    workflowInputsShort: (have, need) => `このワークフローの画像入力ノード（LoadImage）は ${have} 個ですが、今回は ${need} 枚の画像を送ります。内蔵レシピを使うか、画像ノードが足りるワークフローを選んでください。`,
     loraUnsupported: (model) => `${model} は LoRA に対応していません。LoRA をすべてオフにしてください。`,
     outOfRange: (field, min, max) => `${field}が範囲 ${min}–${max} を超えています。`,
     loraOutOfRange: (name, field, min, max) => `「${name}」の${field}が範囲 ${min}–${max} を超えています。`,
@@ -165,6 +170,8 @@ export const issueText = computed(() => {
         if (p.textOnly) return t.inputTextOnly(label(p.model))
         if (p.input === 'pose') return t.poseUnsupported
         return t.inputUnsupported(mode(p.mode), t.inputs[p.input as 'outfit'])
+      case 'workflow-inputs-short':
+        return t.workflowInputsShort(p.have as number, p.need as number)
       case 'lora-unsupported':
         return t.loraUnsupported(label(p.model))
       case 'out-of-range': {

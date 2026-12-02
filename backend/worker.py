@@ -212,8 +212,6 @@ class Job:
         self.verify(sources)
         lineage = []
         for slot, row in refs.items():
-            if slot == "outfit" and p.get("outfitGuide") == "description":
-                continue
             ref = row["data"]
             if slot == "reference":
                 lineage = ref["lineage"]

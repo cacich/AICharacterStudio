@@ -1087,6 +1087,9 @@ function draftItem(r: Recipe) {
   if (r.model === 'krea' && s.stage2) item.refinement = { width: s.width, height: s.height, steps: s.steps, denoise: s.denoise }
   for (const key of generationSlots(r)) if (r.images[key]) item[inputParam(key as InputSlot)] = true
   if (item.pose) item.poseDenoise = r.images.pose?.strength
+  // 選用自訂工作流時，圖是依序填進它的圖片節點；節點數由後端解析工作流時算出
+  const flow = r.workflowId ? Object.values(flowModes).find((f) => f.id === r.workflowId) : flowModes[r.workflow]
+  if (flow && Number.isFinite(flow.imageSlots)) item.workflowImageSlots = flow.imageSlots
   return item
 }
 
@@ -1151,6 +1154,9 @@ function applyFix(r: Recipe, fix: FixId, issue: Issue) {
 }
 
 /* ---------- 用途與手段 ---------- */
+/** 成品的快速調整每次動多少重繪幅度 */
+const TUNE_STEP = 0.1
+
 /** 以原圖為底時的重繪幅度起始值：改光影動得少，換人物動得多。之後由使用者或助手再調 */
 export const INTENT_DENOISE = { relight: 0.4, swap: 0.6 } as const
 
@@ -1267,7 +1273,8 @@ async function queueImages(w:Session,count:number,source:'ai'|'manual',r=w.recip
  if(!char && generationSlots(r).some(key=>(key==='source'||key==='character')&&r.images[key])) char=await desk('generalRecord')
  for(const key of generationSlots(r)){const im=r.images[key];if(!im)continue
  const url=im.url||photo(im.seed)||'',ref=url.includes('/api/artworks/')?new URL(url,location.origin).searchParams.get('name'):null
- const id=await desk('slot',{slot:key,id:ref?'':url.split('/').pop()?.split('?')[0],ref,name:im.label,character:char})
+ // 圖生圖以來源圖的原尺寸編碼：帶上模型的尺寸上限，後端在超過時先縮小一份
+ const id=await desk('slot',{slot:key,id:ref?'':url.split('/').pop()?.split('?')[0],ref,name:im.label,character:char,...(key==='source'?{maxSize:MODELS[r.model].maxSize}:{})})
  if(key==='source'||key==='character'){base.reference=id;base.referenceCharacter=owner(id)||char}else base[key]=id
  if(key==='pose')base.poseDenoise=im.strength
  }
@@ -1697,6 +1704,13 @@ function setupOf(w: Session): SessionSetup {
   return { kind: w.kind, characterId: w.recipe.characterId, castIds: castOf(w.recipe).slice(w.recipe.characterId ? 1 : 0), workflow: w.recipe.workflow, style: cloneImage(images.style), pose: cloneImage(images.pose), outfit: cloneImage(images.outfit), source: cloneImage(images.source), assistant: assistantOf(w).id }
 }
 
+/** 套用設定之後配方會是什麼樣子（不動原本的配方）；設定視窗用它在確認前標出每張圖的用途 */
+function previewSetup(w: Session, setup: SessionSetup): Recipe {
+  const copy = { recipe: JSON.parse(JSON.stringify(w.recipe)) as Recipe, kind: w.kind, assistant: w.assistant } as Session
+  applySetup(copy, setup)
+  return copy.recipe
+}
+
 function applySetup(w: Session, setup: SessionSetup) {
   const recipe = w.recipe
   // 主角空著但有其他角色時，第一位補上主角
@@ -2029,6 +2043,33 @@ export function useGenerateStore() {
       const saved = live ? !!recipe.workflowId : !!flowModes[recipe.workflow]
       return { exact: saved, issue: blocking(recipeIssues(recipe)) ?? null }
     }),
+    previewSetup,
+    /** 這一輪是不是以來源圖為底生成的（可以調整和原圖的接近程度） */
+    canTune(round: Round) {
+      const version = versionOf(ws.value, round.version)
+      const recipe = version ? versionRecipe(ws.value, version) : ws.value.recipe
+      return generationSlots(recipe).includes('source') && !!recipe.images.source
+    },
+    /**
+     * 以這一輪的配方再生成一張，重繪幅度調一級：closer 為 true 時降低（更接近原圖），否則提高（差異更大）。
+     * 回傳調整後的重繪幅度；這一輪不是以來源圖為底時回傳 null。
+     */
+    async tuneFidelity(round: Round, closer: boolean) {
+      const w = ws.value
+      const version = versionOf(w, round.version)
+      const recipe = version ? versionRecipe(w, version) : (JSON.parse(JSON.stringify(w.recipe)) as Recipe)
+      if (!generationSlots(recipe).includes('source') || !recipe.images.source) return null
+      const s = recipe.settings[recipe.model]
+      const [low, high] = capabilities.limits.denoise.range as [number, number]
+      s.denoise = Math.min(high, Math.max(Math.max(low, 0.05), Math.round((s.denoise + (closer ? -TUNE_STEP : TUNE_STEP)) * 100) / 100))
+      for (const lora of s.loras) lora.uid = nextUid()
+      saveManualVersion(w)
+      w.recipe = recipe
+      if (version) w.current = version.id
+      if (live) await queueImages(w, 1, 'manual')
+      else submitRound(w, 1, 'manual')
+      return s.denoise
+    },
     /** 在方案卡上套用修正 */
     fixPlan: (version: PromptVersion, fix: FixId, issue: Issue) => fixPlan(ws.value, version, fix, issue),
     reviewRound: (w: Session, r: Round, note: string) => send(w,note,{reviewOnly:true,feedback:{round:r,reasons:[],note}}),

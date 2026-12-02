@@ -92,26 +92,8 @@ const setupRecipe = computed(() => (mode.value === 'new' ? state.draft : gen.ws.
 const workflowModelName = (label: string) => MODELS[modelOfWorkflow(label, setupRecipe.value).model].name
 const workflowOptions = computed(() => [...new Set([form.workflow, ...gen.workflows.value].filter(Boolean))].map((label) => ({ value: label, label, hint: workflowModelName(label).split(' ')[0] })))
 
-/**
- * 按下確認後這份配方的模型與生成方式（比照 applySetup：換了工作流就跟著工作流的模型，
- * 「修改既有的圖」放了來源圖會改成 Anima 圖生圖），用來標出每張圖是送進生成還是只給助手看
- */
-const plannedRecipe = computed<Recipe>(() => {
-  const base = setupRecipe.value
-  let model = base.model
-  let mode = base.settings[model].mode
-  if (form.workflow && form.workflow !== base.workflow) {
-    const target = modelOfWorkflow(form.workflow, base)
-    model = target.model
-    const kept = base.settings[model].mode
-    mode = target.mode !== 'text' ? target.mode : kept === 'reference' ? 'text' : kept
-  }
-  if (form.kind === 'edit' && form.source) {
-    model = 'anima'
-    mode = 'img2img'
-  }
-  return { ...base, model, settings: { ...base.settings, [model]: { ...base.settings[model], mode } } }
-})
+/** 按下確認後配方會是什麼樣子：由資料層用和套用時同一段邏輯算出，用來標出每張圖是送進生成還是只給助手看 */
+const plannedRecipe = computed<Recipe>(() => gen.previewSetup(mode.value === 'new' ? state.draft : gen.ws.value, { ...form, castIds: [...(form.castIds ?? [])] }))
 const inputs = computed(() => gen.generationSlots(plannedRecipe.value))
 const isInput = (field: ImageField) => inputs.value.includes(field)
 

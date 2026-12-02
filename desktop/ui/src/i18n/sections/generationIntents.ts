@@ -28,6 +28,8 @@ export interface GenerationIntentText {
     /** 沒有選用途時的預設 */
     defaultTag: string
   }
+  /** 成品的快速調整：只在以來源圖為底的輪次出現 */
+  tune: { closer: string; further: string; queued: (denoise: number) => string; hint: string }
   /** 套用助手回覆時工作站調整或略過的事 */
   planNotes: {
     workflowSwitched: string
@@ -67,6 +69,7 @@ export const text = defineSection<GenerationIntentText>({
       hint: '選一筆會把提示詞填進輸入框並設定生成方式，可以再改；按「開始對話」才送出。',
       defaultTag: '預設',
     },
+    tune: { closer: '更接近原圖', further: '差異更大', queued: (denoise) => `已用重繪幅度 ${denoise} 再排入 1 張`, hint: '以同一份配方再生成一張，只調整重繪幅度' },
     planNotes: {
       workflowSwitched: '切換工作流後，LoRA 與採樣設定改用該工作流範本的值。',
       modeFallback: (mode) => `助手選了「${mode}」但沒有指定需要的圖，已改回文生圖。`,
@@ -103,6 +106,7 @@ export const text = defineSection<GenerationIntentText>({
       hint: '选一条会把提示词填进输入框并设置生成方式，可以再改；按“开始对话”才发送。',
       defaultTag: '默认',
     },
+    tune: { closer: '更接近原图', further: '差异更大', queued: (denoise) => `已用重绘幅度 ${denoise} 再排入 1 张`, hint: '以同一份配方再生成一张，只调整重绘幅度' },
     planNotes: {
       workflowSwitched: '切换工作流后，LoRA 与采样设置改用该工作流模板的值。',
       modeFallback: (mode) => `助手选了“${mode}”但没有指定需要的图，已改回文生图。`,
@@ -139,6 +143,7 @@ export const text = defineSection<GenerationIntentText>({
       hint: 'Picking one fills the prompt box and sets the mode. Edit it freely; nothing is sent until you start the chat.',
       defaultTag: 'Default',
     },
+    tune: { closer: 'Closer to the original', further: 'More different', queued: (denoise) => `Queued 1 more image at denoise ${denoise}`, hint: 'Generates one more image with the same recipe, changing only the denoise' },
     planNotes: {
       workflowSwitched: 'Switching the workflow replaced the LoRAs and sampler settings with that workflow\'s template values.',
       modeFallback: (mode) => `The assistant chose “${mode}” without the image it needs, so this went back to text to image.`,
@@ -175,6 +180,7 @@ export const text = defineSection<GenerationIntentText>({
       hint: '選ぶとプロンプトが入力欄に入り、生成方式が設定されます。自由に編集でき、「対話を始める」を押すまで送信されません。',
       defaultTag: '既定',
     },
+    tune: { closer: '元画像に近づける', further: '違いを大きくする', queued: (denoise) => `描き直しの強さ ${denoise} で 1 枚を追加しました`, hint: '同じレシピで描き直しの強さだけを変えて 1 枚生成します' },
     planNotes: {
       workflowSwitched: 'ワークフローを切り替えたため、LoRA とサンプラー設定はそのワークフローのテンプレート値になりました。',
       modeFallback: (mode) => `アシスタントは「${mode}」を選びましたが必要な画像を指定しなかったため、テキストから生成に戻しました。`,

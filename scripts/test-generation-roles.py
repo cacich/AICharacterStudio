@@ -66,7 +66,7 @@ def check(root, desktop):
         dict(id="codex", name="Codex", via="cli", target="codex", connected=True)]}), studio)
     studio.db.commit()
     jobs = lambda: studio.db.execute("select count(*) from records where kind='job'").fetchone()[0]
-    queued, errors = [], []
+    queued, queued_jobs, errors = [], [], []
 
     def handle(route):
         url = urlsplit(route.request.url)
@@ -94,7 +94,8 @@ def check(root, desktop):
                         deleted = sorted(changed.difference(r["id"] for r in records))
                     return route.fulfill(json=dict(cursor=str(cursor), reset=since is None, records=records, deleted=deleted))
                 if params.get("scope") == ["activeJobs"]:
-                    records = [r for r in records if r["kind"] == "job" and r["status"] in ("queued", "running")]
+                    records = [r for r in records if r["kind"] == "job" and
+                               (r["status"] in ("queued", "running") or r["id"] in params.get("previous", []))]
                 if params.get("kind"):
                     records = [r for r in records if r["kind"] in params["kind"]]
                 return route.fulfill(json=records)
@@ -105,6 +106,8 @@ def check(root, desktop):
                 if data["op"] == "queueRound":
                     queued.append(data)
                 result = dispatch(data, studio)
+                if data["op"] == "queueRound":
+                    queued_jobs.append(result)
                 studio.db.commit()
                 return route.fulfill(json={"result": result})
             if path.startswith("/files/"):
@@ -253,6 +256,32 @@ def check(root, desktop):
         assert len(queued) == 2 and queued[1]["items"][0]["mode"] == "img2img" and queued[1]["items"][0]["reference"], queued[1:]
         assert jobs() == before + 1
         print("PASS a blocked plan shows its mode and images, disables generation, and generates after the one-click fix")
+
+        # ---- finished img2img round: one click asks for a result closer to the source ----
+        from uuid import uuid4
+        from PIL import Image
+        job_id = queued_jobs[-1][0]
+        job = studio.get(job_id)
+        image_id = uuid4().hex
+        output = studio.WORK / f"characters/{job['character']}/synthetic/{image_id}.png"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (64, 96), (80, 120, 160)).save(output)
+        studio.save("image", job["character"], dict(job=job_id, name="result.png", source="Synthetic", origin="ComfyUI", caption="",
+            width=64, height=96, parameters={}, path=output.relative_to(studio.WORK).as_posix(),
+            thumb=f"characters/{job['character']}/thumbs/{image_id}.jpg"), "Generated", image_id)
+        studio.update(job_id, dict(job["data"], result=[image_id]), "done")
+        studio.db.commit()
+        tune = chat.locator(".ground__tune")
+        expect(tune).to_be_visible(timeout=30000)
+        shot(chat, "5-round-tune")
+        denoise = queued[-1]["items"][0]["denoise"]
+        before = jobs()
+        tune.get_by_role("button", name="更接近原圖").click()
+        chat.wait_for_timeout(1500)
+        closer = queued[-1]["items"][0]
+        assert closer["mode"] == "img2img" and closer["reference"] and abs(closer["denoise"] - (denoise - 0.1)) < 1e-9, (denoise, closer["denoise"])
+        assert jobs() == before + 1
+        print("PASS a finished img2img round offers closer and more different; closer queues one image at a lower denoise")
 
         # ---- setup dialog: role tags, and no strength slider for the assistant-only style image ----
         chat.locator(".gchips button").first.click()

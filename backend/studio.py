@@ -75,6 +75,13 @@ def need(key, kind, what, char=None):
         raise ValueError(what) from None
 
 
+def workflow_image_slots(doc):
+    """一份工作流有幾個圖片輸入節點。worker 綁定時會把這次的圖依序填進這些 LoadImage 節點。"""
+    if isinstance(doc.get("nodes"), list):
+        return sum(1 for node in doc["nodes"] if isinstance(node, dict) and node.get("type") == "LoadImage")
+    return sum(1 for node in doc.values() if isinstance(node, dict) and node.get("class_type") == "LoadImage")
+
+
 def anima_weights():
     """Anima 可載入的權重：模型清單、官方 LoRA，以及登錄在資料庫裡的自製與下載 LoRA。"""
     manifests = model_config(ROOT, "models.json") + model_config(ROOT, "official-loras.json")
@@ -367,9 +374,6 @@ def generation_references(p, char):
         row = need(p[slot], "reference", f"找不到指定的{what}，可能已被刪除。請重新選擇。")
         if row["data"]["source"] != slot:
             raise ValueError(f"指定的{what}類型不符，請重新選擇。")
-        if slot == "outfit" and p.get("outfitGuide") == "description":
-            if mode != "reference" or not str(p.get("outfitText") or "").strip():
-                raise ValueError("角色優先模式需要角色來源圖及服裝描述")
         refs[slot] = row
     return refs
 
@@ -760,8 +764,9 @@ def action(op, p, *, use_character_defaults=True):
                 file=inside(wf["path"])
                 if digest(file)!=wf["sha256"]:raise ValueError("指定工作流已變更")
                 p["workflowFile"]=wf["path"];p["workflowHash"]=wf["sha256"]
+                p["workflowImageSlots"]=workflow_image_slots(json.loads(file.read_text("utf8")))
             else:
-                p.pop("workflowFile",None);p.pop("workflowHash",None)
+                p.pop("workflowFile",None);p.pop("workflowHash",None);p.pop("workflowImageSlots",None)
             if use_character_defaults:
                 apply_character_defaults(p, character["data"])
             generation_references(p, char)

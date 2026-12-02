@@ -72,6 +72,13 @@ def check(item, capabilities, models):
             issues.append(_issue("input-unsupported", input=name, model=model, mode=mode,
                                  textOnly=list(cap["modes"]) == ["text"]))
 
+    # 自訂工作流：這次要送的圖依序填進它的 LoadImage 節點，節點不夠就排不進去
+    slots = _number(item.get("workflowImageSlots"))
+    if slots is not None:
+        needed = sum(1 for name in IMAGE_INPUTS if _present(item.get(name)))
+        if needed > slots:
+            issues.append(_issue("workflow-inputs-short", need=needed, have=int(slots)))
+
     enabled = [lora for lora in item.get("loras") or [] if lora.get("enabled") is not False]
     if enabled and not cap["lora"]:
         issues.append(_issue("lora-unsupported", model=model))
@@ -135,6 +142,9 @@ def message(issue, models):
         if p["input"] == "pose":
             return "動作參考只能用在文生圖或參考圖生成。"
         return f"{mode(p['mode'])}不會用到{INPUT_NAMES[p['input']]}，請移除或改用參考圖生成。"
+    if code == "workflow-inputs-short":
+        return (f"這個工作流只有 {p['have']} 個圖片輸入節點（LoadImage），這次生成要送 {p['need']} 張圖。"
+                "請改用內建配方，或選用有足夠圖片節點的工作流。")
     if code == "lora-unsupported":
         return f"{label(p['model'])} 不支援 LoRA，請停用所有 LoRA。"
     if code == "out-of-range":

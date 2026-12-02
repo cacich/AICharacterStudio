@@ -46,6 +46,10 @@ def expected_cases():
         ("refinement limits", dict(ok, baseModel="krea2-turbo", refinement=dict(width=4000)), ["out-of-range"]),
         ("negative without refinement is ignored", dict(ok, baseModel="krea2-turbo", negative="blurry"), ["negative-ignored"]),
         ("negative with refinement is used", dict(ok, baseModel="krea2-turbo", negative="blurry", refinement=dict(steps=8)), []),
+        ("a custom workflow with enough image nodes", dict(ok, mode="reference", reference="a", outfit="b", workflowImageSlots=2), []),
+        ("a custom workflow with too few image nodes", dict(ok, mode="reference", reference="a", outfit="b", workflowImageSlots=1), ["workflow-inputs-short"]),
+        ("a custom workflow without image nodes", dict(ok, mode="img2img", reference="a", workflowImageSlots=0), ["workflow-inputs-short"]),
+        ("no images to place needs no image nodes", dict(ok, workflowImageSlots=0), []),
     ]
 
 
@@ -65,6 +69,12 @@ def combinations(models):
         yield base
     for model, variant in itertools.product(models, variants):
         yield dict(dict(baseModel=model, mode="text", prompt="fixture"), **variant)
+    for mode, reference, outfit, pose, slots in itertools.product(MODES, (False, True), (False, True), (False, True), (0, 1, 2, 3, "2", None)):
+        base = dict(baseModel="anima", mode=mode, prompt="fixture", workflowImageSlots=slots)
+        if reference: base["reference"] = "ref"
+        if outfit: base["outfit"] = "outfit"
+        if pose: base.update(pose="pose", poseDenoise=0.78)
+        yield base
 
 
 def frontend(cases, folder):
@@ -117,6 +127,8 @@ def enqueue_parity(root, cases, check, message, blocking):
             loras = [lora for lora in item.get("loras") or [] if lora.get("enabled") is not False]
             if loras and item.get("baseModel") != "moss-heal":
                 continue  # LoRA registration needs installed weights; covered by the catalog tests
+            if "workflowImageSlots" in item:
+                continue  # enqueue counts the nodes of the saved workflow itself; covered by test-generation-inputs.py
             request = {key: ids[key] if key in ids and value else value for key, value in item.items()}
             found = blocking(check(item, capabilities, models))
             try:

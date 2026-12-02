@@ -56,7 +56,7 @@ export function loadFlows(flows:any[]){
    const d=f.data,params=workflowParams(f.params),group=groups[d.name],key=d.name+' '+d.version
    const structure={techniques:f.techniques,base:'unet' as const,lora:params.loras.length>0}
    w.structures[f.fingerprint]=structure;graphs[f.id]=toGraph(f.graph)
-   flowModes[key]={model:/krea/i.test(params.model)?'krea':/moss/i.test(params.model)?'moss':'anima',mode:f.techniques.includes('inpaint')?'inpaint':f.techniques.includes('img2img')?'img2img':Object.values<any>(f.graph).some(n=>/reference/i.test(n.class_type))?'reference':'text',stage2:f.techniques.includes('hires'),id:f.id,params}
+   flowModes[key]={model:/krea/i.test(params.model)?'krea':/moss/i.test(params.model)?'moss':'anima',mode:f.techniques.includes('inpaint')?'inpaint':f.techniques.includes('img2img')?'img2img':Object.values<any>(f.graph).some(n=>/reference/i.test(n.class_type))?'reference':'text',stage2:f.techniques.includes('hires'),id:f.id,params,imageSlots:f.imageSlots}
    w.extras[f.id]={group,format:d.format,origin:d.origin||'import',createdAt:f.created*1000,note:d.note||'',uses:uses.get(f.id) || 0,file:d.name+'.json',outputKey:key,params,samples:[]}
    if(d.default)w.defaults[group]=f.id
    return {id:f.id,name:d.name,version:d.version,fingerprint:f.fingerprint,setting:f.setting}
