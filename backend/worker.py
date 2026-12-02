@@ -17,7 +17,7 @@ import traceback
 import psutil
 import requests
 from samplers import split_sampler
-from studio import initialize, ROOT, WORK, get, update, save, inside, digest, image_record, generation_references, krea_lora_name, KREA_LORAS, upscale_request, UPSCALE
+from studio import initialize, ROOT, WORK, get, update, save, inside, digest, image_record, generation_references, anima_weights, anima_lora, KREA_LORAS, upscale_request, UPSCALE
 
 sys.path.insert(0, str(ROOT / "scripts"))
 from workflow import build, BASE, REF, PROFILE, GENERATION_MODELS
@@ -184,23 +184,7 @@ class Job:
                 "steps": check_num(stage, "steps", 8, 1, 150, True),
                 "denoise": check_num(stage, "denoise", 0.4, 0, 1),
             }
-        manifests = sum(
-            [
-                model_config(ROOT, fn)
-                for fn in ["models.json", "official-loras.json"]
-            ],
-            [],
-        )
-        registered = {Path(m["path"]).name: m for m in manifests}
-        for row in db.execute(
-            "select data from records where kind in ('model','lora')"
-        ):
-            m = json.loads(row[0])
-            registered[m["registered"]] = {
-                "path": "loras/" + m["registered"],
-                "sha256": m["sha256"],
-                "architecture": "Anima",
-            }
+        manifests, registered = anima_weights()
         sources = [m for m in manifests if not m["path"].startswith("loras/")]
         if profile["files"]:
             sources = list(profile["files"])
@@ -220,19 +204,7 @@ class Job:
                     check_num(lora, "clipStrength", item["clipStrength"], -3, 3),
                 ))
                 continue
-            item = registered.get(lora["name"])
-            if (
-                not item
-                or item["architecture"] != "Anima"
-                or not item["path"].startswith("loras/")
-                or lora["name"] == REF
-            ):
-                name = lora.get("name", "")
-                if krea_lora_name(name):
-                    raise ValueError(f"「{name}」屬於 Krea 2，目前選用 Anima。請更換模型或停用此 LoRA。")
-                if name == REF:
-                    raise ValueError(f"「{name}」是參考圖模式專用 LoRA，請從一般 LoRA 清單移除。")
-                raise ValueError(f"Anima 可用的 LoRA 清單中找不到「{name}」，請核對安裝檔名與模型版本。")
+            item = anima_lora(lora.get("name", ""), registered)
             sources.append(item)
             recipe["loras"].append(
                 (lora["name"], check_num(lora, "strength", 1, -3, 3))

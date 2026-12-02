@@ -62,13 +62,15 @@ def check(root, desktop):
     dispatch(dict(op="meta", kind="assistants", id="all", patch={"items": [
         dict(id="codex", name="Codex", via="cli", target="codex", connected=True)]}), studio)
 
-    def queue(**item):
-        return dispatch(dict(op="queueRound", session="fixture", items=[dict(baseModel="anima", prompt="fixture", **item)]), studio)
+    def queue(*more, owner=None, **item):
+        items = [dict(dict(baseModel="anima", prompt="fixture"), **item), *more]
+        return dispatch(dict(op="queueRound", session="fixture", character=owner, items=items), studio)
 
-    def rejected(expected, **item):
+    def rejected(expected, *more, **item):
         try:
-            queue(**item)
+            queue(*more, **item)
         except ValueError as error:
+            studio.db.rollback()
             assert expected in str(error), (expected, str(error))
             assert "找不到指定的專案項目" not in str(error), str(error)
             return
@@ -87,6 +89,31 @@ def check(root, desktop):
     studio.db.commit()
     assert jobs() == before + 1
     print("PASS backend names the missing source image for img2img, inpaint and reference; text still queues")
+
+    # ---- backend: the remaining enqueue-time reasons are specific too ----
+    from PIL import Image
+    char = studio.action("character", dict(name="Fixture", game="Fixture", trigger="fixture"))
+    plain = studio.WORK / "incoming-plain.png"
+    Image.new("RGB", (64, 64), (120, 120, 120)).save(plain)
+    unmasked = studio.image_record(char, plain, "plain.png", "Others", "fixture")
+    studio.db.commit()
+    before = jobs()
+    rejected("還沒有畫遮罩", mode="inpaint", reference=unmasked, owner=char)
+    rejected("步數超出範圍 1–150", mode="text", steps=999)
+    rejected("寬度超出範圍 128–1536", mode="text", width=4096)
+    rejected("不支援「bogus」", mode="bogus")
+    rejected("Anima 可用的 LoRA 清單中找不到「missing.safetensors」", mode="text", loras=[dict(name="missing.safetensors")])
+    rejected("請填寫正向提示詞", dict(baseModel="anima", mode="text", prompt="still fine"), mode="text", prompt=" ")
+    rejected("第 2 張：圖生圖需要來源圖", dict(baseModel="anima", mode="img2img", prompt="second"), mode="text")
+    rejected("找不到指定的服裝圖", mode="reference", reference=unmasked, outfit="0" * 32, owner=char)
+    rejected("工作流版本已被移除", mode="text", workflowId="0" * 32)
+    assert jobs() == before, "a rejected round left a job behind"
+    # a LoRA from the official list is accepted by the same lookup the worker uses
+    official = next(Path(m["path"]).name for m in json.loads((root / "configs/official-loras.json").read_text("utf8"))
+                    if m["path"].startswith("loras/") and m.get("architecture") == "Anima")
+    assert len(queue(mode="text", loras=[dict(name=official, strength=1)])) == 1
+    studio.db.rollback()
+    print("PASS backend explains an unpainted mask, out-of-range values, unknown modes and LoRAs, missing images and workflows, and names the failing item")
 
     references = json.dumps(dispatch(dict(op="references"), studio))
     assert "0.46" in references, "fixture artwork's low denoise was not read; the carry-in check would prove nothing"

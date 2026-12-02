@@ -1,0 +1,166 @@
+"""The desktop UI and the backend must agree on which generation requests can be queued.
+
+Three checks:
+1. Hand-written requests produce the expected issue codes.
+2. The TypeScript and Python implementations return identical issue lists for every combination of
+   model, mode, image inputs, LoRAs, refinement, negative prompt and a set of out-of-range values.
+3. The real enqueue path in a disposable workspace accepts a request exactly when the checker
+   reports no blocking issue, and rejects with the checker's message otherwise.
+"""
+import itertools
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+MODES = ("text", "reference", "img2img", "inpaint", "bogus")
+
+
+def expected_cases():
+    ok = dict(prompt="fixture")
+    return [
+        ("text is the default and needs nothing", ok, []),
+        ("img2img without a source", dict(ok, mode="img2img"), ["input-missing"]),
+        ("inpaint without a source", dict(ok, mode="inpaint"), ["input-missing"]),
+        ("reference without a character image", dict(ok, mode="reference"), ["input-missing"]),
+        ("reference with everything", dict(ok, mode="reference", reference="a", outfit="b", pose="c", poseDenoise=0.5), []),
+        ("pose is not an img2img input", dict(ok, mode="img2img", reference="a", pose="c"), ["input-unsupported"]),
+        ("outfit is only for reference mode", dict(ok, outfit="b"), ["input-unsupported"]),
+        ("unknown mode", dict(ok, mode="bogus"), ["mode-unsupported"]),
+        ("unknown model", dict(ok, baseModel="nope"), ["model-unknown"]),
+        ("text-only model in another mode", dict(ok, baseModel="moss-heal", mode="img2img"), ["mode-unsupported"]),
+        ("text-only model with an image", dict(ok, baseModel="krea2-turbo", pose="c"), ["input-unsupported"]),
+        ("model without LoRA support", dict(ok, baseModel="moss-heal", loras=[dict(name="x")]), ["lora-unsupported"]),
+        ("disabled LoRAs do not count", dict(ok, baseModel="moss-heal", loras=[dict(name="x", enabled=False)]), []),
+        ("empty prompt", dict(prompt="  "), ["prompt-empty"]),
+        ("size above the model limit", dict(ok, width=1537), ["out-of-range"]),
+        ("the larger model allows it", dict(ok, baseModel="krea2-turbo", width=2304), []),
+        ("steps must be whole", dict(ok, steps=20.5), ["out-of-range"]),
+        ("numeric strings are numbers", dict(ok, steps="30", cfg="4.5"), []),
+        ("non-numeric values are out of range", dict(ok, cfg="high"), ["out-of-range"]),
+        ("LoRA strength", dict(ok, loras=[dict(name="x", strength=4)]), ["out-of-range"]),
+        ("refinement on a model without it", dict(ok, refinement=dict(steps=8)), ["refinement-ignored"]),
+        ("refinement limits", dict(ok, baseModel="krea2-turbo", refinement=dict(width=4000)), ["out-of-range"]),
+        ("negative without refinement is ignored", dict(ok, baseModel="krea2-turbo", negative="blurry"), ["negative-ignored"]),
+        ("negative with refinement is used", dict(ok, baseModel="krea2-turbo", negative="blurry", refinement=dict(steps=8)), []),
+    ]
+
+
+def combinations(models):
+    variants = [dict(), dict(steps=0), dict(width=4096), dict(cfg=31), dict(batch=9), dict(denoise=1.5),
+                dict(guidance=-1), dict(reference_strength=3.5), dict(prompt=""), dict(height="abc"), dict(steps=None)]
+    loras = [None, [dict(name="x", strength=1, clipStrength=1)], [dict(name="x", enabled=False)], [dict(name="x", strength=-4)]]
+    for model, mode, reference, outfit, pose, lora, refinement, negative in itertools.product(
+            models, MODES, (False, True), (False, True), (False, True), loras,
+            (None, dict(steps=8), dict(steps=500)), ("", "blurry")):
+        base = dict(baseModel=model, mode=mode, prompt="fixture", negative=negative)
+        if reference: base["reference"] = "ref"
+        if outfit: base["outfit"] = "outfit"
+        if pose: base.update(pose="pose", poseDenoise=0.78)
+        if lora is not None: base["loras"] = lora
+        if refinement is not None: base["refinement"] = refinement
+        yield base
+    for model, variant in itertools.product(models, variants):
+        yield dict(dict(baseModel=model, mode="text", prompt="fixture"), **variant)
+
+
+def frontend(cases, folder):
+    file = Path(folder) / "cases.json"
+    file.write_text(json.dumps(cases), encoding="utf8")
+    done = subprocess.run(["node", "scripts/generation-check-cli.mjs", str(file)], cwd=ROOT / "desktop/ui",
+                          capture_output=True, text=True, encoding="utf8", check=True, shell=sys.platform == "win32")
+    return json.loads(done.stdout)
+
+
+def enqueue_parity(root, cases, check, message, blocking):
+    backend = root / "backend"
+    backend.mkdir()
+    for path in (ROOT / "backend").glob("*.py"):
+        shutil.copyfile(path, backend / path.name)
+    shutil.copytree(ROOT / "configs", root / "configs", ignore=shutil.ignore_patterns("licenses", "reference-galleries", "*.txt", "*.yaml"))
+    (root / "shared_models/loras").mkdir(parents=True)
+    (root / "external_artworks").mkdir()
+    sys.path.insert(0, str(backend))
+    import studio
+    from model_config import model_config
+    studio.initialize()
+    assert studio.WORK.parent == root
+    capabilities, models = model_config(root, "generation-capabilities.json"), model_config(root, "generation-models.json")
+    for profile in models.values():  # enqueue only checks that the model files exist
+        for item in profile["files"]:
+            file = root / "shared_models" / item["path"]
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+
+    from PIL import Image
+    char = studio.action("character", dict(name="Fixture", game="Fixture", trigger="fixture"))
+    masked = Image.new("RGBA", (64, 64), (120, 120, 120, 255))
+    masked.paste((0, 0, 0, 0), (16, 16, 48, 48))  # transparent where inpaint should repaint
+    files = {}
+    for name in ("ref", "outfit", "pose"):
+        files[name] = studio.WORK / f"incoming-{name}.png"
+        files[name].parent.mkdir(parents=True, exist_ok=True)
+        masked.save(files[name])
+    ids = {  # every image input in a request is replaced by a real record of the right kind
+        "reference": studio.image_record(char, files["ref"], "ref.png", "Others", "fixture"),
+        "outfit": studio.save_reference(files["outfit"], "outfit", "outfit.png"),
+        "pose": studio.save_reference(files["pose"], "pose", "pose.png"),
+    }
+    studio.db.commit()
+
+    checked = 0
+    try:
+        for item in cases:
+            loras = [lora for lora in item.get("loras") or [] if lora.get("enabled") is not False]
+            if loras and item.get("baseModel") != "moss-heal":
+                continue  # LoRA registration needs installed weights; covered by the catalog tests
+            request = {key: ids[key] if key in ids and value else value for key, value in item.items()}
+            found = blocking(check(item, capabilities, models))
+            try:
+                studio.action("enqueue", dict(request, task="generate", character=char), use_character_defaults=False)
+                error = None
+            except ValueError as exc:
+                error = str(exc)
+            studio.db.rollback()
+            if found is None:
+                assert error is None, (item, error)
+            else:
+                assert error == message(found, models), (item, error, message(found, models))
+            checked += 1
+    finally:
+        studio.db.close()  # Windows cannot remove the temporary workspace while the database is open
+    return checked
+
+
+def main():
+    sys.path.insert(0, str(ROOT / "backend"))
+    from generation_check import blocking, check, message
+    capabilities = json.loads((ROOT / "configs/generation-capabilities.json").read_text("utf8"))
+    models = json.loads((ROOT / "configs/generation-models.json").read_text("utf8"))
+    codes = lambda issues: [issue["code"] for issue in issues]
+
+    for name, item, expected in expected_cases():
+        assert codes(check(item, capabilities, models)) == expected, (name, codes(check(item, capabilities, models)), expected)
+    print(f"PASS {len(expected_cases())} hand-written requests produce the expected issues")
+
+    cases = [item for _, item, _ in expected_cases()] + list(combinations(list(models) + ["nope"]))
+    with tempfile.TemporaryDirectory() as tmp:
+        theirs = frontend(cases, tmp)
+    for item, front in zip(cases, theirs, strict=True):
+        back = check(item, capabilities, models)
+        assert front == back, (item, front, back)
+    print(f"PASS the desktop UI and the backend return identical issues for {len(cases)} requests")
+
+    sys.path.pop(0)
+    for module in ("generation_check", "studio", "model_config"):
+        sys.modules.pop(module, None)
+    with tempfile.TemporaryDirectory() as tmp:
+        checked = enqueue_parity(Path(tmp), cases, check, message, blocking)
+    print(f"PASS enqueue accepts exactly the requests without a blocking issue, with the same message ({checked} requests)")
+
+
+if __name__ == "__main__":
+    main()

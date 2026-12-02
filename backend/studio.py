@@ -67,6 +67,37 @@ def get(key, kind=None, char=None):
     return dict(row) | {"data": json.loads(row["data"])}
 
 
+def need(key, kind, what, char=None):
+    """和 get() 相同，但查不到時說明查的是什麼；what 是完整的一句話。"""
+    try:
+        return get(key, kind, char)
+    except ValueError:
+        raise ValueError(what) from None
+
+
+def anima_weights():
+    """Anima 可載入的權重：模型清單、官方 LoRA，以及登錄在資料庫裡的自製與下載 LoRA。"""
+    manifests = model_config(ROOT, "models.json") + model_config(ROOT, "official-loras.json")
+    registered = {Path(m["path"]).name: m for m in manifests}
+    for row in db.execute("select data from records where kind in ('model','lora')"):
+        m = json.loads(row[0])
+        registered[m["registered"]] = {"path": "loras/" + m["registered"], "sha256": m["sha256"], "architecture": "Anima"}
+    return manifests, registered
+
+
+def anima_lora(name, registered):
+    """回傳這個 LoRA 的登錄資料；不是 Anima 可用的一般 LoRA 時說明原因。"""
+    reference = model_config(ROOT, "anima-base-v1.json")["reference"]["file"]
+    item = registered.get(name)
+    if item and item["architecture"] == "Anima" and item["path"].startswith("loras/") and name != reference:
+        return item
+    if krea_lora_name(name or ""):
+        raise ValueError(f"「{name}」屬於 Krea 2，目前選用 Anima。請更換模型或停用此 LoRA。")
+    if name == reference:
+        raise ValueError(f"「{name}」是參考圖模式專用 LoRA，請從一般 LoRA 清單移除。")
+    raise ValueError(f"Anima 可用的 LoRA 清單中找不到「{name}」，請核對安裝檔名與模型版本。")
+
+
 def update(key, data, status):
     db.execute(
         "update records set data=?,status=? where id=?",
@@ -255,7 +286,7 @@ def upscale_request(p, char):
     if p.get("scale") not in UPSCALE_SCALES:
         raise ValueError("放大倍率只能是 2 或 4")
     p["mode"] = UPSCALE
-    source = get(p.get("reference"), "image", p.get("referenceCharacter") or char)
+    source = need(p.get("reference"), "image", "找不到要放大的圖，可能已被刪除或移到別的角色。", p.get("referenceCharacter") or char)
     width, height = source["data"].get("width") or 0, source["data"].get("height") or 0
     if width * height * p["scale"] ** 2 > 50000000:
         raise ValueError(f"放大後約 {width * p['scale']} × {height * p['scale']}，超過 50 MP 上限，請改用較小倍率")
@@ -264,15 +295,29 @@ def upscale_request(p, char):
 
 
 def generation_references(p, char):
+    """檢查一筆生成任務並取回它用到的圖。排程（enqueue）與 worker 開跑前各呼叫一次。"""
+    from generation_check import blocking, check, message
+    profiles = model_config(ROOT, "generation-models.json")
+    # 看參數就能判斷的規則在 generation_check，前端有同一套；查資料庫與檔案的檢查接在後面
+    issues = check(p, model_config(ROOT, "generation-capabilities.json"), profiles)
+    found = blocking(issues)
+    if found:
+        raise ValueError(message(found, profiles))
+    # 不會擋下、但設定不會生效的項目記在任務上
+    ignored = [issue["code"] for issue in issues]
+    if ignored:
+        p["warnings"] = ignored
+    else:
+        p.pop("warnings", None)
     refs = {}
-    mode = p.get("mode", "text")
-    base_model = p.get("baseModel", "anima")
-    if base_model != "anima":
-        profiles = model_config(ROOT, "generation-models.json")
-        if base_model not in profiles:
-            raise ValueError("未知的生成模型")
-        if mode != "text" or any(p.get(k) for k in ("outfit", "pose", "reference")):
-            raise ValueError("此模型目前支援純文字生成，服裝和姿勢可用文字描述")
+    mode = p.get("mode") or "text"
+    base_model = p.get("baseModel") or "anima"
+    if base_model == "anima":
+        registered = anima_weights()[1]
+        for lora in p.get("loras", []):
+            if lora.get("enabled", True):
+                anima_lora(lora.get("name", ""), registered)
+    else:
         files = list(profiles[base_model]["files"])
         problems = []
         model_label = profiles[base_model]["label"]
@@ -306,23 +351,22 @@ def generation_references(p, char):
             if not (ROOT / "shared_models" / item["path"]).is_file():
                 raise ValueError("模型尚未安裝完成：" + item["path"])
     if mode != "text":
-        # 缺來源圖要講清楚是哪一種圖；get() 的通用訊息看不出問題在哪
         needed = {"img2img": "圖生圖需要來源圖", "inpaint": "局部重繪需要來源圖",
-                  "reference": "參考圖生成需要角色參考圖"}.get(mode, "這個生成方式需要來源圖")
-        if not p.get("reference"):
-            raise ValueError(needed + "，請先選一張圖，或改用文生圖。")
-        try:
-            refs["reference"] = get(p["reference"], "image", p.get("referenceCharacter") or char)
-        except ValueError:
-            raise ValueError(needed + "，但指定的圖找不到，或不屬於這次生成的角色。請重新選擇。") from None
+                  "reference": "參考圖生成需要角色參考圖"}[mode]
+        refs["reference"] = need(p["reference"], "image", needed + "，但指定的圖找不到，或不屬於這次生成的角色。請重新選擇。",
+                                 p.get("referenceCharacter") or char)
+        if mode == "inpaint":
+            # 遮罩就是來源圖的透明區域；沒有透明像素代表還沒畫要重繪的範圍
+            with Image.open(inside(refs["reference"]["data"]["path"])) as source:
+                if "A" not in source.getbands() or source.getchannel("A").getextrema()[0] == 255:
+                    raise ValueError("局部重繪的來源圖還沒有畫遮罩。請在手動配方按「繪製遮罩」標出要重繪的範圍。")
     for slot in ("outfit", "pose"):
         if not p.get(slot):
             continue
-        if slot == "pose" and mode not in ("text", "reference"):
-            raise ValueError("姿勢構圖請使用文生圖或參考圖生成模式")
-        row = get(p[slot], "reference")
+        what = "服裝圖" if slot == "outfit" else "動作參考圖"
+        row = need(p[slot], "reference", f"找不到指定的{what}，可能已被刪除。請重新選擇。")
         if row["data"]["source"] != slot:
-            raise ValueError("參考素材類型不符")
+            raise ValueError(f"指定的{what}類型不符，請重新選擇。")
         if slot == "outfit" and p.get("outfitGuide") == "description":
             if mode != "reference" or not str(p.get("outfitText") or "").strip():
                 raise ValueError("角色優先模式需要角色來源圖及服裝描述")
@@ -712,7 +756,7 @@ def action(op, p, *, use_character_defaults=True):
             return save("job", char, p, "queued")
         if p["task"] == "generate":
             if p.get("workflowId"):
-                wf=get(p["workflowId"],"workflow")["data"]
+                wf=need(p["workflowId"],"workflow","這次生成使用的工作流版本已被移除，請重新選擇工作流或重新取得方案。")["data"]
                 file=inside(wf["path"])
                 if digest(file)!=wf["sha256"]:raise ValueError("指定工作流已變更")
                 p["workflowFile"]=wf["path"];p["workflowHash"]=wf["sha256"]

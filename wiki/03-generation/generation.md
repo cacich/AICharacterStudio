@@ -75,7 +75,7 @@ keywords: [圖片生成, 圖生圖, 文生圖, 遮罩, 多人場景]
 | 局部重繪 | 來源圖 | 局部重繪需要來源圖 |
 | 參考圖生成 | 角色參考圖 | 參考圖生成需要角色參考圖 |
 
-前端的檢查在 `generateStore.ts` 的 `missingInput()`，手動配方的送出與方案卡的生成都會經過，缺圖時不會呼叫 `slot` 或 `queueRound`。後端的檢查在 `studio.py` 的 `generation_references()`：沒有指定圖，或指定的圖不存在、不屬於這次生成的角色，都會回報上述訊息。
+除了缺圖，模型不支援的生成方式與輸入、超出範圍的數值、不支援的 LoRA、還沒畫遮罩的局部重繪等也在排入前擋下。規則來自模型能力表，前端與後端各檢查一次，完整的項目與執行位置見[模型能力表與生成前檢查](generation-capabilities.md)。
 
 從其他功能帶入參數時，Anima 一律從文生圖開始。帶入的只有參數、沒有來源圖；參考作品記錄的 denoise 小於 1 多半是兩段採樣的精修段，不代表它是圖生圖。要以某張圖為底時，在手動配方選來源圖並切到圖生圖。
 
@@ -89,4 +89,4 @@ keywords: [圖片生成, 圖生圖, 文生圖, 遮罩, 多人場景]
 
 [GenerateView.vue](../../desktop/ui/src/views/GenerateView.vue)、[GenManual.vue](../../desktop/ui/src/components/generate/GenManual.vue)、[GenThread.vue](../../desktop/ui/src/components/generate/GenThread.vue)、[GenNewChat.vue](../../desktop/ui/src/components/generate/GenNewChat.vue)、[unsent.ts](../../desktop/ui/src/components/generate/unsent.ts)、[GenAiStudio.vue](../../desktop/ui/src/components/generate/GenAiStudio.vue)（對話紀錄側欄、刪除對話確認）、[GenSessions.vue](../../desktop/ui/src/components/generate/GenSessions.vue)、[GenSetupChips.vue](../../desktop/ui/src/components/generate/GenSetupChips.vue)、[generateStore.ts](../../desktop/ui/src/data/generateStore.ts)、[production.ts](../../desktop/ui/src/data/production.ts)、[workflow.py](../../scripts/workflow.py)、[desktop_workflow.py](../../backend/desktop_workflow.py)、[worker.py](../../backend/worker.py)。
 
-桌面介面與 worker 依 `configs/generation-models.json` 讀取模型顯示名稱、採樣預設及尺寸上限。桌面既有對話仍可使用原本的模型簡稱，提交任務時轉成後端模型 ID。
+桌面介面與 worker 依 `configs/generation-models.json` 讀取模型顯示名稱、採樣預設及尺寸上限。各模型有哪些生成方式、每種方式顯示哪些圖片格，則從 `configs/generation-capabilities.json` 推導。桌面既有對話仍可使用原本的模型簡稱，提交任務時轉成後端模型 ID。

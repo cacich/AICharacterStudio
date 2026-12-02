@@ -1,5 +1,7 @@
 import { loraPath, loraStem, loraKey, plainLoraName } from './loraNames'
 import { generationModels } from '../shared/generationModels'
+import { blocking, checkItem, inputParam, inputSlots, modesOf } from '../shared/generationCapabilities'
+import { issueText } from '../i18n/sections/generationIssues'
 import { splitTags, joinTags } from './tags'
 import {generationCommand} from './chatGeneration'
 import {availableLoras, flowModes, flushStudioChanges} from './catalog'
@@ -43,7 +45,7 @@ export const MODELS: Record<ModelId, ModelDef> = {
     id: 'anima',
     name: generationModels[backendModel.anima].label,
     loraBase: 'Anima',
-    modes: ['text', 'reference', 'img2img', 'inpaint'],
+    modes: modesOf(backendModel.anima) as GenMode[],
     clip: false,
     maxSize: generationModels[backendModel.anima].maxSize,
     defaults: { steps: generationModels[backendModel.anima].steps, cfg: generationModels[backendModel.anima].cfg, sampler: generationModels[backendModel.anima].sampler, scheduler: 'simple', width: 832, height: 1216 },
@@ -52,7 +54,7 @@ export const MODELS: Record<ModelId, ModelDef> = {
     id: 'moss',
     name: generationModels[backendModel.moss].label,
     loraBase: null,
-    modes: ['text'],
+    modes: modesOf(backendModel.moss) as GenMode[],
     clip: false,
     maxSize: generationModels[backendModel.moss].maxSize,
     defaults: { steps: generationModels[backendModel.moss].steps, cfg: generationModels[backendModel.moss].cfg, sampler: generationModels[backendModel.moss].sampler, scheduler: 'simple', width: 1024, height: 1024 },
@@ -61,7 +63,7 @@ export const MODELS: Record<ModelId, ModelDef> = {
     id: 'krea',
     name: generationModels[backendModel.krea].label,
     loraBase: 'Krea 2',
-    modes: ['text'],
+    modes: modesOf(backendModel.krea) as GenMode[],
     clip: true,
     maxSize: generationModels[backendModel.krea].maxSize,
     defaults: { steps: generationModels[backendModel.krea].steps, cfg: generationModels[backendModel.krea].cfg, sampler: generationModels[backendModel.krea].sampler, scheduler: 'simple', width: 1024, height: 1024 },
@@ -1052,21 +1054,9 @@ async function outputOwner(cast: string[]): Promise<string | null> {
   return games.size === 1 && game ? await desk('workRecord', { game }) : await desk('workRecord', { mixed: true })
 }
 
+/** 目前的生成方式會送進採樣器的圖片格；規則在能力表（configs/generation-capabilities.json） */
 function generationSlots(r: Recipe): SlotKey[] {
- if (r.model !== 'anima') return []
- const mode = r.settings.anima.mode
- if (mode === 'text') return ['pose']
- return mode === 'reference' ? ['character','outfit','pose'] : ['source']
-}
-
-/** 目前的生成方式缺了哪張必要的圖；都齊了回傳空字串 */
-function missingInput(r: Recipe): string {
- if (r.model !== 'anima') return ''
- const mode = r.settings.anima.mode
- if (mode === 'img2img' && !r.images.source) return '圖生圖需要來源圖。請到手動配方選一張來源圖，或把生成方式改成文生圖。'
- if (mode === 'inpaint' && !r.images.source) return '局部重繪需要來源圖。請到手動配方選一張來源圖並繪製遮罩。'
- if (mode === 'reference' && !r.images.character) return '參考圖生成需要角色參考圖。請到手動配方選一張角色參考圖，或把生成方式改成文生圖。'
- return ''
+ return inputSlots(backendModel[r.model], r.settings[r.model].mode)
 }
 
 const submitting = reactive(new Set<string>())
@@ -1098,9 +1088,6 @@ async function queueImages(w:Session,count:number,source:'ai'|'manual',r=w.recip
  const char=await outputOwner(cast)
  if(!r.positive.trim())throw Error("請填寫 Positive Prompt")
  if(!Number.isInteger(count)||count<1||count>128)throw Error("每輪上限為 128 張")
- // 生成方式需要的圖沒放就不送：後端查不到來源圖時只會回報找不到項目，看不出缺的是哪一張
- const missing = missingInput(r)
- if (missing) throw Error(missing)
  const baseModel=backendModel[r.model]
  const base:any={baseModel,mode:s.mode,width:s.width,height:s.height,steps:s.steps,cfg:s.cfg,sampler:s.sampler,scheduler:s.scheduler,negative:usesNegative(r)?r.negative:'',denoise:s.denoise,guidance:s.guidance,reference_strength:s.referenceStrength,workflowId:flow?.id,workflowLabel:r.workflow,batch:1}
  if(source==='ai' && plan){
@@ -1113,6 +1100,13 @@ async function queueImages(w:Session,count:number,source:'ai'|'manual',r=w.recip
    if (cast.includes(omitted.character) && !s.loras.some(l => sameLora(l.name, omitted.name)))
      base.loras.push({name:omitted.name, enabled:false})
  }
+ // 上傳圖片、排入之前先檢查：缺必要的圖、模型不支援的生成方式或輸入、超出範圍的數值都在這裡擋下。
+ // 後端排程用同一套規則再檢查一次（backend/generation_check.py）。
+ const draft:any={...base,prompt:r.positive}
+ for(const key of generationSlots(r)) if(r.images[key]) draft[inputParam(key as Exclude<SlotKey,'style'>)]=true
+ if(draft.pose) draft.poseDenoise=r.images.pose?.strength
+ const blocked=blocking(checkItem(draft))
+ if(blocked) throw Error(issueText.value(blocked))
  for(const key of generationSlots(r)){const im=r.images[key];if(!im)continue
  const url=im.url||photo(im.seed)||'',ref=url.includes('/api/artworks/')?new URL(url,location.origin).searchParams.get('name'):null
  const id=await desk('slot',{slot:key,id:ref?'':url.split('/').pop()?.split('?')[0],ref,name:im.label,character:char})
@@ -1787,11 +1781,7 @@ export function useGenerateStore() {
   })
 
   /** 這個模型與模式用得到的圖片插槽 */
-  const slots = computed<SlotKey[]>(() => {
-    if (recipe.value.model !== 'anima') return []
-    const mode = settings.value.mode
-    return mode === 'reference' ? ['character', 'outfit', 'pose'] : mode === 'text' ? ['pose'] : ['source']
-  })
+  const slots = computed<SlotKey[]>(() => generationSlots(recipe.value))
 
   const allImages = computed(() => ws.value.rounds.flatMap((round) => round.images.map((image, index) => ({ image, round, index }))))
   const queue = computed(() => {

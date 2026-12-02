@@ -38,6 +38,7 @@ keywords: [索引, 導覽, 關鍵字]
 ## 圖片生成與 AI 協作
 
 - [圖片生成](03-generation/generation.md) — 選模型與生成模式，提交出圖任務。
+- [模型能力表與生成前檢查](03-generation/generation-capabilities.md) — 模型能力表與排入前的檢查規則。
 - [對話方案、生成與成品檢視](03-generation/collaborative-generation.md) — 從對話提案、提交生成到檢討成品。
 - [AI 協作助手](03-generation/assistants.md) — 設定助手連線與視覺附件傳遞。
 - [助手用量與方案複核](03-generation/assistant-context.md) — 按回合選擇助手資料與複核方式。

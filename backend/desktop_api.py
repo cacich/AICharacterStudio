@@ -974,7 +974,10 @@ def dispatch(p, s):
                         raise ValueError("排程識別碼已用於其他方案")
                     return receipt["jobs"]
             for item in p["items"]:
-                if item.get("planWorkflowHash") and s.get(item["workflowId"], "workflow")["data"]["sha256"] != item["planWorkflowHash"]:
+                if not item.get("planWorkflowHash"):
+                    continue
+                flow = s.need(item.get("workflowId"), "workflow", "這個方案使用的工作流版本已被移除，請重新取得生成方案。")
+                if flow["data"]["sha256"] != item["planWorkflowHash"]:
                     raise ValueError("工作流版本已變更，請重新取得生成方案")
             char = p.get("character")
             if not char:
@@ -994,8 +997,14 @@ def dispatch(p, s):
                         ),
                     )
                 )
-            jobs = [s.action("enqueue", dict(item, task="generate", character=char),
-                             use_character_defaults=not item.get("frozenPlan")) for item in p["items"]]
+            jobs = []
+            for number, item in enumerate(p["items"], 1):
+                try:
+                    jobs.append(s.action("enqueue", dict(item, task="generate", character=char),
+                                         use_character_defaults=not item.get("frozenPlan")))
+                except ValueError as error:
+                    # 一輪多張時指出是哪一張；整輪仍然一起取消
+                    raise ValueError(f"第 {number} 張：{error}" if len(p["items"]) > 1 else str(error)) from None
             if token:
                 put("roundReceipt", token, {"digest": digest, "session": p["session"], "jobs": jobs})
             return jobs

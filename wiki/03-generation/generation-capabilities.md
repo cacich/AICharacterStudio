@@ -1,0 +1,88 @@
+---
+category: 03-generation
+summary: 模型能力表與排入前的檢查規則
+keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
+---
+
+# 模型能力表與生成前檢查
+
+每個生成模型支援哪些生成方式、每種方式需要哪些圖、數值的範圍，集中記在一份能力表。桌面介面與後端排程都讀這份表，用同一套規則判斷一份任務能不能排入。
+
+## 入口
+
+沒有獨立的畫面。在[圖片生成](generation.md)按下生成（方案卡或[手動配方](manual-recipe.md)）時執行：有問題就不排入，左下角顯示原因。
+
+## 能力表
+
+[generation-capabilities.json](../../configs/generation-capabilities.json) 以 [generation-models.json](../../configs/generation-models.json) 的模型 ID 為鍵。尺寸上限與預設採樣值留在後者，能力表不重複記錄。
+
+| 欄位 | 內容 |
+| --- | --- |
+| `limits` | 步數、CFG、寬高、每批張數、參考引導強度、參考強度、重繪幅度、動作重繪幅度的範圍。寬高上限寫 `"maxSize"`，取該模型在 `generation-models.json` 的值 |
+| `refinementLimits` | 第二階段精修的寬高、步數與重繪幅度範圍 |
+| `models.<id>.modes` | 支援的生成方式。每種方式的 `inputs` 列出會用到的圖，值是 `required` 或 `optional`；`source` 說明 `reference` 參數在這個方式裡是角色參考圖（`character`）還是來源圖（`source`） |
+| `models.<id>.lora` | LoRA 強度與 CLIP 強度的範圍；`null` 表示不支援 LoRA |
+| `models.<id>.negative` | `always` 表示負向提示詞一律生效；`refinement` 表示只有開啟第二階段時才生效 |
+| `models.<id>.refinement` | 有沒有第二階段精修 |
+
+`controls`、`ignores` 與 `mask` 目前只是記錄，檢查還沒有用到。
+
+圖片生成的模型定義（各模型有哪些生成方式）與每種方式顯示哪些圖片格，都從這份表推導，不另外寫死。
+
+## 檢查的項目
+
+「看參數就能判斷」的規則有兩份逐條對應的實作：前端的 [generationCheck.ts](../../desktop/ui/src/shared/generationCheck.ts) 與後端的 [generation_check.py](../../backend/generation_check.py)。兩邊對同一份任務參數必須回傳相同的問題清單。
+
+| 代碼 | 會不會擋下 | 情況 |
+| --- | --- | --- |
+| `model-unknown` | 會 | 模型不在能力表或模型設定裡 |
+| `mode-unsupported` | 會 | 模型不支援這個生成方式 |
+| `prompt-empty` | 會 | 正向提示詞空白 |
+| `input-missing` | 會 | 生成方式要求的圖沒放 |
+| `input-unsupported` | 會 | 放了這個模型或生成方式用不到的圖 |
+| `lora-unsupported` | 會 | 模型不支援 LoRA 卻有啟用的 LoRA |
+| `out-of-range` | 會 | 數值不是數字、超出範圍，或該是整數卻不是 |
+| `refinement-ignored` | 不會 | 模型沒有第二階段，設定不會生效 |
+| `negative-ignored` | 不會 | 這個配方下負向提示詞不會生效 |
+
+不會擋下的項目記在任務紀錄的 `warnings`，介面目前還沒有顯示。
+
+後端在這之後還有要查資料庫或檔案才能判斷的檢查，寫在 [studio.py](../../backend/studio.py) 的 `generation_references()` 與排程流程：
+
+- 指定的來源圖、角色參考圖、服裝圖、動作參考圖是否存在，來源圖是否屬於這次生成的角色。
+- 局部重繪的來源圖有沒有透明像素。遮罩就是來源圖的透明區域，沒有透明像素代表還沒畫要重繪的範圍。
+- Anima 的 LoRA 是否在可用清單裡；Krea 2 的 LoRA 是否已登錄、檔案是否存在。
+- 非 Anima 模型的檔案是否安裝完成。
+- 指定的工作流版本是否還在、內容是否變更。
+
+這些檢查查不到東西時，訊息會說明查的是什麼（例如「找不到指定的服裝圖」），不再是通用的「找不到指定的專案項目」。
+
+一輪送出多張時，錯誤會指出是第幾張，整輪仍然一起取消。
+
+## 檢查在哪裡執行
+
+1. **前端排入前**：[generateStore.ts](../../desktop/ui/src/data/generateStore.ts) 的 `queueImages()` 在上傳圖片與呼叫 `queueRound` 之前檢查，有會擋下的問題就不送出。訊息依介面語言顯示，文字在 [generationIssues.ts](../../desktop/ui/src/i18n/sections/generationIssues.ts)。
+2. **後端排程**：`generation_references()` 一開始用同一套規則再檢查一次，接著做查資料庫與檔案的檢查。訊息是繁體中文。
+3. **worker 開跑前**：worker 會再呼叫一次 `generation_references()`，所以排入後才被刪除的圖或 LoRA 會在這裡被擋下。
+
+## 新增模型或生成方式
+
+1. 在 `generation-models.json` 加上模型的檔案、預設值與尺寸上限。
+2. 在 `generation-capabilities.json` 的 `models` 加上同一個 ID，列出生成方式與輸入。
+3. 規則本身要調整時，兩份實作要一起改，並執行下面的測試。
+
+## 驗證
+
+`python scripts/test-generation-check.py` 做三件事：
+
+1. 手寫的請求得到預期的問題代碼。
+2. 對所有模型、生成方式、圖片輸入、LoRA、第二階段、負向提示詞與一組超出範圍數值的組合，前端與後端的實作回傳完全相同的問題清單。前端的實作由 [generation-check-cli.mjs](../../desktop/ui/scripts/generation-check-cli.mjs) 單獨轉成 JavaScript 執行，需要先在 `desktop/ui` 執行過 `npm ci`。
+3. 在暫存工作區實際呼叫排程：沒有會擋下的問題時一定排得進去，有的話一定被擋下，而且訊息與檢查函式的說明相同。
+
+[test-generation-inputs.py](../../scripts/test-generation-inputs.py) 則從介面操作驗證缺圖、遮罩、數值範圍、未知的生成方式與 LoRA、找不到的圖與工作流，以及一輪多張時指出是第幾張。
+
+## 限制
+
+- 帶有啟用 LoRA 的請求（Anima 與 Krea 2）沒有納入第 3 項的排程對照，因為 LoRA 要有已安裝的權重才能登錄；這部分由目錄同步的測試涵蓋。
+- 自訂工作流的能力還不在這份表裡。選用自訂工作流時，檢查仍以內建模型的規則為準，工作流本身缺少圖片節點這類問題要到 worker 綁定時才會發現。
+- 後端的訊息只有繁體中文。前端先檢查，所以一般情況下看到的是介面語言的訊息；只有後端才查得到的問題會顯示繁體中文。

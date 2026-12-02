@@ -1,0 +1,65 @@
+{
+  "limits": {
+    "steps": { "range": [1, 150], "integer": true },
+    "cfg": { "range": [0, 30] },
+    "width": { "range": [128, "maxSize"], "integer": true },
+    "height": { "range": [128, "maxSize"], "integer": true },
+    "batch": { "range": [1, 8], "integer": true },
+    "guidance": { "range": [0, 20] },
+    "reference_strength": { "range": [0, 3] },
+    "denoise": { "range": [0, 1] },
+    "poseDenoise": { "range": [0, 1] }
+  },
+  "refinementLimits": {
+    "width": { "range": [128, 3072], "integer": true },
+    "height": { "range": [128, 3072], "integer": true },
+    "steps": { "range": [1, 150], "integer": true },
+    "denoise": { "range": [0, 1] }
+  },
+  "models": {
+    "anima": {
+      "negative": "always",
+      "refinement": false,
+      "lora": { "strength": [-3, 3] },
+      "modes": {
+        "text": {
+          "inputs": { "pose": "optional" }
+        },
+        "reference": {
+          "source": "character",
+          "inputs": { "reference": "required", "outfit": "optional", "pose": "optional" },
+          "controls": ["guidance", "reference_strength"]
+        },
+        "img2img": {
+          "source": "source",
+          "inputs": { "reference": "required" },
+          "controls": ["denoise"],
+          "ignores": ["width", "height", "batch"]
+        },
+        "inpaint": {
+          "source": "source",
+          "mask": "alpha",
+          "inputs": { "reference": "required" },
+          "controls": ["denoise"],
+          "ignores": ["width", "height", "batch"]
+        }
+      }
+    },
+    "moss-heal": {
+      "negative": "always",
+      "refinement": false,
+      "lora": null,
+      "modes": {
+        "text": { "inputs": {} }
+      }
+    },
+    "krea2-turbo": {
+      "negative": "refinement",
+      "refinement": true,
+      "lora": { "strength": [-3, 3], "clipStrength": [-3, 3] },
+      "modes": {
+        "text": { "inputs": {} }
+      }
+    }
+  }
+}
