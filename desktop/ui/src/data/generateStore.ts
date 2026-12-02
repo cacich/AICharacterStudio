@@ -1059,6 +1059,16 @@ function generationSlots(r: Recipe): SlotKey[] {
  return mode === 'reference' ? ['character','outfit','pose'] : ['source']
 }
 
+/** 目前的生成方式缺了哪張必要的圖；都齊了回傳空字串 */
+function missingInput(r: Recipe): string {
+ if (r.model !== 'anima') return ''
+ const mode = r.settings.anima.mode
+ if (mode === 'img2img' && !r.images.source) return '圖生圖需要來源圖。請到手動配方選一張來源圖，或把生成方式改成文生圖。'
+ if (mode === 'inpaint' && !r.images.source) return '局部重繪需要來源圖。請到手動配方選一張來源圖並繪製遮罩。'
+ if (mode === 'reference' && !r.images.character) return '參考圖生成需要角色參考圖。請到手動配方選一張角色參考圖，或把生成方式改成文生圖。'
+ return ''
+}
+
 const submitting = reactive(new Set<string>())
 async function finishSubmission(w: Session, pending: PendingRound) {
  let ids: string[]
@@ -1088,6 +1098,9 @@ async function queueImages(w:Session,count:number,source:'ai'|'manual',r=w.recip
  const char=await outputOwner(cast)
  if(!r.positive.trim())throw Error("請填寫 Positive Prompt")
  if(!Number.isInteger(count)||count<1||count>128)throw Error("每輪上限為 128 張")
+ // 生成方式需要的圖沒放就不送：後端查不到來源圖時只會回報找不到項目，看不出缺的是哪一張
+ const missing = missingInput(r)
+ if (missing) throw Error(missing)
  const baseModel=backendModel[r.model]
  const base:any={baseModel,mode:s.mode,width:s.width,height:s.height,steps:s.steps,cfg:s.cfg,sampler:s.sampler,scheduler:s.scheduler,negative:usesNegative(r)?r.negative:'',denoise:s.denoise,guidance:s.guidance,reference_strength:s.referenceStrength,workflowId:flow?.id,workflowLabel:r.workflow,batch:1}
  if(source==='ai' && plan){
@@ -1580,10 +1593,9 @@ function applyDraft(recipe: Recipe, draft: GenerateDraft): CarriedPart {
   recipe.model = model
   Object.assign(s, { steps: draft.steps, cfg: draft.cfg, sampler: draft.sampler, scheduler: draft.scheduler, ...fitSize(draft.width, draft.height, def.maxSize) })
   s.loras = def.loraBase ? draft.loras.map((l) => ({ uid: nextUid(), name: l.name, on: true, weight: l.weight, clip: l.clip })) : []
-  if (model === 'anima') {
-    s.mode = draft.denoise < 1 ? 'img2img' : 'text'
-    if (draft.denoise < 1) s.denoise = draft.denoise
-  }
+  // 帶入的只有參數，沒有來源圖：一律從文生圖開始。原圖的 denoise 小於 1 多半是兩段採樣的精修段，
+  // 不代表它是圖生圖；要以某張圖為底時，由使用者選來源圖或由方案指定。
+  if (model === 'anima') s.mode = 'text'
   if (model === 'krea') s.stage2 = flowModes[draft.workflow]?.stage2 ?? (/雙階段|双阶段/.test(draft.workflow) || s.stage2)
   recipe.workflow = draft.workflow
   if (live) recipe.workflowId = flowModes[draft.workflow]?.id

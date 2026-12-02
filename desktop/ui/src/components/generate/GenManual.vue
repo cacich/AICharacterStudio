@@ -5,6 +5,7 @@ import MaskEditor from "./MaskEditor.vue"
 import GenProgress from './GenProgress.vue'
 import GenFailure from './GenFailure.vue'
 import {live} from "../../data/workstation"
+import { fail } from "../../data/production"
 import { computed, ref, watch } from 'vue'
 import { motionMs } from '../../composables/motion'
 import { castOf, MODELS, MODEL_IDS, RATIOS, SAMPLERS, SCHEDULERS, joinTags, recipeLoraInfo, modelOfWorkflow, splitTags, useGenerateStore, type RecipeLora, type SlotKey } from '../../data/generateStore'
@@ -134,8 +135,19 @@ watch(
   () => (selectedId.value = null),
 )
 
+/** 送出期間按鈕停用：連按不會把同一輪排進佇列兩次 */
+const sending = ref(false)
+
 async function submit() {
-  notify(t.value.manual.submitted(await gen.submitManual()))
+  if (sending.value) return
+  sending.value = true
+  try {
+    notify(t.value.manual.submitted(await gen.submitManual()))
+  } catch (error) {
+    fail(error)
+  } finally {
+    sending.value = false
+  }
 }
 
 const drawerMs = computed(() => motionMs('slide'))
@@ -434,7 +446,7 @@ const drawerMs = computed(() => motionMs('slide'))
           <b>{{ gen.model.value.name }}</b>
           <span>{{ s.width }} × {{ s.height }}<i />{{ t.manual.summary(gen.totals.value.images, gen.totals.value.tasks) }}</span>
         </p>
-        <button class="btn btn--solid" type="button" @click="submit">
+        <button class="btn btn--solid" type="button" :disabled="sending" :aria-busy="sending" @click="submit">
           <span>
             {{ t.manual.submit }}
             <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 6h7.500M6.500 2.500 10 6 6.500 9.500" /></svg>

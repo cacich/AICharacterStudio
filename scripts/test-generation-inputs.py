@@ -1,0 +1,216 @@
+"""Generation must not be queued without the image its mode needs, and the reasons must be specific.
+
+Runs the built desktop UI against the real backend modules in a disposable workspace:
+the backend messages, the client-side check before queueing, the manual submit guard,
+and the rule that carrying a reference artwork into generation starts in text-to-image.
+"""
+import argparse
+import json
+import mimetypes
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import time
+from urllib.parse import parse_qs, urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+EDGE = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft/Edge/Application/msedge.exe"
+ORIGIN = "http://localhost:19491/"
+
+
+def reference_artwork(path):
+    """A PNG whose embedded ComfyUI graph ends in a low-denoise sampler, like a two-pass text-to-image."""
+    from PIL import Image
+    from PIL.PngImagePlugin import PngInfo
+    graph = {
+        "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "fixture-model.safetensors"}},
+        "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "fixture subject, plain background", "clip": ["1", 1]}},
+        "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "low quality", "clip": ["1", 1]}},
+        "4": {"class_type": "EmptyLatentImage", "inputs": {"width": 832, "height": 1216, "batch_size": 1}},
+        "5": {"class_type": "KSampler", "inputs": {"seed": 7, "steps": 30, "cfg": 4.5, "sampler_name": "er_sde",
+              "scheduler": "simple", "denoise": 0.46, "model": ["1", 0], "positive": ["2", 0],
+              "negative": ["3", 0], "latent_image": ["4", 0]}},
+        "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
+        "7": {"class_type": "SaveImage", "inputs": {"images": ["6", 0], "filename_prefix": "fixture"}},
+    }
+    info = PngInfo()
+    info.add_text("prompt", json.dumps(graph))
+    Image.new("RGB", (96, 144), (90, 110, 160)).save(path, pnginfo=info)
+
+
+def check(root, desktop):
+    backend = root / "backend"
+    backend.mkdir()
+    for path in (ROOT / "backend").glob("*.py"):
+        shutil.copyfile(path, backend / path.name)
+    (root / "configs").mkdir()
+    for path in (ROOT / "configs").glob("*.json"):
+        shutil.copyfile(path, root / "configs" / path.name)
+    (root / "shared_models/loras").mkdir(parents=True)
+    (root / "external_artworks").mkdir()
+    reference_artwork(root / "external_artworks/fixture-two-pass.png")
+    sys.path.insert(0, str(backend))
+    import studio
+    from desktop_api import dispatch
+
+    studio.initialize()
+    assert studio.WORK.parent == root
+    dispatch(dict(op="meta", kind="assistants", id="all", patch={"items": [
+        dict(id="codex", name="Codex", via="cli", target="codex", connected=True)]}), studio)
+
+    def queue(**item):
+        return dispatch(dict(op="queueRound", session="fixture", items=[dict(baseModel="anima", prompt="fixture", **item)]), studio)
+
+    def rejected(expected, **item):
+        try:
+            queue(**item)
+        except ValueError as error:
+            assert expected in str(error), (expected, str(error))
+            assert "找不到指定的專案項目" not in str(error), str(error)
+            return
+        raise AssertionError(f"{item} was queued")
+
+    # ---- backend: every missing input names the image it needs ----
+    jobs = lambda: studio.db.execute("select count(*) from records where kind='job'").fetchone()[0]
+    before = jobs()
+    rejected("圖生圖需要來源圖", mode="img2img")
+    rejected("局部重繪需要來源圖", mode="inpaint")
+    rejected("參考圖生成需要角色參考圖", mode="reference")
+    rejected("指定的圖找不到", mode="img2img", reference="0" * 32)
+    studio.db.rollback()
+    assert jobs() == before, "a rejected round left a job behind"
+    assert len(queue(mode="text")) == 1
+    studio.db.commit()
+    assert jobs() == before + 1
+    print("PASS backend names the missing source image for img2img, inpaint and reference; text still queues")
+
+    references = json.dumps(dispatch(dict(op="references"), studio))
+    assert "0.46" in references, "fixture artwork's low denoise was not read; the carry-in check would prove nothing"
+
+    queued, errors = [], []
+
+    def handle(route):
+        url = urlsplit(route.request.url)
+        path = url.path
+        try:
+            if path.startswith("/api/artworks/"):
+                file = root / "external_artworks" / parse_qs(url.query).get("name", [""])[0]
+                if not file.is_file() or file.parent != root / "external_artworks":
+                    return route.fulfill(status=404)
+                if path.endswith("/metadata"):
+                    from PIL import Image
+                    from artwork_metadata import inspect
+                    with Image.open(file) as im:
+                        return route.fulfill(json=inspect(im))
+                return route.fulfill(path=file, content_type="image/png")
+            if path == "/api/records":
+                params = parse_qs(url.query)
+                records = [studio.get(r[0]) for r in studio.db.execute("select id from records order by created desc")]
+                if params.get("sync") == ["1"]:
+                    cursor = studio.db.execute("select coalesce(max(seq),0) from record_changes").fetchone()[0]
+                    since, deleted = params.get("since", [None])[0], []
+                    if since:
+                        changed = {r[0] for r in studio.db.execute("select id from record_changes where seq>?", (int(since),))}
+                        records = [r for r in records if r["id"] in changed]
+                        deleted = sorted(changed.difference(r["id"] for r in records))
+                    return route.fulfill(json=dict(cursor=str(cursor), reset=since is None, records=records, deleted=deleted))
+                if params.get("scope") == ["activeJobs"]:
+                    records = [r for r in records if r["kind"] == "job" and r["status"] in ("queued", "running")]
+                if params.get("kind"):
+                    records = [r for r in records if r["kind"] in params["kind"]]
+                return route.fulfill(json=records)
+            if path == "/api/desktop":
+                data = route.request.post_data_json
+                if data["op"] == "queueRound":
+                    queued.append(data)
+                    time.sleep(0.4)  # long enough for a second click to land while the first is in flight
+                result = dispatch(data, studio)
+                studio.db.commit()
+                return route.fulfill(json={"result": result})
+            if path.startswith("/files/"):
+                return route.fulfill(status=204)
+            if not path.startswith("/desktop/"):
+                return route.fulfill(status=404)
+            file = desktop / (path.removeprefix("/desktop/") or "index.html")
+            if file.is_file():
+                return route.fulfill(path=file, content_type=mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+            return route.fulfill(status=404)
+        except Exception as exc:
+            studio.db.rollback()
+            errors.append((path, str(exc)))
+            return route.fulfill(status=400, body=str(exc))
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=EDGE, headless=True)
+        ctx = browser.new_context(viewport={"width": 1440, "height": 960}, reduced_motion="reduce")
+        ctx.set_default_timeout(9000)
+        ctx.route("**/*", handle)
+        ctx.route_web_socket("**/events", lambda ws: None)
+        script_errors = []
+
+        def page_at(path):
+            page = ctx.new_page()
+            page.on("pageerror", lambda err: script_errors.append(str(err)))
+            page.goto(ORIGIN + path)
+            return page
+
+        def manual(page):
+            page.locator(".rseg").get_by_role("button", name="手動配方").click()
+            expect(page.locator(".gman__modes")).to_be_visible()
+            return lambda label: page.locator(".gman__modes").get_by_role("radio", name=label)
+
+        # ---- client: the check runs before anything is sent ----
+        gen = page_at("desktop/#/generate")
+        mode = manual(gen)
+        gen.locator(".gman__positive").fill("fixture subject")
+        submit = gen.locator(".gman__submit .btn--solid")
+        for label, expected in (("圖生圖", "圖生圖需要來源圖"), ("局部重繪", "局部重繪需要來源圖"), ("參考圖生成", "參考圖生成需要角色參考圖")):
+            mode(label).click()
+            submit.click()
+            expect(gen.locator(".error-notice").filter(has_text=expected)).to_be_visible()
+            expect(submit).to_be_enabled()
+        assert not queued, f"a round without its required image reached the backend: {queued}"
+        print("PASS manual recipe refuses img2img, inpaint and reference without their image, before queueing")
+
+        # ---- manual submit: a double click queues one round ----
+        mode("文生圖").click()
+        before = jobs()
+        submit.dblclick()
+        expect(submit).to_be_enabled(timeout=5000)
+        gen.wait_for_timeout(600)
+        assert len(queued) == 1, f"double click sent {len(queued)} rounds"
+        assert queued[0]["items"][0]["mode"] == "text" and "reference" not in queued[0]["items"][0]
+        assert jobs() == before + 1
+        print("PASS a double click on the manual submit button queues a single round")
+
+        # ---- carry-in: a low-denoise artwork does not turn the recipe into img2img ----
+        refs = page_at("desktop/#/references")
+        refs.locator(".rtile").first.click()
+        refs.get_by_role("button", name="帶入圖片生成").click()
+        refs.wait_for_url("**/#/generate")
+        expect(manual(refs)("文生圖")).to_have_attribute("aria-checked", "true")
+        expect(refs.locator(".gman__positive")).to_have_value("fixture subject, plain background")
+        print("PASS carrying a two-pass reference artwork into generation starts in text-to-image")
+
+        assert not script_errors, script_errors
+        unexpected = [e for e in errors if "需要" not in e[1]]
+        assert not unexpected, unexpected
+        browser.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--packaged", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            check(Path(tmp), ROOT / ("Windows版/web" if args.packaged else "desktop/ui/dist"))
+        finally:
+            # The workspace database lives in the temporary directory; Windows cannot remove it while open.
+            studio = sys.modules.get("studio")
+            if studio is not None and getattr(studio, "db", None) is not None:
+                studio.db.close()

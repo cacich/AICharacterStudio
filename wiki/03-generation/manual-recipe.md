@@ -17,7 +17,7 @@ keywords: [手動配方, 提示詞模板, 批次變體, seed]
 1. 選模型、角色與採樣參數，再開 Prompt Builder。可填寫 Quality、Identity、Appearance、Outfit、Expression、Action、Environment、Camera、Shot、Lighting、Style、Negative 十二欄。套用角色設定時，系統把角色核心與負向提示詞填入 Identity 和 Negative。
 2. 可將目前各欄存成具名模板。載入模板時優先沿用編輯中的 Identity。按組合後，系統按欄位順序重寫主提示詞；只有 Negative 有內容時才更新負向提示詞。
 3. 在變體面板輸入各張要追加的文字與任務數，設定每批張數。送出時把每個變體接在主提示詞後，按「變體任務數 × 每批張數」展開，為每張建立一筆任務。
-4. 手動配方送到 `POST /api/desktop`（`op=queueRound`）後，依回傳的 job ID 建立本輪結果。可以從生成頁或任務監控查看每張進度。
+4. 手動配方送到 `POST /api/desktop`（`op=queueRound`）後，依回傳的 job ID 建立本輪結果。可以從生成頁或任務監控查看每張進度。送出期間按鈕停用，連按只會排入一輪；送出失敗時左下角顯示原因，按鈕恢復可用。生成方式缺少必要的圖時不會送出，見[圖片生成](generation.md)的「生成方式需要的圖」。
 
 在局部重繪模式選好來源圖後，按「繪製遮罩」可用筆刷標記重繪範圍。也可以在大圖的標記工具按「轉成遮罩重繪」，直接開到這裡的 Anima 局部重繪，見[圖片標記](../04-assets-and-refs/image-annotations.md)。內建的局部重繪會把遮罩外擴 6 像素再重繪，解碼後用 12 像素柔邊的遮罩把結果貼回原圖，遮罩外的像素維持原圖，不會被 VAE 重新編碼而變質。按取消或 Esc 會收起視窗並保留原來源圖。按「套用遮罩」會等待 PNG 上傳成功，再收起視窗並更新配方，上傳失敗時保留筆跡供重試。[桌面彈窗退場](../02-interfaces/motion.md)
 

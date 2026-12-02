@@ -306,7 +306,15 @@ def generation_references(p, char):
             if not (ROOT / "shared_models" / item["path"]).is_file():
                 raise ValueError("模型尚未安裝完成：" + item["path"])
     if mode != "text":
-        refs["reference"] = get(p.get("reference"), "image", p.get("referenceCharacter") or char)
+        # 缺來源圖要講清楚是哪一種圖；get() 的通用訊息看不出問題在哪
+        needed = {"img2img": "圖生圖需要來源圖", "inpaint": "局部重繪需要來源圖",
+                  "reference": "參考圖生成需要角色參考圖"}.get(mode, "這個生成方式需要來源圖")
+        if not p.get("reference"):
+            raise ValueError(needed + "，請先選一張圖，或改用文生圖。")
+        try:
+            refs["reference"] = get(p["reference"], "image", p.get("referenceCharacter") or char)
+        except ValueError:
+            raise ValueError(needed + "，但指定的圖找不到，或不屬於這次生成的角色。請重新選擇。") from None
     for slot in ("outfit", "pose"):
         if not p.get(slot):
             continue
