@@ -248,6 +248,18 @@ def check(root, desktop):
         expect(card.locator(".gprop__issues .is-block")).to_have_count(0)
         expect(card.locator(".gprop__fixed")).to_contain_text("用參考圖當來源圖")
         expect(how).to_contain_text("來源圖")
+        for row in (".gprop__images:not(.is-observe)", ".gprop__images.is-observe"):
+            opener = how.locator(row).get_by_role("button").first
+            opener.focus()
+            opener.press("Enter")
+            viewer = chat.locator("dialog.output-viewer[open]")
+            expect(viewer).to_be_visible()
+            image_url = urlsplit(viewer.locator(".zoom-surface img").get_attribute("src"))
+            assert image_url.path == "/api/artworks/image" and parse_qs(image_url.query)["name"] == [ARTWORK]
+            viewer.locator(".zoom-surface").click()
+            expect(viewer.locator(".zoom-surface")).to_have_attribute("aria-pressed", "true")
+            chat.keyboard.press("Escape")
+            expect(viewer).to_have_count(0)
         expect(one).to_be_enabled()
         expect(chips.locator(".gsum__warn")).to_have_count(0)
         expect(chips).to_contain_text("送進生成")

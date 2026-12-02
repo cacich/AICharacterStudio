@@ -143,6 +143,30 @@ def check(root, desktop):
     assert (flows[one], flows[three]) == (1, 3), flows
     print("PASS a saved workflow's image nodes are counted from its own file, and too few of them block the round")
 
+    # A saved text workflow with one standard sampling entry can accept the edit
+    # as a latent while preserving its model, VAE, refinement and saved template.
+    from desktop_workflow import bind
+    graph = {
+        "1": dict(class_type="CheckpointLoaderSimple", inputs={"ckpt_name": "fixture.safetensors"}),
+        "2": dict(class_type="EmptyLatentImage", inputs=dict(width=512, height=512, batch_size=1)),
+        "3": dict(class_type="KSampler", inputs=dict(model=["1", 0], latent_image=["2", 0], denoise=1)),
+        "4": dict(class_type="KSampler", inputs=dict(model=["1", 0], latent_image=["3", 0], denoise=0.2)),
+        "5": dict(class_type="VAEDecode", inputs=dict(vae=["1", 2], samples=["4", 0])),
+        "6": dict(class_type="SaveImage", inputs=dict(images=["5", 0])),
+    }
+    version = dispatch(dict(op="workflowSave", name="Edit original", version="v1", json=json.dumps(graph)), studio)
+    studio.db.commit()
+    assert len(queue(mode="img2img", reference=source, workflowId=version, owner=char)) == 1
+    schema = {kind: {} for kind in [*(n["class_type"] for n in graph.values()), "LoadImage", "VAEEncode"]}
+    api, _ = bind(graph, dict(mode="img2img", image="source.png", output="edited", denoise=0.6,
+                              width=512, height=512, batch=1), schema)
+    encoder = api[api["3"]["inputs"]["latent_image"][0]]
+    assert encoder["class_type"] == "VAEEncode" and encoder["inputs"]["vae"] == ["1", 2]
+    assert api[encoder["inputs"]["pixels"][0]]["inputs"]["image"] == "source.png"
+    assert api["3"]["inputs"]["denoise"] == 0.6 and api["4"] == graph["4"]
+    assert graph["3"]["inputs"]["latent_image"] == ["2", 0]
+    print("PASS editing adapts the selected text workflow and preserves the downstream sampler")
+
     # an oversized source image is fitted to the model's size limit before it is used; the original is left alone
     big = root / "external_artworks" / "fixture-large.png"
     large = Image.new("RGBA", (3000, 2000), (60, 90, 140, 255))

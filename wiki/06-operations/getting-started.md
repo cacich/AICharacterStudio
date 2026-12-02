@@ -62,12 +62,12 @@ cd AICharacterStudio
 | 模型組 | 安裝指令 | 可用的功能 |
 | --- | --- | --- |
 | Anima Base v1.0 | `.\scripts\download-models.ps1` | 文生圖、參考圖、圖生圖、遮罩重繪、AniFrame。也包含 WD14 標註器。**LoRA 訓練只支援 Anima**，要訓練就必須安裝這組。 |
-| Krea 2 Turbo | `.\runtime\comfy-env\Scripts\python.exe scripts/install-generation-model.py krea2-turbo` | 文生圖、K2 LoRA、可選的第二階段精修。 |
+| Krea 2 Turbo | `.\runtime\comfy-env\Scripts\python.exe scripts/install-generation-model.py krea2-turbo` | 文生圖、圖生圖、K2 LoRA、可選的第二階段精修。 |
 | MOSS Image Heal | `.\runtime\comfy-env\Scripts\python.exe scripts/install-generation-model.py moss-heal` | 文生圖，不支援 LoRA。 |
 
 **只用 Krea 2 Turbo**：跳過 `download-models.ps1`，只執行上表的 `krea2-turbo` 指令，下載量約 17.4 GB。生成時選 Krea 2 Turbo。下列功能只有 Anima 能用，只裝 Krea 時無法使用：
 
-- 參考圖、圖生圖與遮罩重繪模式
+- 角色參考圖與遮罩重繪模式
 - LoRA 訓練
 - WD14 自動標註（標註器包含在 `download-models.ps1` 中）
 

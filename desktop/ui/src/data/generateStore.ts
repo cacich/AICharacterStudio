@@ -20,7 +20,7 @@ import { handoff, type GenerateDraft } from './handoff'
 import { characterLoraStack, useCharactersStore, type Character } from './charactersStore'
 import { useLorasStore } from './lorasStore'
 import { useRefsStore } from './refsStore'
-import { artworkDraft, artworkImage, endReference } from './referenceRemix'
+import { artworkDraft, artworkImage, endReference, outputDraft } from './referenceRemix'
 
 /* ---------- 模型 ---------- */
 /** checkpoint：已下載的模型（shared_models/checkpoints），選了哪個檔案記在 settings.checkpoint.checkpoint */
@@ -139,6 +139,7 @@ export type PickSource = 'refs' | 'assets' | 'outputs' | 'upload'
 
 /** 放進插槽的一張圖（示意：只有色塊的色相與種子） */
 export interface SlotImage {
+  recordId?: string
   annotated?: boolean
   sourceArtworkId?: string
   artworkId?: string
@@ -180,6 +181,7 @@ export interface ModelSettings {
   mode: GenMode
   /** Krea：啟用第二階段（才有負向提示詞） */
   stage2: boolean
+  refinement?: GenerateDraft['refinement']
   steps: number
   cfg: number
   sampler: string
@@ -220,6 +222,10 @@ export type IntentId = 'free' | 'character' | 'edit' | 'reproduce' | 'on-image' 
 export type Fidelity = 'pixel' | 'skeleton' | 'approx'
 
 export interface Recipe {
+  sourceRecipeId?: string
+  editSourceWorkflowMissing?: boolean
+  editWorkflowOverride?: boolean
+  editSourceKey?: string
   /** 用途；沒有這個欄位的舊對話照常運作 */
   intent?: IntentId
   model: ModelId
@@ -413,6 +419,7 @@ export const TASK_KINDS: TaskKind[] = ['character', 'style', 'pose', 'text', 'ed
 
 /** 一場對話的設定：開始前在設定視窗填，進行中也可以再改 */
 export interface SessionSetup {
+  workflowChosen?: boolean
   kind: TaskKind
   characterId: string | null
   /** 同場的其他角色；第一位（characterId）是主角 */
@@ -1192,13 +1199,13 @@ function draftItem(r: Recipe) {
     width: s.width, height: s.height, steps: s.steps, cfg: s.cfg, denoise: s.denoise, guidance: s.guidance, reference_strength: s.referenceStrength, batch: 1,
     loras: s.loras.map((l) => ({ name: proposalFile(l), enabled: l.on, strength: l.weight, clipStrength: l.clip })),
   }
-  if (r.model === 'krea' && s.stage2) item.refinement = { width: s.width, height: s.height, steps: s.steps, denoise: s.denoise }
+  if (r.model === 'krea' && s.stage2) item.refinement = refinementOf(s)
   if (r.model === 'checkpoint') Object.assign(item, checkpointParams(r))
   for (const key of generationSlots(r)) if (r.images[key]) item[inputParam(key as InputSlot)] = true
   if (item.pose) item.poseDenoise = r.images.pose?.strength
   // 選用自訂工作流時，圖是依序填進它的圖片節點；節點數由後端解析工作流時算出
   const flow = r.workflowId ? Object.values(flowModes).find((f) => f.id === r.workflowId) : flowModes[r.workflow]
-  if (flow && Number.isFinite(flow.imageSlots)) item.workflowImageSlots = flow.imageSlots
+  if (flow && Number.isFinite(flow.imageSlots)) item.workflowImageSlots = s.mode === 'img2img' && flow.canEncodeSource ? 1 : flow.imageSlots
   return item
 }
 
@@ -1245,6 +1252,9 @@ export function loraMismatch(r: Recipe, lora: RecipeLora) {
 /** 這份配方現在的問題：level 是 block 的會擋下生成，warn 只是提醒 */
 function recipeIssues(r: Recipe): Issue[] {
   const issues = checkItem(draftItem(r))
+  if (r.intent === 'edit' && r.editSourceWorkflowMissing && !r.editWorkflowOverride) {
+    issues.push({ code: 'source-workflow-missing', level: 'block', params: {} })
+  }
   // 後端不擋空白的提示詞（別的工具可能這樣送），桌面要求先寫提示詞
   if (!r.positive.trim() && !issues.some((found) => found.code === 'prompt-empty')) issues.unshift({ code: 'prompt-empty', level: 'block', params: {} })
   // LoRA 屬不屬於這個模型要查已安裝的目錄，共用的純檢查做不到，在這裡補上
@@ -1433,7 +1443,7 @@ async function queueImages(w:Session,count:number,source:'ai'|'manual',r=w.recip
    if (plan.graph?.error || (plan.workflowId && !plan.graph?.sha256)) throw Error(extraText.value.store.planWorkflowUnknown)
    base.workflowId=plan.workflowId;base.planWorkflowHash=plan.graph?.sha256;base.frozenPlan=true
  }
- if(r.model==='krea'&&s.stage2)base.refinement={width:s.width,height:s.height,steps:s.steps,denoise:s.denoise}
+ if(r.model==='krea'&&s.stage2)base.refinement=refinementOf(s)
  if(r.model==='checkpoint')Object.assign(base,checkpointParams(r))
  base.loras=s.loras.map(l=>({name:proposalFile(l),enabled:l.on,strength:l.weight,clipStrength:l.clip,...(l.extendWorkflow || l.fromCharacter ? {extendWorkflow: true} : {})}))
  for (const omitted of s.omittedDefaults ?? []) {
@@ -1528,7 +1538,7 @@ function pushUser(w: Session, message: string, options: SendOptions, recipe=w.re
     model: modelDefOf(recipe),
     styleRef: recipe.images.style,
     poseRef: recipe.images.pose,
-    sourceRef: recipe.model === 'anima' && recipe.settings.anima.mode === 'img2img' ? recipe.images.source : null,
+    sourceRef: generationSlots(recipe).includes('source') ? recipe.images.source : null,
     attach: options.attach ?? [],
     history: w.items,
     previous: versionOf(w, w.current),
@@ -1601,7 +1611,7 @@ function send(w: Session, message: string, options: SendOptions = {}) {
   if (artworkId) w.referenceArt=artworkId
   const art = refs.state.arts.find(a => a.id === (artworkId || (!recipe.images.style && w.referenceArt)))
   if (art?.meta) {
-    if (!w.items.length) applyDraft(recipe, artworkDraft(art))
+    if (!w.items.length && recipe.intent !== 'edit') applyDraft(recipe, artworkDraft(art))
     recipe.images.style = artworkImage(art)
   }
   const sourceId = recipe.images.style?.artworkId
@@ -1636,7 +1646,7 @@ function send(w: Session, message: string, options: SendOptions = {}) {
          request.cast=castOf(recipe).slice(recipe.characterId ? 1 : 0).flatMap(id=>characters.find(id) ?? [])
          request.styleRef=recipe.images.style
          request.poseRef=recipe.images.pose
-         request.sourceRef=recipe.model==='anima' && recipe.settings.anima.mode==='img2img' ? recipe.images.source : null
+         request.sourceRef=generationSlots(recipe).includes('source') ? recipe.images.source : null
          request.model=modelDefOf(recipe)
          request.workflow=recipe.workflow
        }
@@ -1753,13 +1763,13 @@ function send(w: Session, message: string, options: SendOptions = {}) {
        const cloneImage = (im: SlotImage, key: SlotKey): SlotImage => ({...JSON.parse(JSON.stringify(im)), strength: SLOT_STRENGTH[key]})
        const canSource = () => generationSlots(recipe).includes('source')
        // 舊欄位：等同指定風格參考圖當來源圖。模型支援圖生圖才套用，不支援就照文生圖
-       if (reply.useStyleAsSource && recipe.images.style && inputSlots(backendModel[recipe.model], 'img2img').includes('source')) {
+       if (recipe.intent !== 'edit' && reply.useStyleAsSource && recipe.images.style && inputSlots(backendModel[recipe.model], 'img2img').includes('source')) {
          if (!canSource()) setMode('img2img', recipe)
          recipe.images.source = cloneImage(recipe.images.style, 'source')
        }
        // 助手用圖片標籤指定來源圖：生成方式真的會用到來源圖才放進去
        const picked = !swapRecipe && typeof reply.inputs?.source === 'string' ? labelled.get(reply.inputs.source) : undefined
-       if (picked && canSource()) recipe.images.source = cloneImage(picked, 'source')
+       if (picked && canSource() && recipe.intent !== 'edit') recipe.images.source = cloneImage(picked, 'source')
        // 助手自己選了需要圖的生成方式卻沒給圖：退回文生圖，不留一份不能生成的方案
        if (reply.builtin && recipeIssues(recipe).some(issue => issue.code === 'input-missing')) {
          notes.push({code:'mode-fallback', value: recipe.settings[recipe.model].mode})
@@ -1864,7 +1874,10 @@ function setWorkflow(label: string, recipe: Recipe = ws.value.recipe) {
     if (target.mode === 'reference') s.mode = 'reference'
     else if (s.mode === 'reference') s.mode = 'text'
   }
-  if (target.model === 'krea') s.stage2 = target.stage2
+  if (target.model === 'krea') {
+    s.stage2 = target.stage2
+    delete s.refinement
+  }
 }
 
 function addLora(name: string, weight: number, clip: number, model?: ModelId, recipe: Recipe = ws.value.recipe) {
@@ -1911,7 +1924,7 @@ function applySetup(w: Session, setup: SessionSetup) {
   recipe.characterId = cast[0] ?? null
   if (cast.length > 1) recipe.castIds = cast.slice(1)
   else delete recipe.castIds
-  if (setup.workflow && setup.workflow !== recipe.workflow) setWorkflow(setup.workflow, recipe)
+  const changedWorkflow = setup.workflowChosen || (setup.workflow && setup.workflow !== recipe.workflow)
   recipe.images.style = setup.style
   recipe.images.pose = setup.pose
   if (setup.outfit !== undefined) recipe.images.outfit = setup.outfit
@@ -1919,13 +1932,29 @@ function applySetup(w: Session, setup: SessionSetup) {
     // 拿既有的圖修改：來源圖接到圖生圖
     recipe.images.source = setup.source
     if (setup.source) {
-      recipe.model = 'anima'
-      recipe.settings.anima.mode = 'img2img'
-      syncWorkflow(recipe)
+      const image = setup.source
+      const key = image.url || image.recordId || image.artworkId || image.from + ':' + image.seed
+      if (key !== recipe.editSourceKey && !recipe.editWorkflowOverride) {
+        const art = image.artworkId && refs.state.arts.find(a => a.id === image.artworkId)
+        const id = image.recordId ?? image.url?.match(/^\/files\/([^?]+)/)?.[1]
+        const draft = id ? outputDraft(id) : art && art.meta ? artworkDraft(art) : undefined
+        const unknownGraph = art && art.meta && (art.meta.hasApi || art.meta.hasCanvas) && !draft?.workflow
+        const unknownModel = art && art.meta && draft && !draft.checkpoint && !draft.workflow && !/anima|krea|moss/i.test(draft.model)
+        recipe.editSourceWorkflowMissing = !!(unknownGraph || unknownModel)
+        const sourceId = draft?.outputId ?? draft?.artworkId
+        if (draft && !unknownModel && recipe.sourceRecipeId !== sourceId) applyDraft(recipe, draft)
+      }
+      if (key !== recipe.editSourceKey || w.kind !== 'edit') recipe.settings[recipe.model].mode = 'img2img'
+      recipe.editSourceKey = key
     }
   } else if (setup.source !== undefined) {
     // 其他工作內容：生成方式需要來源圖時，設定視窗也會出現這一格，照視窗裡的選擇寫回（不改生成方式）
     recipe.images.source = setup.source
+  }
+  if (changedWorkflow) {
+    setWorkflow(setup.workflow, recipe)
+    recipe.editWorkflowOverride = true
+    if (setup.kind === 'edit' && setup.source && recipe.settings[recipe.model].mode !== 'inpaint') recipe.settings[recipe.model].mode = 'img2img'
   }
   w.kind = setup.kind
   w.assistant = setup.assistant
@@ -1978,27 +2007,45 @@ function fitSize(width: number, height: number, max: number) {
   return { width: round(width), height: round(height) }
 }
 
+function refinementOf(s: ModelSettings) {
+  return { width: s.width, height: s.height, steps: s.steps, denoise: s.denoise, ...s.refinement }
+}
+
 function applyDraft(recipe: Recipe, draft: GenerateDraft): CarriedPart {
+  recipe.sourceRecipeId = draft.outputId ?? draft.artworkId
   // 原圖的模型就是已安裝的 checkpoint：直接用它，採樣設定與 LoRA 照原圖、依它的家族判斷；否則照舊對應到內建模型
   const installed = draft.checkpoint ? findCheckpoint(draft.checkpoint) : undefined
   if (installed) selectCheckpoint(installed, recipe)
-  const model = installed ? 'checkpoint' : modelOfName(draft.model)
+  const model = installed || draft.baseModel === 'checkpoint' ? 'checkpoint' : modelOfName(draft.model)
+  if (model === 'checkpoint') {
+    const st = ensureCheckpointSettings(recipe)
+    if (!installed && draft.checkpoint) {
+      Object.assign(st, defaultSettings('checkpoint'), { checkpoint: draft.checkpoint, checkpointName: draft.checkpoint, family: 'unknown', variant: null })
+    }
+    if (draft.clipSkip != null) st.clipSkip = draft.clipSkip
+  }
   const s = recipe.settings[model]
   recipe.model = model
   const def = modelDefOf(recipe)
   Object.assign(s, { steps: draft.steps, cfg: draft.cfg, sampler: draft.sampler, scheduler: draft.scheduler, ...fitSize(draft.width, draft.height, def.maxSize) })
-  s.loras = def.loraBase ? draft.loras.map((l) => ({ uid: nextUid(), name: l.name, on: true, weight: l.weight, clip: l.clip })) : []
+  s.loras = def.loraBase ? draft.loras.map((l) => ({ uid: nextUid(), name: l.name, on: l.enabled !== false, weight: l.weight, clip: l.clip, extendWorkflow: l.extendWorkflow })) : []
   // 原圖的模型換成工作站的模型後，它的 LoRA 不一定還能用：不能用的先關掉並留在清單裡，橫條上說明關了幾個
   let lorasOff = 0
-  for (const lora of s.loras) if (loraProblem(recipe, lora)) { lora.on = false; lorasOff++ }
+  if (!draft.baseModel) for (const lora of s.loras) if (loraProblem(recipe, lora)) { lora.on = false; lorasOff++ }
   // 帶入的只有參數，沒有來源圖：一律從文生圖開始。原圖的 denoise 小於 1 多半是兩段採樣的精修段，
   // 不代表它是圖生圖；要以某張圖為底時，由使用者選來源圖或由方案指定。
-  if (model === 'anima' || model === 'checkpoint') s.mode = 'text'
+  s.mode = 'text'
   // 原圖的重繪幅度小於 1 時照樣帶進來（不切換生成方式），之後使用者自己切到圖生圖時沿用
-  if ((model === 'anima' || model === 'checkpoint') && draft.denoise > 0 && draft.denoise < 1) s.denoise = draft.denoise
-  if (model === 'krea') s.stage2 = flowModes[draft.workflow]?.stage2 ?? (/雙階段|双阶段/.test(draft.workflow) || s.stage2)
-  recipe.workflow = draft.workflow
-  if (live) recipe.workflowId = flowModes[draft.workflow]?.id
+  if (draft.baseModel ? draft.denoise >= 0 && draft.denoise <= 1 : draft.denoise > 0 && draft.denoise < 1) s.denoise = draft.denoise
+  if (model === 'krea') {
+    s.refinement = draft.refinement && { ...draft.refinement }
+    s.stage2 = draft.baseModel ? !!draft.refinement : (flowModes[draft.workflow]?.stage2 ?? /雙階段|双阶段|2 段採樣/.test(draft.workflow))
+  }
+  recipe.workflow = draft.workflowId === null ? '' : draft.workflow
+  if (live) {
+    recipe.workflowId = draft.workflowId === undefined ? flowModes[draft.workflow]?.id : draft.workflowId ?? undefined
+    if (recipe.workflowId) recipe.workflow = Object.keys(flowModes).find(label => flowModes[label].id === recipe.workflowId) ?? draft.workflow
+  }
   recipe.seed = draft.seed
   recipe.positive = draft.positive
   recipe.negative = draft.negative
@@ -2308,11 +2355,17 @@ export function useGenerateStore() {
     characterOf,
     assistantOf,
 
-    setModel: (id: ModelId) => setModel(id),
+    setModel(id: ModelId, manual = true) {
+      setModel(id)
+      ws.value.recipe.editWorkflowOverride = manual
+    },
     /** 已安裝、可以拿來生成的 checkpoint（shared_models/checkpoints） */
     checkpoints: checkpointFiles,
     /** 選用一個已下載的模型 */
-    selectCheckpoint: (file: CheckpointFile) => selectCheckpoint(file),
+    selectCheckpoint(file: CheckpointFile) {
+      selectCheckpoint(file)
+      ws.value.recipe.editWorkflowOverride = true
+    },
     /** 目前模型的架構家族；內建模型是 null */
     modelFamily: computed(() => modelFamilyOf(recipe.value)),
     /** 使用者自己切換生成方式；新的方式和先前選的用途對不上時，用途就不再成立，拿掉它 */
@@ -2322,7 +2375,10 @@ export function useGenerateStore() {
       const onImage = mode === 'img2img' || mode === 'inpaint'
       if (recipe.intent === 'on-image' ? !onImage : recipe.intent && recipe.intent !== 'edit' && onImage) delete recipe.intent
     },
-    setWorkflow: (label: string) => setWorkflow(label),
+    setWorkflow(label: string) {
+      setWorkflow(label)
+      ws.value.recipe.editWorkflowOverride = true
+    },
     addLora: (name: string, weight: number, clip: number) => addLora(name, weight, clip),
     removeLora(uidToRemove: number) {
       const s = settings.value

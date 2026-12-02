@@ -144,6 +144,8 @@ def file_family(db, root, path, kind, key=None):
     except OSError:
         return UNKNOWN, False
     key = key or str(path)
+    if kind == "checkpoint":
+        key = "v2/" + key  # Recheck files indexed before Krea 2 tensor detection.
     try:
         _ensure_cache(db)
         row = db.execute("select family,vpred from model_family where path=? and size=? and mtime=?",

@@ -17,6 +17,7 @@ export interface GenerationIssueText {
   /** 清單的分隔符號 */
   separator: string
   modelUnknown: string
+  sourceWorkflowMissing: string
   modeUnsupported: (model: string, mode: string, modes: string) => string
   promptEmpty: string
   /** 缺少必要的圖；mode 是 reference、img2img 或 inpaint */
@@ -50,6 +51,7 @@ export const text = defineSection<GenerationIssueText>({
     },
     separator: '、',
     modelUnknown: '未知的生成模型。',
+    sourceWorkflowMissing: '找不到原圖對應的工作流。請先將原圖的工作流存入工作流庫，或自行選擇這次要用的配方。',
     modeUnsupported: (model, mode, modes) => `${model} 不支援「${mode}」，可用的生成方式：${modes}。`,
     promptEmpty: '請填寫正向提示詞。',
     inputMissing: {
@@ -82,6 +84,7 @@ export const text = defineSection<GenerationIssueText>({
     },
     separator: '、',
     modelUnknown: '未知的生成模型。',
+    sourceWorkflowMissing: '找不到原图对应的工作流。请先将原图的工作流存入工作流库，或自行选择这次要用的配方。',
     modeUnsupported: (model, mode, modes) => `${model} 不支持“${mode}”，可用的生成方式：${modes}。`,
     promptEmpty: '请填写正向提示词。',
     inputMissing: {
@@ -114,6 +117,7 @@ export const text = defineSection<GenerationIssueText>({
     },
     separator: ', ',
     modelUnknown: 'Unknown generation model.',
+    sourceWorkflowMissing: 'The source workflow is unavailable. Save it to the workflow library or choose a recipe for this edit.',
     modeUnsupported: (model, mode, modes) => `${model} does not support “${mode}”. Available modes: ${modes}.`,
     promptEmpty: 'Enter a positive prompt.',
     inputMissing: {
@@ -146,6 +150,7 @@ export const text = defineSection<GenerationIssueText>({
     },
     separator: '、',
     modelUnknown: '不明な生成モデルです。',
+    sourceWorkflowMissing: '元画像のワークフローが見つかりません。ライブラリに保存するか、今回使うレシピを選んでください。',
     modeUnsupported: (model, mode, modes) => `${model} は「${mode}」に対応していません。使える生成方式：${modes}。`,
     promptEmpty: 'ポジティブプロンプトを入力してください。',
     inputMissing: {
@@ -178,6 +183,8 @@ export const issueText = computed(() => {
     switch (issue.code) {
       case 'model-unknown':
         return t.modelUnknown
+      case 'source-workflow-missing':
+        return t.sourceWorkflowMissing
       case 'mode-unsupported':
         return t.modeUnsupported(label(p.model), mode(p.mode), (p.modes as string[]).map(mode).join(t.separator))
       case 'prompt-empty':

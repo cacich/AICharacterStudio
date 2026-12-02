@@ -240,17 +240,17 @@ def check(root, desktop):
         print("PASS borrowing the pose feeds the artwork as the pose reference and reports skeleton fidelity")
 
         # ---- a text-only model cannot take the image: stay in text-to-image and say it is approximate ----
-        krea = carry_in()
-        way(krea, "手動配方")
-        krea.locator(".gman__models").get_by_role("radio", name="Krea 2 Turbo").click()
-        way(krea, "AI 協作")
-        purpose(krea, "保留構圖，重設光影")
-        expect(krea.locator(".gsum")).to_contain_text("文生圖")
-        how = plan_card(krea)
+        moss = carry_in()
+        way(moss, "手動配方")
+        moss.locator(".gman__models").get_by_role("radio", name="MOSS Image Heal").click()
+        way(moss, "AI 協作")
+        purpose(moss, "保留構圖，重設光影")
+        expect(moss.locator(".gsum")).to_contain_text("文生圖")
+        how = plan_card(moss)
         expect(how).to_contain_text("以原圖為底修改")
         expect(how).to_contain_text("近似")
         expect(how).to_contain_text("只支援文生圖")
-        shot(krea, "3-plan-approximate")
+        shot(moss, "3-plan-approximate")
         print("PASS a text-only model keeps text-to-image for an on-image purpose and labels the result approximate")
 
         # ---- reproduce the original: straight to the queue with the carried recipe, no assistant ----
@@ -347,6 +347,64 @@ def check(root, desktop):
         purpose(plain, "局部重繪")
         expect(mode(plain, "局部重繪")).to_have_attribute("aria-checked", "true")
         print("PASS without an artwork the presets fill the prompt box, replace each other, and inpaint opens the manual recipe")
+
+        # Select an output in a blank chat. A legacy display label also exists in
+        # the library, but the output's job actually used the built-in Krea graph.
+        owner = dispatch(dict(op="generalRecord"), studio)
+        from PIL import Image
+        with Image.open(root / "external_artworks" / ARTWORK) as im:
+            template = im.info["prompt"]
+        saved = dispatch(dict(op="workflowSave", name="Fixture flow", version="v1", json=template), studio)
+        parameters = dict(task="generate", baseModel="krea2-turbo", mode="text", workflowLabel="Fixture flow v1",
+                          width=512, height=288, steps=12, cfg=1, seed=41, sampler="euler",
+                          scheduler="simple", prompt="original fixture", negative="", denoise=0.55)
+        job = studio.save("job", owner, parameters, "completed")
+        studio.image_record(owner, root / "external_artworks" / ARTWORK, "edit-source.png", "Synthetic", "fixture",
+                            dict(job=job, parameters=parameters))
+        custom = dict(parameters, baseModel="anima", workflowId=saved, workflowLabel="Previous name v1")
+        custom_job = studio.save("job", owner, custom, "completed")
+        studio.image_record(owner, root / "external_artworks" / ARTWORK, "custom-source.png", "Synthetic", "fixture",
+                            dict(job=custom_job, parameters=custom))
+        for file in json.loads((root / "configs/generation-models.json").read_text("utf8"))["krea2-turbo"]["files"]:
+            path = root / "shared_models" / file["path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        studio.db.commit()
+
+        def select_output(file="edit-source.png", model="Krea 2 Turbo", workflow="內建配方"):
+            page = page_at("desktop/#/generate")
+            way(page, "AI 協作")
+            dialog = open_purposes(page)
+            dialog.get_by_role("radio", name="修改既有的圖").click()
+            dialog.locator(".gtask__slot").first.locator(".gslot__card").click()
+            picker = page.locator(".gpick")
+            picker.get_by_role("button", name=file, exact=True).dblclick()
+            expect(dialog.locator(".gtask__hint").last).to_have_text(model)
+            expect(dialog.get_by_role("button", name="工作流", exact=True)).to_contain_text(workflow)
+            return page, dialog
+
+        edit, dialog = select_output()
+        dialog.get_by_role("button", name="套用", exact=True).click()
+        how = plan_card(edit)
+        expect(how).to_contain_text("Krea 2 Turbo")
+        expect(how).to_contain_text("圖生圖")
+        edit.locator(".gprop__actions .btn--solid").first.click()
+        expect(edit.locator(".gnew")).to_have_count(0)
+        expect(edit.locator(".ground").first).to_be_visible()
+        item = queued[-1]["items"][0]
+        assert item["baseModel"] == "krea2-turbo" and item["mode"] == "img2img" and item["reference"], item
+        assert not item.get("workflowId") and not item.get("refinement") and item["steps"] == 12 and item["denoise"] == 0.55
+        override, dialog = select_output()
+        dialog.get_by_role("button", name="工作流", exact=True).click()
+        override.get_by_role("option", name="Fixture flow v1").click()
+        dialog.get_by_role("button", name="套用", exact=True).click()
+        expect(plan_card(override)).to_contain_text("Anima Base")
+        assert asked[-1]["selectedWorkflow"] == saved and asked[-1]["purpose"]["mode"] == "img2img"
+        custom_page, dialog = select_output("custom-source.png", "Anima Base v1.0", "Fixture flow v1")
+        dialog.get_by_role("button", name="套用", exact=True).click()
+        expect(plan_card(custom_page)).to_contain_text("圖生圖")
+        assert asked[-1]["selectedWorkflow"] == saved
+        print("PASS source output keeps its original Krea workflow through submission, and an explicit workflow selection wins")
 
         assert not script_errors, script_errors
         assert not errors, errors

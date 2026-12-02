@@ -313,11 +313,25 @@ CHECKPOINT = "checkpoint"
 def checkpoint_model(p):
     """已下載的 checkpoint（baseModel 為 checkpoint）：檔案、家族、變體、顯示名稱與依家族而定的預設值。
     checkpoint 參數是 shared_models/checkpoints 底下的相對路徑；家族以檔案本身為準，前端送來的 family、variant 只是參考。"""
-    from model_families import checkpoint_path, checkpoint_root, checkpoint_settings, describe_checkpoint
+    from model_families import checkpoint_path, checkpoint_root, checkpoint_settings, describe_checkpoint, read_header
     path = checkpoint_path(ROOT, p.get("checkpoint"))
     key = path.relative_to(checkpoint_root(ROOT).resolve()).as_posix()
     info = describe_checkpoint(db, ROOT, key, path)
     info["settings"] = checkpoint_settings(ROOT, info["family"], info["variant"])
+    info["companions"] = {}
+    if info["family"] == "krea2" and not (p.get("workflowId") or p.get("workflowFile")):
+        header = read_header(path)
+        if header is not None:
+            # ComfyUI's Krea2 loader looks for these namespaces in bundled checkpoints.
+            tensors = header[1]
+            files = model_config(ROOT, "generation-models.json")["krea2-turbo"]["files"]
+            for item in files:
+                category = item["path"].split("/")[0]
+                if category not in ("text_encoders", "vae") or any(k.startswith(category + ".") for k in tensors):
+                    continue
+                if not (ROOT / "shared_models" / item["path"]).is_file():
+                    raise ValueError(f"Krea 2 模型需要配套檔 shared_models/{item['path']}，請先安裝 Krea 2 模型組。")
+                info["companions"][category] = item
     return info
 
 
@@ -854,7 +868,14 @@ def action(op, p, *, use_character_defaults=True):
                 file=inside(wf["path"])
                 if digest(file)!=wf["sha256"]:raise ValueError("指定工作流已變更")
                 p["workflowFile"]=wf["path"];p["workflowHash"]=wf["sha256"]
-                p["workflowImageSlots"]=workflow_image_slots(json.loads(file.read_text("utf8")))
+                doc = json.loads(file.read_text("utf8"))
+                slots = workflow_image_slots(doc)
+                if not slots and p.get("mode") == "img2img":
+                    from artwork_metadata import canvas_graph
+                    from desktop_workflow import source_latent_inputs
+                    graph = canvas_graph(doc) if isinstance(doc.get("nodes"), list) else doc
+                    slots = int(bool(source_latent_inputs(graph)))
+                p["workflowImageSlots"] = slots
             else:
                 p.pop("workflowFile",None);p.pop("workflowHash",None);p.pop("workflowImageSlots",None)
             if use_character_defaults:

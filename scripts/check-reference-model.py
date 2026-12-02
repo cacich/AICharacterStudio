@@ -34,6 +34,31 @@ def check(root):
     def action(op, **fields):
         return desktop_api.dispatch(dict(params, op=op, **fields), studio)
 
+    # The PNG can identify a release by AIR even when its local model filename is unrelated.
+    resource = dict(modelName="Published model, series: A", versionName="First",
+                    air="urn:air:test:checkpoint:civitai:12@34")
+    hashes = {"LORA:style": "A1B2C3D4E5", "LORA:other": "ABCDEF1234", "VAE:skip": "1111111111",
+              "LORA:broken": "invalid"}
+    meta = PngImagePlugin.PngInfo()
+    meta.add_text("parameters", f"<lora:style:0.7>\nSteps: 5, Hashes: {json.dumps(hashes)}, Model: {original}, "
+                  f"Civitai resources: {json.dumps([resource])}, Seed: 42")
+    Image.new("RGB", (4, 4)).save(art, pnginfo=meta)
+    stat = art.stat()
+    with studio.db:
+        studio.db.execute("insert into desktop_art values(?,?,?)",
+                          (art.name, f"9-{stat.st_mtime_ns}-{stat.st_size}", '{"loras": []}'))
+    item, = action("references")
+    assert item["loras"] == [dict(name="style", model="0.7", hash="a1b2c3d4e5"),
+                             dict(name="other", hash="abcdef1234")]
+    assert item["models"] == [original] and item["settings"]["Seed"] == "42"
+    assert item["availability"]["model"][original]["url"] == "https://civitai.com/models/12?modelVersionId=34"
+    release = dict(id=34, modelId=12, model={"type": "Checkpoint"}, files=[
+        dict(type="Model", name="official.safetensors", hashes={"SHA256": digest})])
+    with patch.object(civitai_lora, "_get", return_value=release) as api:
+        candidate, = action("findCivitaiModel")
+        assert candidate["matchedBy"] == "version" and candidate["file"] == "official.safetensors"
+        assert api.call_count == 1 and api.call_args.args == ("/model-versions/34",)
+
     meta = PngImagePlugin.PngInfo()
     meta.add_text("parameters", f"test\nSteps: 5, Model: {original}, Model hash: {digest[:10]}")
     Image.new("RGB", (4, 4)).save(art, pnginfo=meta)

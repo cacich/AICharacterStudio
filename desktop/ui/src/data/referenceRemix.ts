@@ -1,11 +1,27 @@
 import type { GenerateDraft } from './handoff'
 import type { SlotImage } from './generateStore'
 import { useRefsStore, type RefArt } from './refsStore'
-import { externalUrl } from './production'
+import { externalUrl, row } from './production'
 import { live } from './workstation'
 import { checkpointForPaths } from './catalog'
 
 export const endReference = '[/Studio Reference]'
+
+/** 產出保留送進排程的配方；工作流版本由 ID 辨認，顯示名稱可能重複。 */
+export function outputDraft(id: string): GenerateDraft | undefined {
+  const image = row(id)?.data
+  const p = image?.parameters ?? (image?.job && row(image.job)?.data)
+  if (!p || !['anima', 'moss-heal', 'krea2-turbo', 'checkpoint'].includes(p.baseModel)) return
+  return {
+    outputId: id, source: image!.name, model: p.baseModel, baseModel: p.baseModel, checkpoint: p.checkpoint, clipSkip: p.clipSkip,
+    workflow: p.workflowLabel ?? '', workflowId: p.workflowId || null, refinement: p.refinement,
+    loras: (p.loras ?? []).map((l: { name: string; strength?: number; clipStrength?: number; enabled?: boolean; extendWorkflow?: boolean }) =>
+      ({ name: l.name, weight: l.strength ?? 1, clip: l.clipStrength ?? 1, enabled: l.enabled, extendWorkflow: l.extendWorkflow })),
+    sampler: p.sampler, scheduler: p.scheduler || 'simple', steps: p.steps, cfg: p.cfg,
+    seed: p.seed ?? -1, denoise: p.denoise ?? 0.65, width: p.width, height: p.height,
+    positive: p.prompt ?? '', negative: p.negative ?? '',
+  }
+}
 
 export function copiedArtwork(text: string) {
   const arts = useRefsStore().state.arts

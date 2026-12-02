@@ -85,9 +85,50 @@ def from_canvas(doc, schema):
     return api
 
 
+def source_latent_inputs(api):
+    """Find an unambiguous sampling entry and VAE on a saved image's path."""
+    nodes = {str(key): n for key, n in api.items() if isinstance(n, dict) and isinstance(n.get("inputs"), dict)}
+    pending = [key for key, n in nodes.items() if n.get("class_type") == "SaveImage"]
+    visited = set()
+    entries, vaes = [], set()
+    while pending:
+        key = pending.pop()
+        if key in visited or key not in nodes:
+            continue
+        visited.add(key)
+        node = nodes[key]
+        inputs = node.get("inputs", {})
+        for link in inputs.values():
+            if isinstance(link, list) and len(link) == 2 and isinstance(link[0], (str, int)):
+                pending.append(str(link[0]))
+        if node.get("class_type") == "KSampler":
+            link = inputs.get("latent_image")
+            if isinstance(link, list) and len(link) == 2 and nodes.get(str(link[0]), {}).get("class_type") in (
+                "EmptyLatentImage", "EmptySD3LatentImage", "EmptyFlux2LatentImage"
+            ):
+                entries.append(key)
+        if node.get("class_type") in ("VAEDecode", "VAEDecodeTiled"):
+            vae = inputs.get("vae")
+            if isinstance(vae, list) and len(vae) == 2:
+                vaes.add(tuple(vae))
+    if len(entries) == 1 and len(vaes) == 1:
+        return entries[0], list(vaes.pop())
+
+
 def bind(doc, recipe, schema, *, character_lora=None, additional_loras=()):
     canvas = doc if isinstance(doc.get("nodes"), list) else None
     api = from_canvas(doc, schema) if canvas else copy.deepcopy(doc)
+    entry = None
+    if recipe["mode"] == "img2img" and recipe.get("image") and not any(n["class_type"] == "LoadImage" for n in api.values()):
+        port = source_latent_inputs(api)
+        if port:
+            entry, vae = port
+            first = max((int(k) for k in api if k.isdecimal()), default=0) + 1
+            image_id, encoder_id = str(first), str(first + 1)
+            api[image_id] = dict(class_type="LoadImage", inputs=dict(image=recipe["image"]))
+            api[encoder_id] = dict(class_type="VAEEncode", inputs=dict(pixels=[image_id, 0], vae=vae))
+            api[entry]["inputs"]["latent_image"] = [encoder_id, 0]
+            canvas = None
     # Some API exports carry a standalone editor note containing only canvas dimensions.
     linked = {str(value[0]) for node in api.values() for value in node["inputs"].values()
               if isinstance(value, list) and len(value) == 2}
@@ -181,7 +222,8 @@ def bind(doc, recipe, schema, *, character_lora=None, additional_loras=()):
                 if "negative" in f:
                     f["negative"] = recipe["negative"]
         if kind in ("KSampler", "KSamplerAdvanced"):
-            stage = recipe.get("refinement", {}) if samplers else {}
+            first_stage = key == entry if entry else samplers == 0
+            stage = {} if first_stage else recipe.get("refinement", {})
             for name in ("steps", "cfg", "scheduler"):
                 if name in f and not isinstance(f[name], list):
                     f[name] = stage.get(name, recipe[name])
@@ -190,7 +232,7 @@ def bind(doc, recipe, schema, *, character_lora=None, additional_loras=()):
                     f[name] = stage.get("seed", recipe["seed"])
             if "sampler_name" in f:
                 f["sampler_name"] = recipe["sampler"]
-            if "denoise" in f and (stage or recipe["mode"] in ("inpaint", "img2img")):
+            if "denoise" in f and (stage or recipe["mode"] in ("inpaint", "img2img") and (not entry or key == entry)):
                 f["denoise"] = stage.get("denoise", recipe["denoise"])
             samplers += 1
         if kind == "KSamplerSelect":

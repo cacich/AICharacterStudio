@@ -30,6 +30,8 @@ keywords: [工作流, ComfyUI, 版本, LoRA載入節點, 移除LoRA]
 
 ## 資料與其他功能的關聯
 
+`inspectFlow` 與 `flowList` 的 `imageSlots` 是既有圖片節點數。`canEncodeSource` 表示沒有圖片節點時，能從 `SaveImage` 回溯到一個以標準空 latent 起始的 `KSampler` 和一組解碼 VAE 接線。圖生圖在該次任務接入 `LoadImage → VAEEncode`，沿用原 VAE、採樣器與後續流程，保留工作流庫原檔。
+
 桌面以 `POST /api/desktop` 的 `inspectFlow` 解析、`workflowSave` 儲存（可附 `dropLoras`）、`workflowStripLoras` 移除 LoRA 另存新版本、`workflowEdit` 編輯版本。儲存時寫 `workspace/workflows/<id>.json` 與全域 `workflow` 列。後端另保留寫入 `workspace/characters/<id>/workflows/` 的 `POST /api/workflow`，目前沒有介面呼叫。生成排程保存版本 ID 與檔案 SHA-256，執行時再檢查並綁定實際參數。
 
 ## 限制與已知問題

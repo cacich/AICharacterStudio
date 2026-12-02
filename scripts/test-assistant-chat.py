@@ -226,14 +226,22 @@ class CollaborationTests(unittest.TestCase):
         self.assertIn("A text-only model cannot take any image input", sent[0])
         # a plan without the three card rows is still a plan when deep review is off
         self.assertEqual((result["kind"], result["direction"], result["reissued"]), ("plan", None, False))
-        text_only, _ = self.collaborate([{"kind":"plan","positive":"a quiet shore"}], baseModel="krea2-turbo")
-        only = json.loads(_[0].splitlines()[-1])["capability"]
-        self.assertTrue(only["textOnly"])
-        self.assertEqual(only["negativePrompt"], "used only when the second stage is on")
+        _, sent = self.collaborate([{"kind":"plan","positive":"a quiet shore"}], baseModel="krea2-turbo")
+        krea = json.loads(sent[0].splitlines()[-1])["capability"]
+        self.assertFalse(krea["textOnly"])
+        self.assertEqual(krea["modes"]["img2img"]["requires"], ["source image"])
+        self.assertEqual(krea["negativePrompt"], "used only when the second stage is on")
         # without a model the request is unchanged: no capability, no extra rules
         _, plain = self.collaborate([{"kind":"answer","note":"ok"}], baseModel=None)
         self.assertNotIn("capability", json.loads(plain[0].splitlines()[-1]))
         self.assertNotIn("text-only model", plain[0])
+
+    def test_edit_plan_keeps_the_selected_workflow(self):
+        for change in ({"builtin": "anima:img2img"}, {"workflowId": "other-version"}):
+            result, _ = self.collaborate([dict(kind="plan", positive="edited scene", **change)],
+                                         baseModel="krea2-turbo", purpose={"intent": "edit", "mode": "img2img"})
+            self.assertIsNone(result["builtin"])
+            self.assertIsNone(result["workflowId"])
 
     def test_out_of_range_params_are_requested_again_once(self):
         wild = {"kind":"plan","positive":"a quiet shore","params":{"steps":999,"width":4096,"denoise":0.3}}

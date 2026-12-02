@@ -47,6 +47,7 @@ export interface Issue {
     | 'input-missing'
     | 'input-unsupported'
     | 'workflow-inputs-short'
+    | 'source-workflow-missing'
     | 'lora-unsupported'
     // 以下兩項要查已安裝的 LoRA 目錄，不在這份純檢查裡：前端由資料層補上，後端在排程時由 studio.py 回報
     | 'lora-incompatible'

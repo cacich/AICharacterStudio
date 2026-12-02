@@ -5,6 +5,7 @@ import { live } from '../../data/workstation'
 import AssetDetailsPanel from "./AssetDetailsPanel.vue"
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { handoff } from '../../data/handoff'
+import { outputDraft } from '../../data/referenceRemix'
 import { OUTPUT_STATES, useAssetsStore, type OutputBatch, type OutputImage, type OutputState } from '../../data/assetsStore'
 import { messages } from '../../i18n'
 import FilterMenu from '../../shared/components/FilterMenu.vue'
@@ -224,7 +225,7 @@ function step(delta: number) {
 }
 
 function reuse(item: Item) {
-  handoff.generate = {
+  handoff.generate = outputDraft(item.image.id) ?? {
     source: item.image.file,
     model: item.batch.model,
     workflow: item.batch.workflow,

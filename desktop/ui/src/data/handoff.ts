@@ -5,14 +5,20 @@
 import { reactive } from 'vue'
 
 export interface GenerateDraft {
+  outputId?: string
   artworkId?: string
   /** 來源作品的檔名 */
   source: string
   model: string
   /** 原圖的模型對應到的已安裝 checkpoint（shared_models/checkpoints 底下的相對路徑）；沒有就照舊對應到內建模型 */
   checkpoint?: string
+  /** 工作站產出的原始排程設定。workflowId 為 null 表示當時使用內建流程。 */
+  baseModel?: string
+  workflowId?: string | null
+  refinement?: { width?: number; height?: number; steps?: number; seed?: number; denoise?: number }
+  clipSkip?: number
   workflow: string
-  loras: { name: string; weight: number; clip: number }[]
+  loras: { name: string; weight: number; clip: number; enabled?: boolean; extendWorkflow?: boolean }[]
   sampler: string
   scheduler: string
   steps: number

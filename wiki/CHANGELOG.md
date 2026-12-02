@@ -8,6 +8,22 @@ keywords: [歷史, 變更紀錄, 更新]
 
 最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
 
+## 2026-12-03｜修改原圖沿用原任務的模型和工作流
+
+修正選來源圖時切回 Anima 的問題。「修改既有的圖」現在依原任務辨認工作流，保留手動選擇。內建 Krea 2 支援圖生圖，可辨認採樣入口的工作流也能使用原 VAE 編碼來源圖。[圖片生成](03-generation/generation.md) · [模型能力與檢查](03-generation/generation-capabilities.md) · [工作流庫](03-generation/workflows.md) · [我的產出](04-assets-and-refs/outputs.md) · [跨功能資料流](01-architecture/flows.md) · [入門指南](06-operations/getting-started.md)
+
+## 2026-12-02｜生成方案卡可點來源圖與助手參考圖看原圖
+
+「這次怎麼生成」原先只列出圖片。現在可點該版方案的縮圖或檔名檢查細節；舊方案原圖失效時，可開啟同版任務實際使用的輸入副本。[對話方案、生成與成品檢視](03-generation/collaborative-generation.md) · [大圖縮放與拖曳](02-interfaces/image-zoom.md)
+
+## 2026-12-02｜重現原圖時為下載的 Krea 2 模型接上文字編碼器與 VAE
+
+原本工作站會向只含擴散權重的模型檔取文字編碼器，導致生成在採樣前失敗。現在依檔頭辨認 Krea 2，沿用選到的權重與 LoRA，並補載所需的獨立元件。排入前會提示缺少的配套檔。[圖片生成](03-generation/generation.md) · [已下載的模型與模型家族](03-generation/checkpoint-models.md) · [待確認事項](06-operations/issues.md)
+
+## 2026-12-02｜參考圖配方補讀 LoRA 雜湊及 Civitai 模型版本
+
+部分 PNG 將 LoRA 放在 `Hashes`，並用 AIR 識別碼標記 checkpoint 版本，舊版會漏列 LoRA，也可能用本機別名找不到模型。重新整理參考資源後，既有圖片會補上可辨識的 LoRA 和模型來源。[參考資源與外部作品](04-assets-and-refs/references.md) · [從參考圖下載模型](04-assets-and-refs/reference-model-install.md)
+
 ## 2026-12-02｜下載的模型可以直接選來生成，LoRA 相容改依模型家族判斷
 
 原本能生成的模型只有 Anima、Krea 2、MOSS 三個寫好的定義，從參考資源下載的模型只是收進本機，選不到也用不了；LoRA 能不能用也只看這三個模型各自的登錄清單。現在放在 `shared_models/checkpoints` 的模型會出現在手動配方的模型清單，可以做文生圖、圖生圖與局部重繪，步數、CFG、採樣器、尺寸與 CLIP 跳過層數採用該模型家族的官方建議值。

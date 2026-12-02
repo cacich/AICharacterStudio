@@ -6,6 +6,7 @@ import json
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = json.loads((ROOT / "configs/anima-base-v1.json").read_text(encoding="utf8"))
 GENERATION_MODELS = json.loads((ROOT / "configs/generation-models.json").read_text(encoding="utf8"))
+GENERATION_CAPABILITIES = json.loads((ROOT / "configs/generation-capabilities.json").read_text(encoding="utf8"))["models"]
 BASE = PROFILE["base"]
 REF = PROFILE["reference"]["file"]
 STYLE = "anima-greg-rutkowski-style.safetensors"
@@ -95,6 +96,7 @@ def build(
     output="studio/image",
     checkpoint=None,
     clip_skip=1,
+    krea2_companions=None,
 ):
     if base_model == "checkpoint":
         if outfit_image or pose_image or refinement:
@@ -102,13 +104,14 @@ def build(
         return _checkpoint_build(
             checkpoint=checkpoint, clip_skip=clip_skip, prompt=prompt, negative=negative, mode=mode, image=image,
             seed=seed, width=width, height=height, steps=steps, cfg=cfg, sampler=sampler, scheduler=scheduler,
-            batch=batch, denoise=denoise, loras=loras, output=output,
+            batch=batch, denoise=denoise, loras=loras, output=output, companions=krea2_companions or {},
         )
     api, nodes, links, node = _graph()
 
     profile = GENERATION_MODELS[base_model] if base_model != "anima" else None
-    if profile and (mode != "text" or outfit_image or pose_image or (loras and base_model != "krea2-turbo")):
-        raise ValueError("此模型目前支援純文字生成")
+    if profile and (mode not in GENERATION_CAPABILITIES[base_model]["modes"] or outfit_image or pose_image
+                    or (loras and base_model != "krea2-turbo")):
+        raise ValueError("此模型不支援指定的生成方式或參考輸入")
     models = {Path(m["path"]).parent.name: Path(m["path"]).name for m in profile["files"]} if profile else {}
     model = node(
         "UNETLoader",
@@ -320,7 +323,7 @@ def build(
 
 
 def _checkpoint_build(*, checkpoint, clip_skip, prompt, negative, mode, image, seed, width, height, steps, cfg,
-                      sampler, scheduler, batch, denoise, loras, output):
+                      sampler, scheduler, batch, denoise, loras, output, companions):
     """已下載的 checkpoint（SD 1.5、SDXL 等單檔模型）的通用節點圖，使用模型檔自帶的 VAE。
 
     CheckpointLoaderSimple → CLIPSetLastLayer（CLIP 跳過層數 2 以上才加）→ LoraLoader 串（模型與 CLIP）→
@@ -333,10 +336,17 @@ def _checkpoint_build(*, checkpoint, clip_skip, prompt, negative, mode, image, s
     loader = node("CheckpointLoaderSimple", (0, 0), {"ckpt_name": str(checkpoint)}, outputs=["MODEL", "CLIP", "VAE"])
     model, model_slot = loader, 0
     clip, clip_slot = loader, 1
-    vae = loader
+    vae, vae_slot = loader, 2
+    if "text_encoders" in companions:
+        clip = node("CLIPLoader", (0, 300), {"clip_name": companions["text_encoders"],
+                    "type": GENERATION_MODELS["krea2-turbo"]["clipType"], "device": "default"}, outputs=["CLIP"])
+        clip_slot = 0
+    if "vae" in companions:
+        vae = node("VAELoader", (0, 550), {"vae_name": companions["vae"]}, outputs=["VAE"])
+        vae_slot = 0
     if clip_skip and int(clip_skip) >= 2:
-        clip = node("CLIPSetLastLayer", (0, 300), {"stop_at_clip_layer": -int(clip_skip)},
-                    [("clip", loader, 1, "CLIP")], ["CLIP"])
+        clip = node("CLIPSetLastLayer", (370, 300), {"stop_at_clip_layer": -int(clip_skip)},
+                    [("clip", clip, clip_slot, "CLIP")], ["CLIP"])
         clip_slot = 0
     for i, (name, strength, clip_strength) in enumerate(loras):
         model = node(
@@ -354,7 +364,7 @@ def _checkpoint_build(*, checkpoint, clip_skip, prompt, negative, mode, image, s
         latent = node("EmptyLatentImage", (x, 730), {"width": width, "height": height, "batch_size": batch}, outputs=["LATENT"])
     elif mode in ("img2img", "inpaint"):
         source = node("LoadImage", (0, 760), {"image": image}, outputs=["IMAGE", "MASK"], widget_values=[image, "image"])
-        latent = node("VAEEncode", (x, 750), {}, [("pixels", source, 0, "IMAGE"), ("vae", vae, 2, "VAE")], ["LATENT"])
+        latent = node("VAEEncode", (x, 750), {}, [("pixels", source, 0, "IMAGE"), ("vae", vae, vae_slot, "VAE")], ["LATENT"])
         if mode == "inpaint":
             grown = node("GrowMask", (x, 1130), {"expand": INPAINT_GROW, "tapered_corners": True},
                          [("mask", source, 1, "MASK")], ["MASK"])
@@ -372,7 +382,7 @@ def _checkpoint_build(*, checkpoint, clip_skip, prompt, negative, mode, image, s
          ("negative", neg, 0, "CONDITIONING"), ("latent_image", latent, 0, "LATENT")],
         ["LATENT"], [seed, "fixed", *list(settings.values())[1:]],
     )
-    decoded = node("VAEDecode", (x + 740, 240), {}, [("samples", sampled, 0, "LATENT"), ("vae", vae, 2, "VAE")], ["IMAGE"])
+    decoded = node("VAEDecode", (x + 740, 240), {}, [("samples", sampled, 0, "LATENT"), ("vae", vae, vae_slot, "VAE")], ["IMAGE"])
     if mode == "inpaint":
         drawn = node("MaskToImage", (x + 740, 520), {}, [("mask", grown, 0, "MASK")], ["IMAGE"])
         blurred = node("ImageBlur", (x + 740, 700), {"blur_radius": INPAINT_FEATHER, "sigma": INPAINT_FEATHER / 2},

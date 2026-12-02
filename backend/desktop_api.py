@@ -147,7 +147,7 @@ def ref_index(s):
                 st = path.stat()
             except FileNotFoundError:
                 continue
-            stamp = "9-" + str(st.st_mtime_ns) + "-" + str(st.st_size)
+            stamp = "10-" + str(st.st_mtime_ns) + "-" + str(st.st_size)
             row = s.db.execute(
                 "select payload from desktop_art where id=? and stamp=?", (key, stamp)
             ).fetchone()
@@ -581,7 +581,10 @@ def dispatch(p, s):
                 settings={},
             )
             read_graph(parsed, graph)
-            return dict(info, graph=graph, params=parsed, imageSlots=s.workflow_image_slots(doc))
+            from desktop_workflow import source_latent_inputs
+            slots = s.workflow_image_slots(doc)
+            return dict(info, graph=graph, params=parsed, imageSlots=slots,
+                        canEncodeSource=not slots and bool(source_latent_inputs(graph)))
 
         if op == "inspectFlow":
             return flow(json.loads(p["json"]))

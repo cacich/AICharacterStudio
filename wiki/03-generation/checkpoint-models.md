@@ -60,12 +60,13 @@ keywords: [已下載的模型, 模型家族, checkpoint, LoRA 相容, CLIP 跳�
 - 桌面操作 `checkpoints` 列出可用的模型（檔案、顯示名稱、家族、變體、大小、是否有 Civitai 紀錄）；`loras` 操作的每個檔案多了 `family`。下載完成後目錄會自動重新讀取，新模型不必手動重新整理。
 - 從 Civitai 下載時，`desktop_meta(kind=civitaiCheckpoint)` 另記 `base`、`name`、`family`、`variant`；舊紀錄在列出清單時補上。
 - 生成任務的 `baseModel` 是 `checkpoint`，另帶 `checkpoint`（`shared_models/checkpoints` 底下的相對路徑）、`family`、`variant`、`clipSkip`。家族以後端從檔案重新判斷的為準，前端送來的只是參考。能力與數值範圍見[模型能力表與生成前檢查](generation-capabilities.md)。
-- worker 用通用的節點圖：載入模型 →（CLIP 跳過層數）→ LoRA → 正負提示詞 → 採樣 → 解碼，使用模型自帶的 VAE。有 Civitai 雜湊的檔案第一次使用時核對一次，之後依大小與修改時間沿用結果；自己放進去的檔案與 LoRA 不核對。
+- worker 載入選定的模型後，依序套用 CLIP 跳過層數、LoRA、正負提示詞、採樣與解碼。有 Civitai 雜湊的檔案第一次使用時核對一次，之後依大小與修改時間沿用結果。
+- Krea 2 下載檔有些只包含擴散權重。工作站從檔頭辨認 Krea 2，分別檢查文字編碼器和 VAE，缺哪一項就從本機 Krea 2 模型組載入並核對該檔案的 SHA-256。已內嵌的元件沿用模型本身；配套檔還沒安裝時，排入前會列出缺少的檔案。選用自訂工作流時由該工作流決定載入方式。
 
 ## 限制與已知問題
 
-- 還沒有在實際的 ComfyUI 上跑過，見[待確認事項](../06-operations/issues.md)。
-- 只支援把模型、文字編碼器與 VAE 包在同一個檔案的模型。需要另外載入文字編碼器或 VAE 的模型（例如只有 UNet 的 Flux.1 檔）用通用的節點圖跑不起來。
+- 各家族的實機驗證範圍見[待確認事項](../06-operations/issues.md)。
+- Krea 2 以外的家族仍需在模型檔內附帶文字編碼器與 VAE。其他需分開載入元件的模型（例如只有 UNet 的 Flux.1 檔）無法用通用配方生成。
 - 只列出 `shared_models/checkpoints` 底下的 `.safetensors` 與 `.sft`。
 - 不支援參考圖生成、服裝圖與動作參考，這些仍是 Anima 的功能。
 - 所有已下載的模型共用一組設定（步數、尺寸等），不是每個檔案各記一組。

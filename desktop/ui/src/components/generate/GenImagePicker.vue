@@ -150,6 +150,7 @@ function confirm(item: Item | null = selected.value) {
     ratio: item.width / item.height,
     label: item.label,
     from: ui.tab,
+    ...(target.value === 'source' ? (ui.tab === 'refs' ? { artworkId: item.id } : { recordId: item.id }) : {}),
     ...(live?{url:ui.tab==="refs"?externalUrl(item.id):imageUrl(item.id)}:{}),
     strength: target.value === 'attach' ? 1 : SLOT_STRENGTH[target.value],
     tags: splitTags(item.prompt).filter((tag) => !/^(masterpiece|best quality)$/i.test(tag)),

@@ -90,7 +90,7 @@ function fromArtwork(intent: 'style' | 'pose') {
 
 /** 局部重繪要畫遮罩，只有手動配方做得到：切過去並選好生成方式 */
 function toInpaint() {
-  gen.setModel('anima')
+  gen.setModel('anima', false)
   gen.setMode('inpaint')
   genPrefs.way = 'manual'
 }

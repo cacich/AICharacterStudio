@@ -132,7 +132,7 @@ const observed = computed(() =>
 )
 
 /** 風格參考拿來生成：Anima 可以當圖生圖的來源圖，或在用得到動作參考的生成方式當動作參考 */
-const canUseAsSource = computed(() => (recipe.value.model === 'anima' || recipe.value.model === 'checkpoint') && gen.model.value.modes.includes('img2img'))
+const canUseAsSource = computed(() => gen.model.value.modes.includes('img2img'))
 const canUseAsPose = computed(() => recipe.value.model === 'anima' && gen.slots.value.includes('pose'))
 
 function useStyleAs(target: 'source' | 'pose') {

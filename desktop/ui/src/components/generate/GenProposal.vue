@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { imageUrl, row } from '../../data/production'
+import { inputParam } from '../../shared/generationCapabilities'
 import { useCharactersStore } from '../../data/charactersStore'
 import { diffTags, joinTags, modelDefOf, useGenerateStore, type FixId, type ParamChange, type PromptVersion, type SlotKey } from '../../data/generateStore'
 import { text } from '../../i18n/sections/generate'
@@ -46,17 +48,36 @@ const purpose = computed(() => {
   return { intent: r.intent, fidelity, approxWhy: fidelity === 'approx' && modelDefOf(r).modes.length === 1 ? intentText.value.approxWhy(modelDefOf(r).name) : '' }
 })
 const SLOT_ORDER: SlotKey[] = ['source', 'character', 'outfit', 'pose', 'style']
+const failedUrls = ref(new Set<string>())
+function savedInputUrl(key: SlotKey) {
+  if (key === 'style' || !plan.value) return ''
+  const field = inputParam(key)
+  for (const round of gen.ws.value.rounds) {
+    if (round.version !== props.version.id || round.source !== 'ai') continue
+    for (const image of round.images) {
+      const id = row(image.jobId || image.id)?.data[field]
+      if (typeof id === 'string' && !failedUrls.value.has(imageUrl(id))) return imageUrl(id)
+    }
+  }
+  return ''
+}
 const how = computed(() => {
   const r = recipe.value
   const s = r.settings[r.model]
   const fed = gen.generationSlots(r)
-  const filled = (keys: SlotKey[]) => keys.filter((key) => r.images[key]).map((key) => ({ key, image: r.images[key]! }))
+  const filled = (keys: SlotKey[]) => keys.filter((key) => r.images[key]).map((key) => {
+    const image = r.images[key]!
+    const url = image.url && !failedUrls.value.has(image.url) ? image.url : fed.includes(key) ? savedInputUrl(key) : ''
+    return { key, image, url }
+  })
   return {
     model: modelDefOf(r).name,
     mode: s.mode,
     denoise: s.mode === 'img2img' || s.mode === 'inpaint' ? Number(s.denoise.toFixed(2)) : null,
-    inputs: filled(fed),
-    observes: filled(SLOT_ORDER.filter((key) => !fed.includes(key))),
+    imageGroups: [
+      { role: 'inputs' as const, items: filled(fed) },
+      { role: 'observes' as const, items: filled(SLOT_ORDER.filter((key) => !fed.includes(key))) },
+    ].filter(group => group.role === 'inputs' || group.items.length),
   }
 })
 const issues = computed(() => gen.planIssues(props.version))
@@ -177,27 +198,21 @@ function adopt() {
             <dd>
               {{ roleText.modelMode(how.model, issueLabels.modes[how.mode]) }}<template v-if="how.denoise !== null"> · {{ issueLabels.fields.denoise }} {{ how.denoise }}</template>
             </dd>
-            <dt>{{ roleText.inputs }}</dt>
-            <dd>
-              <ul v-if="how.inputs.length" class="gprop__images">
-                <li v-for="item in how.inputs" :key="item.key">
-                  <img v-if="item.image.url" :src="item.image.url" alt="" />
-                  <b>{{ roleText.slots[item.key] }}</b>
-                  <span>{{ item.image.label }}</span>
-                </li>
-              </ul>
-              <template v-else>{{ roleText.none }}</template>
-            </dd>
-            <template v-if="how.observes.length">
-              <dt>{{ roleText.observes }}</dt>
+            <template v-for="group in how.imageGroups" :key="group.role">
+              <dt>{{ roleText[group.role] }}</dt>
               <dd>
-                <ul class="gprop__images is-observe">
-                  <li v-for="item in how.observes" :key="item.key" :title="roleText.observeHint">
-                    <img v-if="item.image.url" :src="item.image.url" alt="" />
-                    <b>{{ roleText.slots[item.key] }}</b>
-                    <span>{{ item.image.label }}</span>
+                <ul v-if="group.items.length" class="gprop__images" :class="{ 'is-observe': group.role === 'observes' }">
+                  <li v-for="item in group.items" :key="item.key" :title="group.role === 'observes' ? roleText.observeHint : undefined">
+                    <button v-if="item.url" type="button" data-image-zoom
+                      :aria-label="extraText.plan.zoomReference(item.image.label || roleText.slots[item.key])">
+                      <img :src="item.url" :alt="item.image.label || roleText.slots[item.key]" @error="failedUrls.add(item.url)" />
+                      <b>{{ roleText.slots[item.key] }}</b>
+                      <span>{{ item.image.label }}</span>
+                    </button>
+                    <template v-else><b>{{ roleText.slots[item.key] }}</b><span>{{ item.image.label }}</span></template>
                   </li>
                 </ul>
+                <template v-else>{{ roleText.none }}</template>
               </dd>
             </template>
           <template v-if="purpose.fidelity">
@@ -322,7 +337,9 @@ function adopt() {
 .gprop__how dt { font-size:12.5px; color:var(--text-2) }
 .gprop__how dd { margin:0; min-width:0 }
 .gprop__images { display:flex; flex-wrap:wrap; gap:5px 12px; margin:0; padding:0; list-style:none }
-.gprop__images li { display:flex; align-items:center; gap:6px; min-width:0; max-width:100% }
+.gprop__images li, .gprop__images button { display:flex; align-items:center; gap:6px; min-width:0; max-width:100% }
+.gprop__images button { padding:0; border:0; background:transparent; color:inherit; font:inherit; text-align:start; cursor:zoom-in }
+.gprop__images button:hover span, .gprop__images button:focus-visible span { text-decoration:underline }
 .gprop__images img { flex:none; width:32px; height:32px; object-fit:cover; border:1px solid var(--line-strong) }
 .gprop__images b { flex:none; font-weight:600 }
 .gprop__images span { min-width:0; color:var(--text-2); overflow-wrap:anywhere }

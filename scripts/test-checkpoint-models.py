@@ -219,6 +219,44 @@ def backend_checks(root):
     assert nodes["GrowMask"]["inputs"]["mask"] == [api_key(api, nodes["LoadImage"]), 1]
     print("PASS enqueue and the worker build checkpoint graphs for text, img2img and inpaint with LoRAs, clip skip and the checkpoint's VAE")
 
+    # A renamed Krea 2 diffusion-only download has no CLIP/VAE outputs on the checkpoint loader.
+    key = "Civitai/k2/renamed.safetensors"
+    weights = root / "shared_models/checkpoints" / key
+    signature = {"txtfusion.projector.weight": [4]}
+    safetensors(weights, signature)
+    stat = weights.stat()
+    studio.db.execute("insert into model_family values(?,?,?,?,?)",
+                      ("checkpoints/" + key, stat.st_size, stat.st_mtime_ns, "unknown", 0))
+    studio.db.commit()
+    req = dict(baseModel="checkpoint", checkpoint=key, mode="text", prompt="fixture",
+               loras=[dict(name="mystery.safetensors")], clipSkip=2)
+    try:
+        run(**req)
+    except ValueError as exc:
+        assert "Krea 2" in str(exc) and "text_encoders/" in str(exc), exc
+        studio.db.rollback()
+    else:
+        raise AssertionError("missing Krea 2 encoder accepted")
+    helpers = [item for item in worker.GENERATION_MODELS["krea2-turbo"]["files"]
+               if item["path"].startswith(("text_encoders/", "vae/"))]
+    for item in helpers:
+        safetensors(root / "shared_models" / item["path"], {"fixture": [4]})
+    api, nodes, chain = run(**req)
+    assert nodes["CheckpointLoaderSimple"]["inputs"]["ckpt_name"] == str(Path(key))
+    assert nodes["CLIPLoader"]["inputs"]["type"] == "krea2"
+    assert nodes["CLIPSetLastLayer"]["inputs"]["clip"] == [api_key(api, nodes["CLIPLoader"]), 0]
+    assert chain[0]["inputs"]["clip"] == [api_key(api, nodes["CLIPSetLastLayer"]), 0]
+    assert nodes["VAEDecode"]["inputs"]["vae"] == [api_key(api, nodes["VAELoader"]), 0]
+    assert all(item in verified[-1] for item in helpers)
+    for embedded in ({"text_encoders.qwen3vl_4b.transformer.fixture": [4]}, {"vae.decoder.fixture": [4]},
+                     {"text_encoders.qwen3vl_4b.transformer.fixture": [4], "vae.decoder.fixture": [4]}):
+        safetensors(weights, {**signature, **embedded})
+        api, nodes, _ = run(**dict(req, mode="img2img", reference=source))
+        assert ("CLIPLoader" in nodes) == (not any(k.startswith("text_encoders.") for k in embedded))
+        assert ("VAELoader" in nodes) == (not any(k.startswith("vae.") for k in embedded))
+        assert nodes["VAEEncode"]["inputs"]["vae"] == nodes["VAEDecode"]["inputs"]["vae"]
+    print("PASS Krea 2 downloads resolve missing components, reject a missing companion and preserve embedded ones")
+
     # 4. refusals: another architecture's LoRA, a path outside the folder, a missing file; unknown family allowed
     def refused(**request):
         try:

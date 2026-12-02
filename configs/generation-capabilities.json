@@ -98,7 +98,13 @@
       },
       "lora": { "clipStrength": [-3, 3] },
       "modes": {
-        "text": { "inputs": {} }
+        "text": { "inputs": {} },
+        "img2img": {
+          "source": "source",
+          "inputs": { "reference": "required" },
+          "controls": ["denoise"],
+          "ignores": ["width", "height", "batch"]
+        }
       }
     },
     "checkpoint": {

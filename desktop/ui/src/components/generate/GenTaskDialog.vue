@@ -7,6 +7,7 @@ import { useRefsStore } from '../../data/refsStore'
 import { live as workstation } from '../../data/workstation'
 import { text, type TaskKind } from '../../i18n/sections/generate'
 import { text as summaryText } from '../../i18n/sections/generateSummary'
+import { text as extraText } from '../../i18n/sections/generateExtra'
 import { text as intentText } from '../../i18n/sections/generationIntents'
 import { issueText, text as issueWords } from '../../i18n/sections/generationIssues'
 import { text as roleText } from '../../i18n/sections/generationRoles'
@@ -154,7 +155,7 @@ watch(
     mode.value = task.mode
     // 新對話：從草稿帶入（別的功能帶過來的角色、工作流會先出現在這裡）；修改：從這一場目前的設定開始
     const w = task.mode === 'new' ? state.draft : gen.ws.value
-    Object.assign(form, gen.setupOf(w), { kind: task.kind })
+    Object.assign(form, gen.setupOf(w), { kind: task.kind, workflowChosen: false })
     initialSetup = snapshot()
     const current = task.mode === 'new' ? currentPurpose(w) : null
     initialPick.value = picked.value = current && choices.value.includes(current) ? current : null
@@ -291,8 +292,8 @@ function fix(id: FixId, issue: Issue) {
 }
 
 /* ---------- 工作流 ---------- */
-const workflowModelName = (label: string) => modelNameOfWorkflow(label, base.value.recipe)
-const workflowOptions = computed(() => [...new Set([form.workflow, ...gen.workflows.value].filter(Boolean))].map((label) => ({ value: label, label, hint: workflowModelName(label).split(' ')[0] })))
+const workflowModelName = (label: string) => modelNameOfWorkflow(label, plannedRecipe.value)
+const workflowOptions = computed(() => [...new Set(['', plannedRecipe.value.workflow, ...gen.workflows.value])].map((label) => ({ value: label, label: label || extraText.value.manual.builtin, hint: workflowModelName(label).split(' ')[0] })))
 
 /* ---------- 標題列 ---------- */
 const subtitle = computed(() => {
@@ -316,7 +317,7 @@ function apply() {
       gen.updateSetup(setupNow())
       notify(t.value.dialog.applied)
     }
-  } else if (changed) gen.prepareDraft(setupNow())
+  } else if (changed) gen.prepareDraft({ ...setupNow(), kind: effect.value.kind ?? form.kind })
   // 換了用途才做那個用途的動作（填入預設提示詞、開換角視窗……），只改設定時不動輸入框
   if (key && key !== initialPick.value) {
     pending = key
@@ -529,8 +530,8 @@ const onLeave = (el: Element, done: () => void) => flipLeave(el, done, FLIP, tas
                 <header class="gtask__sechead">
                   <h3>{{ t.brief.workflow }}</h3>
                 </header>
-                <GenSelect v-model="form.workflow" :options="workflowOptions" :label="t.brief.workflow" />
-                <small class="gtask__hint">{{ workflowModelName(form.workflow) }}</small>
+                <GenSelect :model-value="plannedRecipe.workflow" :options="workflowOptions" :label="t.brief.workflow" @update:model-value="label => { form.workflow = label; form.workflowChosen = true }" />
+                <small class="gtask__hint">{{ modelDefOf(plannedRecipe).name }}</small>
               </section>
             </aside>
           </div>

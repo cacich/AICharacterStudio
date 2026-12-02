@@ -194,6 +194,8 @@ class Job:
         if checkpoint:
             recipe["checkpoint"] = str(Path(checkpoint["id"]))  # ComfyUI 的清單用系統的路徑分隔符號
             recipe["clip_skip"] = check_num(p, "clipSkip", profile["clipSkip"], 1, 12, True)
+            if checkpoint["companions"]:
+                recipe["krea2_companions"] = {kind: Path(item["path"]).name for kind, item in checkpoint["companions"].items()}
         manifests, registered = anima_weights()
         sources = [m for m in manifests if not m["path"].startswith("loras/")]
         if profile["files"]:
@@ -202,6 +204,7 @@ class Job:
             # 參考資源下載的檔案有 Civitai 的 SHA-256，照內建模型的方式核對（結果依大小與修改時間快取）；
             # 自己放進資料夾的檔案沒有可核對的雜湊，只確認檔案在
             sources = [dict(path="checkpoints/" + checkpoint["id"], sha256=checkpoint["sha256"])]
+            sources.extend(checkpoint["companions"].values())
         refs = generation_references(p, self.char)
         if mode == "reference" or "outfit" in refs:
             sources.append(registered[REF])

@@ -35,19 +35,32 @@ def add(result, key, value):
         result[key].append(value)
 
 
-def read_resources(result, value):
+def resource_identity(item):
+    kind = str(item.get("type", "")).lower()
+    model = str(item.get("modelId") or "")
+    version = str(item.get("modelVersionId") or "")
+    air = re.fullmatch(r"urn:air:[^:\s]+:(checkpoint|lora|lycoris|locon):civitai:([1-9][0-9]*)@([1-9][0-9]*)",
+                       str(item.get("air") or ""), re.I)
+    if air and (not kind or kind == air[1].lower() or (kind == "model" and air[1].lower() == "checkpoint")):
+        if (not model or model == air[2]) and (not version or version == air[3]):
+            return air[1].lower(), air[2], air[3]
+    return kind, model, version
+
+
+def read_resources(result, value, model_alias=None):
     items = parsed(value)
     if not isinstance(items, list):
         return
-    for item in items:
-        if not isinstance(item, dict):
-            continue
+    resources = [(item, resource_identity(item)) for item in items if isinstance(item, dict)]
+    checkpoints = sum(kind in ("model", "checkpoint") for _, (kind, _, _) in resources)
+    for item, (kind, model, version) in resources:
         name = item.get("name") or item.get("modelName")
-        if not name and item.get("modelVersionId"):
-            name = f"Civitai #{item['modelVersionId']}"
-        if not name:
+        if kind in ("model", "checkpoint") and checkpoints == 1 and model_alias and item.get("air") and version:
+            name = model_alias
+        if not name and version:
+            name = f"Civitai #{version}"
+        if not isinstance(name, str) or not name:
             continue
-        kind = str(item.get("type", "")).lower()
         if kind in ("lora", "lycoris", "locon"):
             add(result, "loras", {"name": name, "model": item.get("weight")})
             resource_type = "lora"
@@ -61,12 +74,33 @@ def read_resources(result, value):
                 result.setdefault("modelHashes", {})[name] = digest.lower()
         else:
             continue
-        version = str(item.get("modelVersionId", ""))
-        model = str(item.get("modelId", ""))
-        if isinstance(name, str) and re.fullmatch(r"[1-9][0-9]*", version):
+        if re.fullmatch(r"[1-9][0-9]*", version):
             link = (f"https://civitai.com/models/{model}?modelVersionId={version}"
                     if re.fullmatch(r"[1-9][0-9]*", model) else f"https://civitai.com/api/download/models/{version}")
             result.setdefault("resourceSources", {}).setdefault(resource_type, {})[name] = link
+
+
+def parameter_fields(settings):
+    """A structured value can contain commas and text resembling another setting."""
+    delimiter = re.compile(r",\s*(?=[\w /.-]+:\s)")
+    decoder = json.JSONDecoder()
+    start = 0
+    while start < len(settings):
+        colon = settings.find(":", start)
+        if colon < 0:
+            break
+        value_start = colon + 1
+        while value_start < len(settings) and settings[value_start].isspace():
+            value_start += 1
+        end = value_start
+        if settings[value_start:value_start + 1] in ("{", "["):
+            try:
+                _, end = decoder.raw_decode(settings, value_start)
+            except (ValueError, RecursionError):
+                pass
+        sep = delimiter.search(settings, end)
+        yield settings[start:colon].strip(), settings[value_start:sep.start() if sep else None].strip()
+        start = sep.end() if sep else len(settings)
 
 
 def record_parameters(result, value):
@@ -75,6 +109,7 @@ def record_parameters(result, value):
     pieces = re.split(r"(?m)^\s*(?=Steps:\s*\d)", value.strip(), maxsplit=1)
     prompts = re.split(r"(?m)^Negative prompt:\s*", pieces[0], maxsplit=1)
     hash_list = ""
+    lora_hashes = []
     add(result, "positive", prompts[0].strip())
     if len(prompts) > 1:
         add(result, "negative", prompts[1].strip())
@@ -87,19 +122,22 @@ def record_parameters(result, value):
             hash_list = hashes[1] or hashes[2] or ""
             result["settings"]["Lora hashes"] = hash_list
             settings = settings[:hashes.start()] + ", " + settings[hashes.end():].lstrip(", ")
-        fields = re.split(r",\s*(?=[\w /.-]+:\s)", settings)
-        for field in fields:
-            name, sep, setting = field.partition(":")
-            if sep:
-                result["settings"][name.strip()] = setting.strip()
+        result["settings"].update(parameter_fields(settings))
         add(result, "models", result["settings"].get("Model"))
         for k,v in result["settings"].items():
             if k.lower().replace(" ", "") in ("resources", "civitairesources"):
-                read_resources(result, v)
+                read_resources(result, v, result["settings"].get("Model"))
+            elif k.casefold() == "hashes":
+                values = parsed(v)
+                if isinstance(values, dict):
+                    lora_hashes.extend((key[5:], digest) for key, digest in values.items()
+                                       if key.casefold().startswith("lora:") and isinstance(digest, str))
     for name, weight in re.findall(r"<(?:lora|lyco):([^:<>]+):([+-]?[\d.]+)>", pieces[0], re.I):
         add(result, "loras", {"name": name, "model": weight})
     for entry in hash_list.split(","):
         name, _, digest = entry.strip().rpartition(":")
+        lora_hashes.append((name, digest))
+    for name, digest in lora_hashes:
         name, digest = name.strip(), digest.strip().lower()
         if not name or not re.fullmatch(r"[0-9a-f]{8,64}", digest):
             continue

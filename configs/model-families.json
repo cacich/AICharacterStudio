@@ -1,5 +1,5 @@
 {
-  "detectOrder": ["anima", "flux1", "sdxl", "sd2", "sd15"],
+  "detectOrder": ["krea2", "anima", "flux1", "sdxl", "sd2", "sd15"],
   "families": {
     "unknown": {
       "label": "Unknown",
@@ -42,7 +42,10 @@
     "krea2": {
       "label": "Krea 2",
       "builtin": "krea2-turbo",
-      "civitai": ["Krea 2", "Krea2", "krea2-turbo"]
+      "civitai": ["Krea 2", "Krea2", "krea2-turbo"],
+      "detect": {
+        "checkpoint": [{ "any": ["^(?:model\\.diffusion_model\\.|diffusion_model\\.)?txtfusion\\.projector\\.weight$"] }]
+      }
     },
     "moss": {
       "label": "MOSS Image",
