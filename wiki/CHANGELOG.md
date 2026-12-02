@@ -8,6 +8,10 @@ keywords: [歷史, 變更紀錄, 更新]
 
 最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
 
+## 2026-12-02｜MOSS Image Heal 預設步數改為官方建議值
+
+MOSS Image Heal 的預設步數由 16 調為 25，對齊 ComfyUI 官方範本（`er_sde` 配 25 步）；原本的 16 只是模型說明比較圖使用的設定，不是建議值。Anima（30 步）與 Krea 2 Turbo（8 步）核對後已符合官方建議，沒有變動。只影響之後新開的對話與配方。圖片生成頁補上各模型預設值的依據。[圖片生成](03-generation/generation.md)
+
 ## 2026-12-01｜重新建置後不再載入舊版介面
 
 `/desktop/` 的 `index.html` 等未帶雜湊的檔案改回 `Cache-Control: no-cache`，`assets/` 下帶內容雜湊的檔案才長期快取。原本沒有快取標頭，WebView2 會依推估快取舊的 `index.html`，重新建置後開 App 仍載入舊區塊，延遲載入的功能因舊 CSS 已刪除而出現「Unable to preload CSS」。更新前已快取的舊頁面，在 App 按一次重新整理即會換成新版。[架構](01-architecture/architecture.md) · [建置與啟停](06-operations/operations.md)

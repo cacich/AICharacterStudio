@@ -11,7 +11,7 @@
     "label": "MOSS Image Heal",
     "clipType": "moss_image",
     "latent": "EmptyFlux2LatentImage",
-    "steps": 16,
+    "steps": 25,
     "cfg": 3,
     "sampler": "er_sde",
     "files": [
