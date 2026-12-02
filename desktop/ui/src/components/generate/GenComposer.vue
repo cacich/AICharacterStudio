@@ -20,6 +20,8 @@ const props = defineProps<{
   large?: boolean
   /** 不顯示操作提示 */
   noHint?: boolean
+  /** 輸入框的無障礙名稱；提示文字會輪流換例句時給一個固定的名稱，不給就用提示文字 */
+  label?: string
 }>()
 
 const emit = defineEmits<{ submit: []; delegate: []; replaceAttachment: [original: SlotImage, updated: SlotImage] }>()
@@ -111,7 +113,7 @@ defineExpose({ focus: () => input.value?.focus() })
       </span>
     </p>
     </GenMessageAttachments>
-    <textarea ref="input" v-model="draft" :rows="large ? 3 : 2" :placeholder="placeholder" :aria-label="placeholder" @keydown="onKeydown" @paste="onPaste" />
+    <textarea ref="input" v-model="draft" :rows="large ? 3 : 2" :placeholder="placeholder" :aria-label="label || placeholder" @keydown="onKeydown" @paste="onPaste" />
     <div class="gchat__bar">
       <button class="gen-ibtn" type="button" :aria-label="t.chat.attach" :title="t.chat.attach" @click="addAttach($event.currentTarget as HTMLElement)">
         <svg viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 2.5h11v9h-11zM1.5 9l3-3 3 3 2-2 3 3" /><circle cx="9.5" cy="5.5" r="1" /></svg>

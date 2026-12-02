@@ -271,9 +271,26 @@ def main():
         page.reload()
         composer = page.locator(".gthread__composer")
         area = composer.locator("textarea")
+        def remix(name):
+            # 換角與三個討論方向收成輸入框的一顆「改編方向」，打開「這次要做什麼」視窗選，按套用才放進輸入框
+            composer.get_by_role("button", name="改編方向").click()
+            purposes = page.locator(".gtask")
+            expect(purposes).to_be_visible()
+            purposes.get_by_role("radio", name=name).click()
+            purposes.get_by_role("button", name="套用", exact=True).click()
+            expect(purposes).to_have_count(0)
         before = len(turns)
         area.fill("保留背景細節")
-        composer.locator(".gthread__swap").click()
+        expect(composer.get_by_role("button", name="保留構圖、替換角色")).to_have_count(0)
+        composer.get_by_role("button", name="改編方向").click()
+        purposes = page.locator(".gtask")
+        expect(purposes.get_by_role("radio")).to_have_count(4)
+        expect(purposes.get_by_role("radio", name="重現原圖")).to_have_count(0)
+        expect(purposes.locator(".gtask__sechead h3").first).to_have_text("改編方向")
+        purposes.get_by_role("button", name="取消").click()
+        expect(purposes).to_have_count(0)
+        assert area.input_value() == "保留背景細節" and len(turns) == before
+        remix("保留構圖、替換角色")
         character_picker = page.locator(".swap-dialog .gchar--embedded")
         expect(character_picker.locator(".gchar__card")).to_have_count(301)
         character_picker.get_by_role("searchbox").fill("測試角色")
@@ -284,7 +301,7 @@ def main():
         swap_text = area.input_value()
         assert "測試角色" in swap_text and "原圖的服裝" in swap_text and "保留背景細節" in swap_text
         assert len(turns) == before and len(batches) == 3
-        composer.locator(".gthread__swap").click()
+        remix("保留構圖、替換角色")
         swap_dialog = page.locator(".swap-dialog")
         swap_dialog.get_by_role("radio", name="從服裝庫選擇").click()
         swap_dialog.get_by_role("searchbox").press("Escape")
@@ -313,7 +330,7 @@ def main():
         expect(outfit_thumb.locator("img")).to_have_attribute("src", "/files/outfit-test")
         composer.locator(".gchat__attached button").last.click()
         expect(outfit_thumb).to_have_count(0)
-        composer.locator(".gthread__swap").click()
+        remix("保留構圖、替換角色")
         expect(swap_dialog.get_by_role("button", name="放入輸入框")).to_be_disabled()
         swap_dialog.get_by_role("button", name="從服裝庫選擇").click()
         swap_dialog.get_by_title("雨衣").click()
@@ -353,13 +370,12 @@ def main():
         page.locator(".gprop").last.locator(".gprop__actions .btn--solid").first.dblclick()
         expect(page.locator(".ground")).to_have_count(4)
         assert len(batches) == 4 and batches[-1]["character"] == "character-test"
-        preset = composer.get_by_role("button", name="沿用風格，替換畫面")
         before = len(turns)
         area.fill("保留已有草稿")
-        composer.get_by_role("button", name="保留構圖，重設光影").click()
+        remix("保留構圖，重設光影")
         assert "重設光影" in area.input_value()
-        preset.click()
-        preset.click()
+        remix("沿用風格，替換畫面")
+        remix("沿用風格，替換畫面")
         prompt = area.input_value()
         assert prompt.count("沿用風格") == 1 and "重設光影" not in prompt and prompt.endswith("保留已有草稿")
         assert len(turns) == before and len(batches) == 4
@@ -384,7 +400,7 @@ def main():
         expect(delegate).to_be_enabled()
         assert turns[-1]["referenceDiscussion"]["stage"] == "discuss" and len(batches) == 4
         before = len(turns)
-        composer.get_by_role("button", name="保留場景，改變鏡位").click()
+        remix("保留場景，改變鏡位")
         expect(delegate).to_be_enabled()
         assert len(turns) == before
         area.fill(area.input_value().replace("鏡位與光影由你安排。", "低角度看向月台"))

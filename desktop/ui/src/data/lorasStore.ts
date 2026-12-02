@@ -540,6 +540,9 @@ function build(): Lora[] {
 
 const state = reactive({ loras: live ? [] : build() })
 
+/** 工作站的生成模型載得進去的基底 */
+export const GENERATION_LORA_BASES: string[] = [ANIMA, KREA]
+
 /** 可以選的基底模型 */
 export const LORA_BASES = [ANIMA, KREA, ILLU, NOOB]
 

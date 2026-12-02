@@ -22,6 +22,7 @@ export interface GenerateText {
     label: string
     kinds: { params: string; lora: string; character: string; workflow: string }
     remapped: (from: string, to: string) => string
+    lorasOff: (count: number) => string
     undo: string
     undone: string
     dismiss: string
@@ -80,7 +81,7 @@ export interface GenerateText {
     notes: { restored: (v: number) => string; manualSaved: (v: number) => string; assistant: (name: string) => string; setup: string }
   }
   tasks: Record<TaskKind, { title: string; desc: string; opener: string }>
-  newChat: { presets: string; ideas: string; setup: string; carriedParams: string }
+  newChat: { presets: string; ideas: string; carriedParams: string }
   sessions: {
     title: string
     search: string
@@ -92,9 +93,9 @@ export interface GenerateText {
     deleted: string
   }
   dialog: {
-    start: string; apply: string; recommended: string; more: string; note: string; notePlaceholder: string; settings: string; applied: string; none: string
+    start: string; more: string; applied: string
     /** 出場角色（多人場景） */
-    cast: string; castHint: string; addCharacter: string; change: string; refs: string; generation: string; castCount: (n: number) => string
+    cast: string; addCharacter: string; change: string; refs: string; generation: string; castCount: (n: number) => string
   }
   /** 快速按鈕只把文字填進輸入框；檢視整輪或調整回饋另外附帶那一輪的資料，按送出才一起送 */
   compose: { fill: string; review: (round: number) => string; feedback: (round: number) => string; attached: string; remove: string }
@@ -254,6 +255,7 @@ export const text = defineSection<GenerateText>({
       label: '已帶入',
       kinds: { params: '整組參數', lora: 'LoRA', character: '角色', workflow: '工作流' },
       remapped: (from, to) => `${from} 改用 ${to}`,
+      lorasOff: (count) => `已停用 ${count} 個這個模型不能用的 LoRA`,
       undo: '復原',
       undone: '已復原成帶入前的配方',
       dismiss: '收起',
@@ -449,7 +451,7 @@ export const text = defineSection<GenerateText>({
       text: { title: '只用文字描述', desc: '說出想要的畫面，AI 寫提示詞', opener: '先寫一版通用的，我再調整' },
       edit: { title: '修改既有的圖', desc: '拿一張圖當底，改局部或氣氛', opener: '以這張圖為底，保留構圖重畫一版' },
     },
-    newChat: { presets: '或從工作內容開始', ideas: '靈感', setup: '目前的設定', carriedParams: '帶入的參數' },
+    newChat: { presets: '或從工作內容開始', ideas: '靈感', carriedParams: '帶入的參數' },
     sessions: {
       title: '對話紀錄',
       search: '搜尋對話',
@@ -463,16 +465,9 @@ export const text = defineSection<GenerateText>({
     compose: { fill: '填入對話框', review: (n) => `第 ${n} 輪・整輪檢視`, feedback: (n) => `第 ${n} 輪・調整回饋`, attached: '附帶', remove: '移除附帶內容' },
     dialog: {
       start: '開始對話',
-      apply: '套用設定',
-      recommended: '建議',
       more: '更多設定',
-      note: '額外說明',
-      notePlaceholder: '想要的場景、動作、氣氛，可以留白',
-      settings: '對話設定',
       applied: '設定已更新',
-      none: '未指定',
       cast: '出場角色',
-      castHint: '可加入多位角色做多人場景，彼此沒有主次；關係與位置寫在額外說明。同一部作品的角色一起出場時，產出歸在該作品的一格；跨作品則歸在「多人構圖」',
       addCharacter: '加入角色',
       change: '更換角色',
       refs: '參考圖',
@@ -553,6 +548,7 @@ export const text = defineSection<GenerateText>({
       label: '已带入',
       kinds: { params: '整组参数', lora: 'LoRA', character: '角色', workflow: '工作流' },
       remapped: (from, to) => `${from} 改用 ${to}`,
+      lorasOff: (count) => `已停用 ${count} 个这个模型不能用的 LoRA`,
       undo: '撤销',
       undone: '已恢复成带入前的配方',
       dismiss: '收起',
@@ -748,7 +744,7 @@ export const text = defineSection<GenerateText>({
       text: { title: '只用文字描述', desc: '说出想要的画面，AI 写提示词', opener: '先写一版通用的，我再调整' },
       edit: { title: '修改已有的图', desc: '拿一张图当底，改局部或氛围', opener: '以这张图为底，保留构图重画一版' },
     },
-    newChat: { presets: '或从工作内容开始', ideas: '灵感', setup: '当前的设置', carriedParams: '带入的参数' },
+    newChat: { presets: '或从工作内容开始', ideas: '灵感', carriedParams: '带入的参数' },
     sessions: {
       title: '对话记录',
       search: '搜索对话',
@@ -762,16 +758,9 @@ export const text = defineSection<GenerateText>({
     compose: { fill: '填入对话框', review: (n) => `第 ${n} 轮・整轮检视`, feedback: (n) => `第 ${n} 轮・调整反馈`, attached: '附带', remove: '移除附带内容' },
     dialog: {
       start: '开始对话',
-      apply: '应用设置',
-      recommended: '建议',
       more: '更多设置',
-      note: '额外说明',
-      notePlaceholder: '想要的场景、动作、氛围，可以留空',
-      settings: '对话设置',
       applied: '设置已更新',
-      none: '未指定',
       cast: '出场角色',
-      castHint: '可加入多位角色制作多人场景，彼此没有主次；关系与位置写在额外说明。同一部作品的角色一起出场时，产出归在该作品的一格；跨作品则归在「多人构图」',
       addCharacter: '加入角色',
       change: '更换角色',
       refs: '参考图',
@@ -852,6 +841,7 @@ export const text = defineSection<GenerateText>({
       label: 'Carried over',
       kinds: { params: 'Full settings', lora: 'LoRA', character: 'Character', workflow: 'Workflow' },
       remapped: (from, to) => `${from} mapped to ${to}`,
+      lorasOff: (count) => `${count} LoRA${count === 1 ? '' : 's'} turned off: not usable with this model`,
       undo: 'Undo',
       undone: 'Recipe restored',
       dismiss: 'Dismiss',
@@ -1047,7 +1037,7 @@ export const text = defineSection<GenerateText>({
       text: { title: 'Describe in words', desc: 'Say what you want and the AI writes the prompt', opener: 'Write a general first version and I will adjust it' },
       edit: { title: 'Rework an image', desc: 'Start from an image and change parts or mood', opener: 'Redraw this image and keep its composition' },
     },
-    newChat: { presets: 'Or start from a task', ideas: 'Ideas', setup: 'Current setup', carriedParams: 'Carried settings' },
+    newChat: { presets: 'Or start from a task', ideas: 'Ideas', carriedParams: 'Carried settings' },
     sessions: {
       title: 'Chats',
       search: 'Search chats',
@@ -1061,16 +1051,9 @@ export const text = defineSection<GenerateText>({
     compose: { fill: 'Fill in the message box', review: (n) => `Round ${n} · full review`, feedback: (n) => `Round ${n} · revision feedback`, attached: 'Attached', remove: 'Remove attached context' },
     dialog: {
       start: 'Start chat',
-      apply: 'Apply',
-      recommended: 'Recommended',
       more: 'More settings',
-      note: 'Extra notes',
-      notePlaceholder: 'Scene, action, mood. Can be left blank',
-      settings: 'Chat settings',
       applied: 'Settings updated',
-      none: 'Not set',
       cast: 'Characters',
-      castHint: 'Add several characters for a group scene. They are equals; describe their roles and placement in the extra notes. Outputs of characters from the same work are filed under that work; mixed works go to the shared group cell.',
       addCharacter: 'Add character',
       change: 'Change character',
       refs: 'References',
@@ -1151,6 +1134,7 @@ export const text = defineSection<GenerateText>({
       label: '引き継ぎ',
       kinds: { params: 'パラメータ一式', lora: 'LoRA', character: 'キャラクター', workflow: 'ワークフロー' },
       remapped: (from, to) => `${from} は ${to} に置き換え`,
+      lorasOff: (count) => `このモデルで使えない LoRA を ${count} 個オフにしました`,
       undo: '元に戻す',
       undone: '引き継ぎ前のレシピに戻しました',
       dismiss: '閉じる',
@@ -1346,7 +1330,7 @@ export const text = defineSection<GenerateText>({
       text: { title: '文章だけで説明', desc: '描きたい場面を伝えて、AI がプロンプトを書く', opener: 'まず汎用の案を書いてください。あとで調整します' },
       edit: { title: '既存の画像を直す', desc: '1 枚を下地にして、部分や雰囲気を変える', opener: 'この画像を下地に、構図を保って描き直し' },
     },
-    newChat: { presets: '作業内容から始める', ideas: 'ヒント', setup: '現在の設定', carriedParams: '引き継いだパラメータ' },
+    newChat: { presets: '作業内容から始める', ideas: 'ヒント', carriedParams: '引き継いだパラメータ' },
     sessions: {
       title: '会話履歴',
       search: '会話を検索',
@@ -1360,16 +1344,9 @@ export const text = defineSection<GenerateText>({
     compose: { fill: '入力欄に入れる', review: (n) => `第 ${n} ラウンド・全体レビュー`, feedback: (n) => `第 ${n} ラウンド・調整の要望`, attached: '添付', remove: '添付内容を外す' },
     dialog: {
       start: '会話を始める',
-      apply: '設定を反映',
-      recommended: 'おすすめ',
       more: 'その他の設定',
-      note: '補足説明',
-      notePlaceholder: '場面・動作・雰囲気など。空欄でもかまいません',
-      settings: '会話の設定',
       applied: '設定を更新しました',
-      none: '未指定',
       cast: '登場キャラクター',
-      castHint: '複数のキャラクターを追加すると集合シーンになります。主従はなく、関係や配置は補足説明に書きます。同じ作品のキャラクターだけなら生成物はその作品の枠に、作品をまたぐ場合は「多人構圖」の枠に入ります',
       addCharacter: 'キャラクターを追加',
       change: 'キャラクターを変更',
       refs: '参考画像',

@@ -3,7 +3,8 @@
  * 集中在這裡，Esc 才能由內而外一層一層關。
  */
 import { reactive } from 'vue'
-import type { Round, SlotImage, SlotKey } from '../../data/generateStore'
+import type { Round, Session, SlotImage, SlotKey } from '../../data/generateStore'
+import { live as workstation } from '../../data/workstation'
 import type { ReasonKey, TaskKind } from '../../i18n/sections/generate'
 
 /** 選圖面板要把圖放到哪裡：配方的插槽，或對話輸入框的附件 */
@@ -21,6 +22,21 @@ export interface ComposeContext {
   options: { reviewOnly?: boolean; feedback?: { round: Round; reasons: ReasonKey[]; note: string } }
 }
 
+/**
+ * 「這次要做什麼」視窗裡的一個用途。ref: 參考帶入的原圖（新對話）；kind: 一般的起頭方式；
+ * remix: 進行中的對話的換角與討論方向；reproduce、inpaint 分別是重現原圖與局部重繪。
+ */
+export type PurposeKey =
+  | 'ref:style' | 'ref:swap' | 'ref:light' | 'ref:camera' | 'ref:pose' | 'reproduce'
+  | `kind:${TaskKind}` | 'inpaint'
+  | 'remix:swap' | 'remix:style' | 'remix:camera' | 'remix:light'
+
+/** 進行中的對話能用哪些改編方向：有參考原圖才能換角；工作站版本才有三個討論方向 */
+export function remixOptions(w: Session) {
+  const art = !!(w.recipe.images.style?.artworkId || w.referenceArt)
+  return { swap: art, discuss: workstation && !!(art || w.originalArtwork || w.referencePreset) }
+}
+
 export const genUi = reactive({
   /** 等待輸入框接手的填寫內容：新對話畫面或進行中的對話讀取後清掉 */
   compose: null as ComposeFill | null,
@@ -36,8 +52,10 @@ export const genUi = reactive({
   lightbox: null as string | null,
   /** 手動配方的抽屜 */
   drawer: null as DrawerKind | null,
-  /** 對話的設定視窗：new 是開新對話前、edit 是修改進行中的那一場 */
-  task: null as { mode: 'new' | 'edit'; kind: TaskKind; expandSettings: boolean } | null,
+  /** 「這次要做什麼」視窗：new 是開新對話前、edit 是修改進行中的那一場 */
+  task: null as { mode: 'new' | 'edit'; kind: TaskKind } | null,
+  /** 視窗按套用後要接著做的用途（例如開換角視窗）：視窗收起後才放進來，新對話畫面或進行中的對話讀取後清掉 */
+  purpose: null as PurposeKey | null,
   /** 正在改名的對話（清單或標題列，值是「位置:對話 id」） */
   renaming: null as string | null,
   /** 等待確認刪除的對話 id */
@@ -99,11 +117,11 @@ export function closeSetup(savedId?: string) {
   genUi.setup = null
 }
 
-/** 開啟對話的設定視窗；origin 是被點的預設卡片或設定標籤，視窗從它展開 */
+/** 開啟「這次要做什麼」視窗；origin 是被點的摘要列或按鈕，視窗從它展開 */
 export function openTask(mode: 'new' | 'edit', kind: TaskKind, origin: HTMLElement | null) {
   taskOrigin = origin
   genUi.menu = null
-  genUi.task = { mode, kind, expandSettings: mode === 'edit' || !!origin?.closest('.gchips') }
+  genUi.task = { mode, kind }
 }
 
 export const taskOriginRect = () => rectOf(taskOrigin)
@@ -137,5 +155,5 @@ export function resetGenUi() {
   closePicker()
   closeCharacters()
   closeSetup()
-  Object.assign(genUi, { menu: null, lightbox: null, drawer: null, task: null, renaming: null, removing: null, toast: '' })
+  Object.assign(genUi, { menu: null, lightbox: null, drawer: null, task: null, purpose: null, renaming: null, removing: null, toast: '' })
 }

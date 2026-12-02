@@ -175,7 +175,7 @@ const zhCN: Messages = {
     noEmbeddedTitle: '没有读到生成信息',
     saveTo: '保存到',
     readMeta: '正在读取生成信息…',
-    resource: { selectMissing: '全选可下载项目', install: '下载到 K2', downloading: '下载中', installed: '已安装', missing: '未安装', download: '下载', candidate: '可能来源', search: '搜索' },
+    resource: { selectMissing: '全选可下载项目', install: '下载到 K2', downloading: '下载中', installed: '已安装', missing: '未安装', download: '下载', candidate: '可能来源', search: '搜索', foreignBase: (base) => `${base}・生成用不上`, foreignBaseHint: (base) => `这是 ${base} 的 LoRA。文件已下载，但工作站的生成模型无法加载，带入图片生成时会自动停用。` },
     noEmbedded: '剪贴板可能只保留像素。可以换成原文件重试，或直接保存图片。',
     saveImage: '保存参考图',
     fileLabel: '文件名',

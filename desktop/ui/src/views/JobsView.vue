@@ -341,7 +341,8 @@ onBeforeUnmount(() => {
 }
 
 .jobbar__thumb.is-live { color: var(--text-2); background: var(--bg); border: 1px solid var(--line-strong) }
-.jobbar__thumb img { width: 88%; height: 100%; object-fit: contain; transform: skewX(10deg) }
+/* 圖鋪滿斜框：反向擺正後左右要多出一段才蓋得到斜邊的角 */
+.jobbar__thumb img { width: 136%; max-width: none; height: 100%; object-fit: cover; transform: skewX(10deg) }
 .jobbar__thumb span { padding: 4px; font-size: 12px; text-align: center; transform: skewX(10deg) }
 
 .jobbar__thumb .job-icon {

@@ -18,7 +18,7 @@ const tiles = computed(() => props.shots.slice(0, 3))
     <template v-if="tiles.length">
       <component :is="fullResolution && shot.originalUrl ? 'button' : 'span'" :data-image-zoom="fullResolution && shot.originalUrl ? '' : undefined" :title="shot.file" v-for="(shot, i) in tiles" :key="shot.id" class="wflv__t" :class="`wflv__t--${i}`">
         <img v-if="fullResolution && shot.originalUrl" :src="shot.originalUrl" :alt="shot.file" />
-        <i v-else :style="{ background: artwork(shot.hue, shot.seed) }" />
+        <i v-else :style="{ background: artwork(shot.hue, shot.seed, 'cover') }" />
       </component>
     </template>
 

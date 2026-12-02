@@ -12,7 +12,8 @@ import GenCharacterPicker from './GenCharacterPicker.vue'
 
 /**
  * 參考圖的改編快速提示：「保留構圖、替換角色」（換角視窗）與三個討論方向。
- * 點選後把提示詞放進輸入框開頭，使用者可以再編輯；送出時由 take() 判斷要不要套用所選的方向或換角設定。
+ * 入口在「這次要做什麼」視窗：選好按套用後，由新對話畫面或對話呼叫 openSwap()、prepareDiscussion()。
+ * 把提示詞放進輸入框開頭，使用者可以再編輯；送出時由 take() 判斷要不要套用所選的方向或換角設定。
  * 進行中的對話與新對話畫面共用。
  */
 const props = defineProps<{
@@ -20,10 +21,6 @@ const props = defineProps<{
   /** 輸入框的附件；換角選的服裝圖會直接放進這個陣列 */
   attach: SlotImage[]
   recipe: Recipe
-  /** 有參考原圖：顯示「保留構圖、替換角色」 */
-  swap: boolean
-  /** 顯示三個討論方向 */
-  discuss: boolean
 }>()
 const emit = defineEmits<{
   'update:draft': [value: string]
@@ -142,11 +139,6 @@ defineExpose({ take, replaced, openSwap, prepareDiscussion })
 </script>
 
 <template>
-  <button v-if="swap" type="button" class="chip gthread__swap" @click="openSwap">{{ t.swap.title }}</button>
-  <template v-if="discuss">
-    <button v-for="key in ['style', 'camera', 'light'] as const" :key="key" class="chip" type="button" @click="prepareDiscussion(key)">{{ t.referencePresets[key] }}</button>
-  </template>
-
   <!-- 視窗掛在 body：放在輸入框裡的話，視窗內的按鍵與點擊會傳到輸入框 -->
   <Teleport to="body">
   <dialog ref="swapDialog" class="swap-dialog" :class="{ 'is-browsing': browsingOutfits }" :aria-label="browsingOutfits ? t.swap.gallery : t.swap.title" @keydown.esc.stop.prevent="dismissSwap" @cancel.prevent="dismissSwap">

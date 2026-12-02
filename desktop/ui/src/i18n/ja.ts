@@ -175,7 +175,7 @@ const ja: Messages = {
     noEmbeddedTitle: '生成情報がありません',
     saveTo: '保存先',
     readMeta: '生成情報を読み込み中…',
-    resource: { selectMissing: '取得可能な項目を全選択', install: 'K2 にダウンロード', downloading: 'ダウンロード中', installed: 'インストール済み', missing: '未インストール', download: 'ダウンロード', candidate: '候補を見る', search: '検索' },
+    resource: { selectMissing: '取得可能な項目を全選択', install: 'K2 にダウンロード', downloading: 'ダウンロード中', installed: 'インストール済み', missing: '未インストール', download: 'ダウンロード', candidate: '候補を見る', search: '検索', foreignBase: (base) => `${base}・生成では使えません`, foreignBaseHint: (base) => `${base} 用の LoRA です。ファイルはダウンロード済みですが、このワークステーションの生成モデルでは読み込めないため、画像生成に取り込むとオフになります。` },
     noEmbedded: 'クリップボードには画素だけが残ることがあります。元のファイルで試すか、このまま保存できます。',
     saveImage: '参考画像を保存',
     fileLabel: 'ファイル名',

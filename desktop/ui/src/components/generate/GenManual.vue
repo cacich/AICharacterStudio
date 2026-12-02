@@ -287,7 +287,7 @@ const drawerMs = computed(() => motionMs('slide'))
         <!-- 出場角色：多人場景時排成一列列，彼此沒有主次 -->
         <div v-for="(member, index) in cast" :key="member.id" class="gman__member">
           <button class="gman__char" type="button" :title="t.dialog.change" @click="changeMember(index)">
-            <i :style="{ background: artwork(member.hue, member.art) }" />
+            <i :style="{ background: artwork(member.hue, member.art, 'cover') }" />
             <span>
               <strong>{{ member.name }}</strong>
               <code>{{ member.trigger }}</code>

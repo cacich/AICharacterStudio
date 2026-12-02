@@ -6,7 +6,7 @@ import { genPrefs, useGenerateStore } from '../../data/generateStore'
 import GenLightbox from './GenLightbox.vue'
 import { text } from '../../i18n/sections/generate'
 import { text as extraText } from '../../i18n/sections/generateExtra'
-import { live as workstation } from '../../data/workstation'
+import { text as summaryText } from '../../i18n/sections/generateSummary'
 import GenMessageAttachments from './GenMessageAttachments.vue'
 import GenAssistantPick from './GenAssistantPick.vue'
 import GenComposer from './GenComposer.vue'
@@ -15,8 +15,8 @@ import { maxChatAttachments, uploadChatImage } from '../../data/chatAttachment'
 import GenProposal from './GenProposal.vue'
 import AssistantMarkdown from './AssistantMarkdown.vue'
 import GenRound from './GenRound.vue'
-import GenSetupChips from './GenSetupChips.vue'
-import { genUi, notify, openTask, type ComposeContext } from './genUi'
+import GenSummaryLine from './GenSummaryLine.vue'
+import { genUi, notify, openTask, remixOptions, type ComposeContext } from './genUi'
 import { unsentText } from './unsent'
 
 const emit = defineEmits<{
@@ -139,6 +139,22 @@ watch(
   },
 )
 
+/* ---------- 改編方向：換角與三個討論方向收成一顆，打開「這次要做什麼」視窗選 ---------- */
+const remixable = computed(() => {
+  const can = remixOptions(ws.value)
+  return can.swap || can.discuss
+})
+// 視窗按套用後交過來的改編方向
+watch(
+  () => genUi.purpose,
+  (purpose) => {
+    if (!purpose || !gen.active.value) return
+    genUi.purpose = null
+    if (purpose === 'remix:swap') remix.value?.openSwap()
+    else if (purpose.startsWith('remix:')) remix.value?.prepareDiscussion(purpose.slice(6) as 'style' | 'camera' | 'light')
+  },
+)
+
 function toManual(id: number) {
   gen.adopt(id)
   notify(t.value.toast.applied(id))
@@ -172,8 +188,8 @@ onMounted(async () => {
         </button>
       </div>
       <GenAssistantPick :model-value="gen.activeAssistant.value.id" @update:model-value="gen.switchAssistant" />
-      <!-- 這一場的設定：點了重新打開設定視窗，改完下一版提案就會用新的 -->
-      <GenSetupChips :recipe="ws.recipe" @open="openTask('edit', ws.kind, $event)" />
+      <!-- 這一場要做什麼的摘要：點了打開「這次要做什麼」視窗，改完下一版提案就會用新的 -->
+      <GenSummaryLine compact :recipe="ws.recipe" :kind="ws.kind" @open="openTask('edit', ws.kind, $event)" />
     </header>
 
     <div ref="scroller" class="gchat__scroll gen-scroll" :class="{ 'is-live': live }" role="log" aria-live="polite">
@@ -220,16 +236,11 @@ onMounted(async () => {
     <GenComposer ref="composer" v-model="draft" v-model:attach="attach" v-model:deep-review="deepReview" class="gthread__composer" :placeholder="t.chat.placeholder" :submit-label="t.chat.send" :busy="ws.thinking" @submit="submit()" @delegate="submit(true)" @replace-attachment="(original, updated) => remix?.replaced(original, updated)">
       <template #tools>
         <div class="gchat__quick">
-          <GenRemixTools
-            ref="remix"
-            v-model:draft="draft"
-            :attach="attach"
-            :recipe="ws.recipe"
-            :swap="!!(ws.recipe.images.style?.artworkId || ws.referenceArt)"
-            :discuss="workstation && !!(ws.recipe.images.style?.artworkId || ws.referenceArt || ws.originalArtwork || ws.referencePreset)"
-            @focus="composer?.focus()"
-            @intent="(intent, detail) => gen.setIntent(intent, detail)"
-          />
+          <GenRemixTools ref="remix" v-model:draft="draft" :attach="attach" :recipe="ws.recipe" @focus="composer?.focus()" @intent="(intent, detail) => gen.setIntent(intent, detail)" />
+          <button v-if="remixable" class="chip gthread__remix" type="button" aria-haspopup="dialog" @click="openTask('edit', ws.kind, $event.currentTarget as HTMLElement)">
+            {{ summaryText.dialog.remix }}
+            <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4.5 6 7.5l3-3" /></svg>
+          </button>
           <template v-if="ws.current && !ws.referencePreset">
           <button v-for="intent in ['retry', 'keep', 'batch'] as const" :key="intent" class="chip" type="button" @click="quick(intent)">{{ t.chat.quick[intent] }}</button>
           </template>
@@ -325,8 +336,12 @@ onMounted(async () => {
   font-weight: 700;
 }
 
-.gchat__head .gchips {
+.gchat__head .gsum {
   flex: 1 1 100%;
+}
+
+.gthread__remix svg {
+  flex: none;
 }
 
 .gchat__scroll {

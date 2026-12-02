@@ -133,7 +133,7 @@ onMounted(async () => {
     <ul class="gdrawer__body glora__list gen-scroll">
       <li v-for="lora in list" :key="lora.id" :class="{ 'is-in': inStack(lora) }">
         <!-- 封面示意圖；串接後換成 <img> -->
-        <i class="glora__cover" :style="{ background: artwork(lora.hue, lora.seed) }" />
+        <i class="glora__cover" :style="{ background: artwork(lora.hue, lora.seed, 'cover') }" />
         <div class="glora__text">
           <strong>{{ lora.name }}</strong>
           <p>

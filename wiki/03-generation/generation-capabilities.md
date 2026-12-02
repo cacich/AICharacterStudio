@@ -49,6 +49,15 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 
 不會擋下的項目記在任務紀錄的 `warnings`，方案卡與手動配方把它們列在「注意」底下。
 
+另有兩項要查已安裝的 LoRA 目錄才能判斷，不在這兩份純檢查裡。前端由 [generateStore.ts](../../desktop/ui/src/data/generateStore.ts) 的 `recipeIssues()` 補上，和上表的問題一起顯示、一起擋下；後端在排程時由 [studio.py](../../backend/studio.py) 的 `anima_lora()` 回報。
+
+| 代碼 | 會不會擋下 | 情況 |
+| --- | --- | --- |
+| `lora-incompatible` | 會 | 啟用的 LoRA 屬於別的基礎模型（例如把 SD 1.5 的 LoRA 用在 Anima）。檔案已下載也載不進去 |
+| `lora-missing` | 會 | 啟用的 LoRA 不在 Anima 已登錄的清單裡（沒有安裝）。只在接上後端、清單已載入時判斷 |
+
+判斷寫在 `loraProblem()`：先看 LoRA 目錄記錄的基礎模型和目前模型的是否相同，再看 Anima 的可用清單（`availableLoras()`）裡有沒有這個檔案。
+
 ### 一鍵修正
 
 | 問題 | 可以套用的修正 |
@@ -57,6 +66,7 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 | `input-missing`（其他情況）、`mode-unsupported` | 改成文生圖 |
 | `out-of-range`（LoRA 強度以外的欄位） | 調整到範圍內；寬高另外對齊到 16 的倍數 |
 | `lora-unsupported` | 停用所有 LoRA |
+| `lora-incompatible`、`lora-missing` | 停用不能用的 LoRA（其餘維持原狀） |
 | `input-unsupported` | 移除這張圖 |
 
 規則在 [generateStore.ts](../../desktop/ui/src/data/generateStore.ts) 的 `fixesFor()` 與 `applyFix()`。手動配方直接改目前的配方；方案卡呼叫 `fixPlan()`，改的是那一版方案保存的配方與參數，記在 `plan.fixes`，並改用那一版。會被擋下的方案還沒有產出過成品，所以就地修正不會讓既有成品對不上版本。
@@ -65,7 +75,7 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 
 - 指定的來源圖、角色參考圖、服裝圖、動作參考圖是否存在，來源圖是否屬於這次生成的角色。
 - 局部重繪的來源圖有沒有透明像素。遮罩就是來源圖的透明區域，沒有透明像素代表還沒畫要重繪的範圍。
-- Anima 的 LoRA 是否在可用清單裡；Krea 2 的 LoRA 是否已登錄、檔案是否存在。
+- Anima 的 LoRA 是否在可用清單裡；Krea 2 的 LoRA 是否已登錄、檔案是否存在。Anima 找不到時，若 LoRA 目錄記錄它屬於別的基礎模型，訊息會說明「這是〈基礎模型〉的 LoRA，Anima 無法載入」，其餘才說明清單中找不到。
 - 非 Anima 模型的檔案是否安裝完成。
 - 指定的工作流版本是否還在、內容是否變更。
 
@@ -94,7 +104,7 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 2. 對所有模型、生成方式、圖片輸入、LoRA、第二階段、負向提示詞與一組超出範圍數值的組合，前端與後端的實作回傳完全相同的問題清單。前端的實作由 [generation-check-cli.mjs](../../desktop/ui/scripts/generation-check-cli.mjs) 單獨轉成 JavaScript 執行，需要先在 `desktop/ui` 執行過 `npm ci`。
 3. 在暫存工作區實際呼叫排程：沒有會擋下的問題時一定排得進去，有的話一定被擋下，而且訊息與檢查函式的說明相同。
 
-[test-generation-roles.py](../../scripts/test-generation-roles.py) 從介面操作驗證問題清單、一鍵修正、圖片角色的標示、設定列與設定視窗，以及沒有選角色時用來源圖也能排入；設 `STUDIO_ROLES_SCREENSHOTS` 可保留各狀態的截圖。
+[test-generation-roles.py](../../scripts/test-generation-roles.py) 從介面操作驗證問題清單、一鍵修正、圖片角色的標示、設定列與「這次要做什麼」視窗，以及沒有選角色時用來源圖也能排入；設 `STUDIO_ROLES_SCREENSHOTS` 可保留各狀態的截圖。
 
 [test-generation-inputs.py](../../scripts/test-generation-inputs.py) 則從介面操作驗證缺圖、遮罩、數值範圍、未知的生成方式與 LoRA、找不到的圖與工作流，以及一輪多張時指出是第幾張。
 

@@ -89,6 +89,7 @@ onBeforeUnmount(() => {
             <small>{{ t.carried.kinds[part.kind] }}</small>
             <strong>{{ part.label }}</strong>
             <em v-if="part.remapped">{{ t.carried.remapped(part.remapped.from, part.remapped.to) }}</em>
+            <em v-if="part.lorasOff">{{ t.carried.lorasOff(part.lorasOff) }}</em>
           </span>
         </p>
         <button class="btn" type="button" @click="undoCarried">

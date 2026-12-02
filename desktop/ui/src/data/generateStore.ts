@@ -411,6 +411,8 @@ export interface CarriedPart {
   label: string
   /** 模型不在三種之內時：原本的模型名稱，以及改用的模型 */
   remapped?: { from: string; to: string }
+  /** 帶入時因為不能用在這個模型而關掉的 LoRA 數量 */
+  lorasOff?: number
 }
 
 export interface Template {
@@ -1094,8 +1096,41 @@ function draftItem(r: Recipe) {
   return item
 }
 
+/** 畫面上稱呼一個 LoRA 的名字：去掉資料夾與副檔名 */
+const loraLabel = (name: string) => name.replace(/\\/g, '/').split('/').pop()!.replace(/\.safetensors$/i, '')
+
+/**
+ * 這個 LoRA 為什麼不能用在這個模型；可以用時回傳 null。
+ * wrong：基礎模型不同（例如把 SD 1.5 的 LoRA 帶進 Anima），檔案在也載不進去。
+ * missing：Anima 排程時只接受已登錄的 LoRA，這個不在清單裡。清單還沒載入時不判斷，交給後端。
+ */
+function loraProblem(model: ModelId, lora: RecipeLora): { kind: 'wrong'; base: string } | { kind: 'missing' } | null {
+  const base = MODELS[model].loraBase
+  if (!base) return null
+  const info = recipeLoraInfo(lora.name)
+  if (info?.base && info.base !== base) return { kind: 'wrong', base: info.base }
+  if (!live || model !== 'anima') return null
+  const installed = availableLoras(base)
+  return installed.length && !installed.some((file) => file.file === proposalFile(lora)) ? { kind: 'missing' } : null
+}
+
 /** 這份配方現在的問題：level 是 block 的會擋下生成，warn 只是提醒 */
-const recipeIssues = (r: Recipe): Issue[] => checkItem(draftItem(r))
+function recipeIssues(r: Recipe): Issue[] {
+  const issues = checkItem(draftItem(r))
+  // LoRA 屬不屬於這個模型要查已安裝的目錄，共用的純檢查做不到，在這裡補上
+  const wrong: string[] = []
+  const bases = new Set<string>()
+  const missing: string[] = []
+  for (const lora of r.settings[r.model].loras) {
+    const problem = lora.on ? loraProblem(r.model, lora) : null
+    if (problem?.kind === 'wrong') { wrong.push(loraLabel(lora.name)); bases.add(problem.base) }
+    else if (problem) missing.push(loraLabel(lora.name))
+  }
+  const model = backendModel[r.model]
+  if (wrong.length) issues.push({ code: 'lora-incompatible', level: 'block', params: { model, names: wrong, bases: [...bases] } })
+  if (missing.length) issues.push({ code: 'lora-missing', level: 'block', params: { model, names: missing } })
+  return issues
+}
 
 /** 套用助手回覆時，工作站調整或略過的事，顯示在方案卡上 */
 export interface PlanNote {
@@ -1104,7 +1139,7 @@ export interface PlanNote {
 }
 
 /** 可以一鍵套用的修正 */
-export type FixId = 'to-text' | 'style-as-source' | 'clamp' | 'disable-loras' | 'remove-input'
+export type FixId = 'to-text' | 'style-as-source' | 'clamp' | 'disable-loras' | 'disable-unusable-loras' | 'remove-input'
 
 /** 這個問題可以怎麼修，依建議的先後；沒有可自動處理的做法時是空陣列 */
 function fixesFor(issue: Issue, r: Recipe): FixId[] {
@@ -1118,6 +1153,9 @@ function fixesFor(issue: Issue, r: Recipe): FixId[] {
       return String(issue.params.field).startsWith('lora.') ? [] : ['clamp']
     case 'lora-unsupported':
       return ['disable-loras']
+    case 'lora-incompatible':
+    case 'lora-missing':
+      return ['disable-unusable-loras']
     case 'input-unsupported':
       return ['remove-input']
     default:
@@ -1147,6 +1185,7 @@ function applyFix(r: Recipe, fix: FixId, issue: Issue) {
   if (fix === 'to-text') setMode('text', r)
   else if (fix === 'style-as-source') r.images.source = r.images.style && JSON.parse(JSON.stringify(r.images.style))
   else if (fix === 'disable-loras') for (const lora of s.loras) lora.on = false
+  else if (fix === 'disable-unusable-loras') { for (const lora of s.loras) if (lora.on && loraProblem(r.model, lora)) lora.on = false }
   else if (fix === 'clamp') clampField(r, String(issue.params.field), issue.params.min as number, issue.params.max as number)
   else if (fix === 'remove-input') {
     const param = issue.params.input as string
@@ -1705,10 +1744,21 @@ function setupOf(w: Session): SessionSetup {
   return { kind: w.kind, characterId: w.recipe.characterId, castIds: castOf(w.recipe).slice(w.recipe.characterId ? 1 : 0), workflow: w.recipe.workflow, style: cloneImage(images.style), pose: cloneImage(images.pose), outfit: cloneImage(images.outfit), source: cloneImage(images.source), assistant: assistantOf(w).id }
 }
 
-/** 套用設定之後配方會是什麼樣子（不動原本的配方）；設定視窗用它在確認前標出每張圖的用途 */
-function previewSetup(w: Session, setup: SessionSetup): Recipe {
+/** 設定視窗裡選的用途：套用設定之後再設定用途，或像「局部重繪」一樣直接切到 Anima 局部重繪 */
+export interface PreviewPurpose {
+  intent?: IntentId
+  detail?: keyof typeof INTENT_DENOISE
+  inpaint?: boolean
+}
+
+/** 套用設定之後配方會是什麼樣子（不動原本的配方）；設定視窗用它在確認前標出每張圖的用途與生成方式 */
+function previewSetup(w: Session, setup: SessionSetup, purpose: PreviewPurpose = {}): Recipe {
   const copy = { recipe: JSON.parse(JSON.stringify(w.recipe)) as Recipe, kind: w.kind, assistant: w.assistant } as Session
   applySetup(copy, setup)
+  if (purpose.inpaint) {
+    setModel('anima', copy.recipe)
+    setMode('inpaint', copy.recipe)
+  } else if (purpose.intent) applyIntent(copy.recipe, purpose.intent, purpose.detail)
   return copy.recipe
 }
 
@@ -1793,6 +1843,9 @@ function applyDraft(recipe: Recipe, draft: GenerateDraft): CarriedPart {
   recipe.model = model
   Object.assign(s, { steps: draft.steps, cfg: draft.cfg, sampler: draft.sampler, scheduler: draft.scheduler, ...fitSize(draft.width, draft.height, def.maxSize) })
   s.loras = def.loraBase ? draft.loras.map((l) => ({ uid: nextUid(), name: l.name, on: true, weight: l.weight, clip: l.clip })) : []
+  // 原圖的模型換成工作站的模型後，它的 LoRA 不一定還能用：不能用的先關掉並留在清單裡，橫條上說明關了幾個
+  let lorasOff = 0
+  for (const lora of s.loras) if (loraProblem(model, lora)) { lora.on = false; lorasOff++ }
   // 帶入的只有參數，沒有來源圖：一律從文生圖開始。原圖的 denoise 小於 1 多半是兩段採樣的精修段，
   // 不代表它是圖生圖；要以某張圖為底時，由使用者選來源圖或由方案指定。
   if (model === 'anima') s.mode = 'text'
@@ -1802,7 +1855,7 @@ function applyDraft(recipe: Recipe, draft: GenerateDraft): CarriedPart {
   recipe.seed = draft.seed
   recipe.positive = draft.positive
   recipe.negative = draft.negative
-  return { kind: 'params', label: draft.source, remapped: draft.model === def.name ? undefined : { from: draft.model, to: def.name } }
+  return { kind: 'params', label: draft.source, remapped: draft.model === def.name ? undefined : { from: draft.model, to: def.name }, lorasOff: lorasOff || undefined }
 }
 
 /**
@@ -2018,6 +2071,10 @@ export function useGenerateStore() {
     fixesFor: (issue: Issue, version?: PromptVersion) => fixesFor(issue, version ? versionRecipe(ws.value, version) : ws.value.recipe),
     /** 在目前的配方上套用修正 */
     applyFix: (fix: FixId, issue: Issue) => applyFix(ws.value.recipe, fix, issue),
+    /** 任一份配方（例如設定視窗預覽的配方）的問題清單、可用的修正，以及在那份配方上套用修正 */
+    issuesOf: (r: Recipe) => recipeIssues(r),
+    fixesOf: (issue: Issue, r: Recipe) => fixesFor(issue, r),
+    applyFixTo: (r: Recipe, fix: FixId, issue: Issue) => applyFix(r, fix, issue),
     /** 在目前的配方（進行中的對話或新對話草稿）上設定用途，並推導生成方式與圖片的用法 */
     setIntent: (intent: IntentId, detail?: keyof typeof INTENT_DENOISE) => applyIntent(ws.value.recipe, intent, detail),
     fidelityOf,

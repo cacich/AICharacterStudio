@@ -125,7 +125,7 @@ const duration = computed(() => motionMs('slide'))
           <button v-for="c in list" :key="c.id" class="gchar__card" type="button" :class="{ 'is-on': c.id === selectedId }" :aria-pressed="c.id === selectedId" @click="choose(c.id)">
             <span class="gchar__art">
               <!-- 立繪示意圖；串接後換成 <img> -->
-              <i :style="{ background: artwork(c.hue, c.art) }" />
+              <i :style="{ background: artwork(c.hue, c.art, 'cover') }" />
               <b v-if="c.id === selectedId">{{ t.characters.selected }}</b>
             </span>
             <span class="gchar__text">

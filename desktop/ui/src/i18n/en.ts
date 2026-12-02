@@ -175,7 +175,7 @@ const en: Messages = {
     noEmbeddedTitle: 'No generation data found',
     saveTo: 'Saves to',
     readMeta: 'Reading generation metadata…',
-    resource: { selectMissing: 'Select downloadable items', install: 'Download to K2', downloading: 'Downloading', installed: 'Installed', missing: 'Not installed', download: 'Download', candidate: 'Possible source', search: 'Search' },
+    resource: { selectMissing: 'Select downloadable items', install: 'Download to K2', downloading: 'Downloading', installed: 'Installed', missing: 'Not installed', download: 'Download', candidate: 'Possible source', search: 'Search', foreignBase: (base) => `${base} · not usable here`, foreignBaseHint: (base) => `This LoRA was made for ${base}. The file is downloaded, but the workstation's generation models can't load it, so it is turned off when you carry this artwork into Generate.` },
     noEmbedded: 'The clipboard may keep only the pixels. Try the original file, or save the image as it is.',
     saveImage: 'Save reference',
     fileLabel: 'Filename',

@@ -4,6 +4,7 @@ import type { ResourceAvailability } from '../../data/refsStore'
 import { desk } from '../../data/production'
 import { refreshCatalog } from '../../data/catalog'
 import { live } from '../../data/workstation'
+import { GENERATION_LORA_BASES, useLorasStore } from '../../data/lorasStore'
 import { messages as m } from '../../i18n'
 import { text as ct } from '../../i18n/sections/refCivitai'
 
@@ -32,6 +33,16 @@ const catalogOnly = ref(false)
 const coverUnavailable = ref(false)
 const missing = computed(() => props.availability?.paths.length === 0)
 const isModel = computed(() => props.kind === 'model')
+/** 檔案已下載，但它的基礎模型不是工作站能生成的模型（例如 SD 1.5）：「已安裝」不代表生成時用得上，把基礎模型標出來 */
+const foreignBase = computed(() => {
+  if (isModel.value || !props.availability?.paths.length) return ''
+  const paths = props.availability.paths.map((path) => path.replace(/\\/g, '/').toLowerCase())
+  const lora = useLorasStore().state.loras.find((item) => item.versions.some((version) => {
+    const file = version.file.replace(/\\/g, '/').toLowerCase()
+    return paths.some((path) => path === file || path.endsWith('/' + file))
+  }))
+  return lora?.base && !GENERATION_LORA_BASES.includes(lora.base) ? lora.base : ''
+})
 const catalogModel = computed(() => isModel.value && !!props.availability?.installable)
 const canFind = computed(() => !catalogModel.value && (!!props.availability?.hash || (missing.value && (props.availability?.action === 'search' || props.availability?.url.startsWith('https://civitai.com/')))))
 
@@ -106,6 +117,7 @@ function retry() {
         {{ missing ? m.refs.resource.missing : m.refs.resource.installed }}
         <span aria-hidden="true">{{ expanded ? '▴' : '▾' }}</span>
       </button>
+      <span v-if="foreignBase" class="ref-resource__base" :title="m.refs.resource.foreignBaseHint(foreignBase)">{{ m.refs.resource.foreignBase(foreignBase) }}</span>
     </template>
     <template v-else-if="availability && !availability.paths.length">
       <a class="ref-resource__download" :href="availability.url" target="_blank" rel="noopener noreferrer"
@@ -166,6 +178,8 @@ function retry() {
 .ref-resource__name:hover { color:var(--accent) }
 .ref-resource__status { display:inline-block; padding:1px 5px; border:1px solid currentColor; color:var(--ok); font:600 11px/1.5 var(--font-ui, sans-serif); white-space:nowrap }
 .ref-resource__toggle { cursor:pointer; background:transparent }
+/* 已安裝但生成模型用不上：用提醒色，和綠色的「已安裝」分開 */
+.ref-resource__base { padding:1px 5px; border:1px solid currentColor; color:var(--warn); font:600 11px/1.5 var(--font-ui, sans-serif); white-space:nowrap }
 .ref-resource__details { flex-basis:100%; display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 8px; padding-block:3px; overflow-wrap:anywhere }
 .ref-resource__details > a { color:var(--accent); font-size:12px }
 .ref-resource__auth { display:flex; flex-wrap:wrap; align-items:center; gap:5px; font-size:12px }

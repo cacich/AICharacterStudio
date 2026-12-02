@@ -102,7 +102,12 @@ def check(root, desktop):
     rejected("步數超出範圍 1–150", mode="text", steps=999)
     rejected("寬度超出範圍 128–1536", mode="text", width=4096)
     rejected("不支援「bogus」", mode="bogus")
-    rejected("Anima 可用的 LoRA 清單中找不到「missing.safetensors」", mode="text", loras=[dict(name="missing.safetensors")])
+    rejected("Anima 已安裝的 LoRA 清單中找不到「missing」", mode="text", loras=[dict(name="missing.safetensors")])
+    # 檔案已下載、但屬於別的基礎模型：訊息說明原因，不讓人以為沒裝好
+    foreign = "Civitai/" + "0" * 64 + "/other-base.safetensors"
+    studio.db.execute("insert or replace into desktop_meta values('lora',?,?)", (foreign, json.dumps(dict(base="SD 1.5", organized=True))))
+    studio.db.commit()
+    rejected("「other-base」是 SD 1.5 的 LoRA，Anima 無法載入", mode="text", loras=[dict(name=foreign)])
     rejected("請填寫正向提示詞", dict(baseModel="anima", mode="text", prompt="still fine"), mode="text", prompt=" ")
     rejected("第 2 張：圖生圖需要來源圖", dict(baseModel="anima", mode="img2img", prompt="second"), mode="text")
     rejected("找不到指定的服裝圖", mode="reference", reference=unmasked, outfit="0" * 32, owner=char)

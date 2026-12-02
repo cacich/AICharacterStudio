@@ -102,7 +102,13 @@ def anima_lora(name, registered):
         raise ValueError(f"「{name}」屬於 Krea 2，目前選用 Anima。請更換模型或停用此 LoRA。")
     if name == reference:
         raise ValueError(f"「{name}」是參考圖模式專用 LoRA，請從一般 LoRA 清單移除。")
-    raise ValueError(f"Anima 可用的 LoRA 清單中找不到「{name}」，請核對安裝檔名與模型版本。")
+    # 檔案已下載、但屬於別的基礎模型（例如 SD 1.5）：說明原因，否則會被當成沒裝好
+    row = db.execute("select data from desktop_meta where kind='lora' and id=?", (name or "",)).fetchone()
+    base = (json.loads(row[0]).get("base") or "") if row else ""
+    label = Path(name or "").stem or name
+    if base and base != "Anima":
+        raise ValueError(f"「{label}」是 {base} 的 LoRA，Anima 無法載入。請停用它，或改用 Anima 的 LoRA。")
+    raise ValueError(f"Anima 已安裝的 LoRA 清單中找不到「{label}」。請先安裝，或停用它。")
 
 
 def update(key, data, status):

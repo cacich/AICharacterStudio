@@ -164,28 +164,62 @@ def check(root, desktop):
             expect(card).to_be_visible()
             return card.locator(".gprop__how")
 
+        def open_purposes(page):
+            """The one summary line under the prompt box opens the "what to make this time" dialog."""
+            page.locator(".gsum").click()
+            dialog = page.locator(".gtask")
+            expect(dialog).to_be_visible()
+            return dialog
+
+        def purpose(page, name):
+            """Pick a purpose in the dialog and apply it; nothing is sent."""
+            dialog = open_purposes(page)
+            dialog.get_by_role("radio", name=name).click()
+            dialog.get_by_role("button", name="套用", exact=True).click()
+            expect(dialog).to_have_count(0)
+
         # ---- carried artwork: the default purpose is to borrow the style, in text-to-image ----
         chat = carry_in()
-        group = chat.locator(".gnew__group").first
-        expect(group.locator(".chip.is-default")).to_contain_text("用這個風格畫別的")
-        expect(chat.locator(".gchips__mode")).to_contain_text("文生圖")
-        repro = chat.locator(".gnew__repro")
-        expect(repro).to_contain_text("重現原圖")
-        expect(repro).to_contain_text("內建配方近似")
-        expect(chat.locator(".gnew__presets button")).to_have_count(4)
+        line = chat.locator(".gsum")
+        expect(line).to_contain_text("借風格")
+        expect(line).to_contain_text("Anima Base v1.0・文生圖")
+        expect(line).to_contain_text("風格參考")
+        expect(line).to_contain_text(ARTWORK)
+        expect(line).to_contain_text("給助手看")
+        expect(line).to_contain_text("更改")
+        expect(line.locator(".gsum__warn")).to_have_count(0)
+        expect(line).not_to_contain_text("LoRA")
+        expect(chat.locator(".gnew__inner > *:visible")).to_have_count(3)  # title, prompt box, summary line
         shot(chat, "1-new-chat-with-artwork")
         chat.set_viewport_size({"width": 1024, "height": 760})
-        no_overflow(chat, ".gnew__inner, .gnew__group, .gnew__repro")
+        no_overflow(chat, ".gnew__inner, .gsum, .gsum__body")
         shot(chat, "1-new-chat-with-artwork-1024")
         chat.set_viewport_size({"width": 1366, "height": 860})
+        dialog = open_purposes(chat)
+        expect(dialog.locator(".gtask__head")).to_contain_text("參考 " + ARTWORK)
+        expect(dialog.get_by_role("radio", name="用這個風格畫別的")).to_have_attribute("aria-checked", "true")
+        expect(dialog.get_by_role("radio")).to_have_count(8)  # six uses of the image, text only, inpaint
+        expect(dialog.get_by_role("radio", name="沿用風格，替換畫面")).to_have_count(0)
+        expect(dialog.locator(".gdo__how")).to_contain_text("只借風格")
+        dialog.get_by_role("radio", name="重現原圖").click()
+        expect(dialog).to_contain_text("內建配方近似")
+        expect(dialog.locator(".gdo__how")).to_contain_text("不經助手")
+        expect(dialog.get_by_role("button", name="照原配方生成")).to_be_enabled()
+        expect(dialog.get_by_role("button", name="套用", exact=True)).to_have_count(0)
+        chat.set_viewport_size({"width": 1024, "height": 760})
+        no_overflow(chat, ".gtask__panel, .gdo__tiles, .gtask__foot")
+        chat.set_viewport_size({"width": 1366, "height": 860})
+        dialog.get_by_role("button", name="取消").click()
+        expect(dialog).to_have_count(0)
+        assert jobs() == 0, "cancelling the dialog must not queue anything"
 
         # ---- keep the composition, relight: the artwork becomes the source at a low starting denoise ----
-        group.get_by_role("button", name="保留構圖，重設光影").click()
+        purpose(chat, "保留構圖，重設光影")
         expect(chat.locator(".gnew textarea").first).to_have_value(__import__("re").compile("重設光影"))
-        chips = chat.locator(".gchips")
-        expect(chips.locator(".gchips__mode")).to_contain_text("圖生圖")
-        expect(chips).to_contain_text("送進生成")
-        expect(chips.locator(".is-missing")).to_have_count(0)
+        expect(line).to_contain_text("以原圖為底修改")
+        expect(line).to_contain_text("圖生圖")
+        expect(line).to_contain_text("送進生成")
+        expect(line.locator(".gsum__warn")).to_have_count(0)
         how = plan_card(chat)
         expect(how).to_contain_text("以原圖為底修改")
         expect(how).to_contain_text("重繪幅度 0.4")
@@ -196,8 +230,9 @@ def check(root, desktop):
 
         # ---- borrow the pose: the artwork goes into the pose slot, still text-to-image ----
         pose = carry_in()
-        pose.locator(".gnew__group").first.get_by_role("button", name="借這個姿勢").click()
-        expect(pose.locator(".gchips__mode")).to_contain_text("文生圖")
+        purpose(pose, "借這個姿勢")
+        expect(pose.locator(".gsum")).to_contain_text("借姿勢")
+        expect(pose.locator(".gsum")).to_contain_text("文生圖")
         how = plan_card(pose)
         expect(how).to_contain_text("借姿勢")
         expect(how).to_contain_text("動作參考")
@@ -209,8 +244,8 @@ def check(root, desktop):
         way(krea, "手動配方")
         krea.locator(".gman__models").get_by_role("radio", name="Krea 2 Turbo").click()
         way(krea, "AI 協作")
-        krea.locator(".gnew__group").first.get_by_role("button", name="保留構圖，重設光影").click()
-        expect(krea.locator(".gchips__mode")).to_contain_text("文生圖")
+        purpose(krea, "保留構圖，重設光影")
+        expect(krea.locator(".gsum")).to_contain_text("文生圖")
         how = plan_card(krea)
         expect(how).to_contain_text("以原圖為底修改")
         expect(how).to_contain_text("近似")
@@ -221,14 +256,23 @@ def check(root, desktop):
         # ---- reproduce the original: straight to the queue with the carried recipe, no assistant ----
         before = jobs()
         same = carry_in()
-        same.locator(".gnew__repro").get_by_role("button", name="照原配方生成").click()
+        dialog = open_purposes(same)
+        dialog.get_by_role("radio", name="重現原圖").click()
+        expect(dialog.get_by_role("checkbox", name="換一個種子")).not_to_be_checked()
+        asked_before = len(asked)
+        dialog.get_by_role("button", name="照原配方生成").dblclick()  # a double click still queues one image
         expect(same.locator(".gnew")).to_have_count(0, timeout=8000)
+        expect(same.locator(".gtask")).to_have_count(0)
         same.wait_for_timeout(500)
+        assert len(asked) == asked_before, "reproducing must not go through the assistant"
         item = queued[-1]["items"][0]
         assert item["mode"] == "text" and item["seed"] == 7 and item["prompt"] == "fixture subject, plain background", item
         assert item["steps"] == 30 and "reference" not in item, item
         fresh = carry_in()
-        fresh.locator(".gnew__repro").get_by_role("button", name="同配方換種子").click()
+        dialog = open_purposes(fresh)
+        dialog.get_by_role("radio", name="重現原圖").click()
+        dialog.get_by_role("checkbox", name="換一個種子").check()
+        dialog.get_by_role("button", name="照原配方生成").click()
         expect(fresh.locator(".gnew")).to_have_count(0, timeout=8000)
         fresh.wait_for_timeout(500)
         assert queued[-1]["items"][0]["seed"] == -1 and queued[-1]["items"][0]["prompt"] == item["prompt"], queued[-1]["items"][0]
@@ -273,16 +317,34 @@ def check(root, desktop):
 
         # ---- no artwork: presets fill the prompt, ask only for what is missing, and inpaint goes to the manual recipe ----
         plain = page_at("desktop/#/generate")
-        expect(plain.locator(".gnew__repro")).to_have_count(0)
-        expect(plain.locator(".gnew__presets button")).to_have_count(6)
-        plain.locator(".gnew__presets").get_by_role("button", name="只用文字描述").click()
-        first = plain.locator(".gnew textarea").first.input_value()
+        line = plain.locator(".gsum")
+        expect(line).not_to_contain_text("風格參考")
+        expect(line).not_to_contain_text("LoRA")
+        dialog = open_purposes(plain)
+        expect(dialog.get_by_role("radio", name="重現原圖")).to_have_count(0)
+        expect(dialog.get_by_role("radio")).to_have_count(6)  # five ways to start and inpaint
+        expect(dialog.locator(".gtask__sechead h3").first).to_have_text("怎麼開始")
+        dialog.get_by_role("button", name="取消").click()
+        # the example ideas take turns in the empty prompt box's placeholder
+        box = plain.locator(".gnew textarea").first
+        expect(box).to_have_attribute("placeholder", __import__("re").compile("^例如：夜市裡回頭微笑"), timeout=6000)
+        expect(box).to_have_attribute("aria-label", "描述想要的場景，或說說哪裡要改")
+        purpose(plain, "只用文字描述")
+        first = box.input_value()
         assert first.strip(), "the preset did not fill the prompt box"
-        plain.locator(".gnew__group").last.locator(".chip").first.click()
-        second = plain.locator(".gnew textarea").first.input_value()
+        expect(line).to_contain_text("只用文字描述")
+        purpose(plain, "模仿風格")
+        picker = plain.locator(".gpick")
+        expect(picker).to_be_visible()
+        picker.locator(".gpick__grid button").first.click()
+        picker.get_by_role("button", name="使用這張").click()
+        expect(picker).to_have_count(0)
+        second = box.input_value()
         assert second.strip() and first not in second, (first, second)
+        expect(line).to_contain_text("借風格")
+        expect(line).to_contain_text("風格參考")
         shot(plain, "5-new-chat-plain")
-        plain.locator(".gnew__presets").get_by_role("button", name="局部重繪").click()
+        purpose(plain, "局部重繪")
         expect(mode(plain, "局部重繪")).to_have_attribute("aria-checked", "true")
         print("PASS without an artwork the presets fill the prompt box, replace each other, and inpaint opens the manual recipe")
 

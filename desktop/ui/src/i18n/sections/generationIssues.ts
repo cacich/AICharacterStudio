@@ -25,6 +25,11 @@ export interface GenerationIssueText {
   inputUnsupported: (mode: string, input: string) => string
   workflowInputsShort: (have: number, need: number) => string
   loraUnsupported: (model: string) => string
+  /** 啟用的 LoRA 屬於別的基礎模型；names、bases 已經用分隔符號接好 */
+  loraIncompatible: (names: string, bases: string, model: string) => string
+  loraMissing: (names: string, model: string) => string
+  /** 把名稱括起來 */
+  quote: (name: string) => string
   outOfRange: (field: string, min: number, max: number) => string
   loraOutOfRange: (name: string, field: string, min: number, max: number) => string
   refinementIgnored: (model: string) => string
@@ -56,6 +61,9 @@ export const text = defineSection<GenerationIssueText>({
     inputUnsupported: (mode, input) => `${mode}不會用到${input}，請移除或改用參考圖生成。`,
     workflowInputsShort: (have, need) => `這個工作流只有 ${have} 個圖片輸入節點（LoadImage），這次生成要送 ${need} 張圖。請改用內建配方，或選用有足夠圖片節點的工作流。`,
     loraUnsupported: (model) => `${model} 不支援 LoRA，請停用所有 LoRA。`,
+    loraIncompatible: (names, bases, model) => `${names}是 ${bases} 的 LoRA，${model} 無法載入。請停用，或改用同一種模型的 LoRA。`,
+    loraMissing: (names, model) => `${names}不在 ${model} 已安裝的 LoRA 清單裡。請先安裝，或停用它。`,
+    quote: (name) => `「${name}」`,
     outOfRange: (field, min, max) => `${field}超出範圍 ${min}–${max}。`,
     loraOutOfRange: (name, field, min, max) => `「${name}」的${field}超出範圍 ${min}–${max}。`,
     refinementIgnored: (model) => `${model} 沒有第二階段精修，這項設定不會生效。`,
@@ -85,6 +93,9 @@ export const text = defineSection<GenerationIssueText>({
     inputUnsupported: (mode, input) => `${mode}不会用到${input}，请移除或改用参考图生成。`,
     workflowInputsShort: (have, need) => `这个工作流只有 ${have} 个图片输入节点（LoadImage），这次生成要送 ${need} 张图。请改用内置配方，或选用有足够图片节点的工作流。`,
     loraUnsupported: (model) => `${model} 不支持 LoRA，请停用所有 LoRA。`,
+    loraIncompatible: (names, bases, model) => `${names}是 ${bases} 的 LoRA，${model} 无法加载。请停用，或改用同一种模型的 LoRA。`,
+    loraMissing: (names, model) => `${names}不在 ${model} 已安装的 LoRA 列表里。请先安装，或停用它。`,
+    quote: (name) => `“${name}”`,
     outOfRange: (field, min, max) => `${field}超出范围 ${min}–${max}。`,
     loraOutOfRange: (name, field, min, max) => `“${name}”的${field}超出范围 ${min}–${max}。`,
     refinementIgnored: (model) => `${model} 没有第二阶段精修，这项设置不会生效。`,
@@ -114,6 +125,9 @@ export const text = defineSection<GenerationIssueText>({
     inputUnsupported: (mode, input) => `${mode} does not use the ${input}. Remove it or switch to reference image mode.`,
     workflowInputsShort: (have, need) => `This workflow has ${have} image input node(s) (LoadImage) and this request sends ${need} image(s). Use the built-in recipe, or a workflow with enough image nodes.`,
     loraUnsupported: (model) => `${model} does not support LoRAs. Turn off every LoRA.`,
+    loraIncompatible: (names, bases, model) => `${names} was made for ${bases}, so ${model} can't load it. Turn it off, or use a LoRA made for this model.`,
+    loraMissing: (names, model) => `${names} isn't among the LoRAs installed for ${model}. Install it first, or turn it off.`,
+    quote: (name) => `"${name}"`,
     outOfRange: (field, min, max) => `${field} is outside ${min}–${max}.`,
     loraOutOfRange: (name, field, min, max) => `${field} of “${name}” is outside ${min}–${max}.`,
     refinementIgnored: (model) => `${model} has no second-stage refinement, so this setting has no effect.`,
@@ -143,6 +157,9 @@ export const text = defineSection<GenerationIssueText>({
     inputUnsupported: (mode, input) => `${mode}では${input}を使いません。外すか、参照画像で生成に切り替えてください。`,
     workflowInputsShort: (have, need) => `このワークフローの画像入力ノード（LoadImage）は ${have} 個ですが、今回は ${need} 枚の画像を送ります。内蔵レシピを使うか、画像ノードが足りるワークフローを選んでください。`,
     loraUnsupported: (model) => `${model} は LoRA に対応していません。LoRA をすべてオフにしてください。`,
+    loraIncompatible: (names, bases, model) => `${names}は ${bases} 用の LoRA のため、${model} では読み込めません。オフにするか、同じモデル用の LoRA を使ってください。`,
+    loraMissing: (names, model) => `${names}は ${model} にインストール済みの LoRA にありません。インストールするか、オフにしてください。`,
+    quote: (name) => `「${name}」`,
     outOfRange: (field, min, max) => `${field}が範囲 ${min}–${max} を超えています。`,
     loraOutOfRange: (name, field, min, max) => `「${name}」の${field}が範囲 ${min}–${max} を超えています。`,
     refinementIgnored: (model) => `${model} には第 2 段階の仕上げがないため、この設定は反映されません。`,
@@ -174,6 +191,10 @@ export const issueText = computed(() => {
         return t.workflowInputsShort(p.have as number, p.need as number)
       case 'lora-unsupported':
         return t.loraUnsupported(label(p.model))
+      case 'lora-incompatible':
+        return t.loraIncompatible((p.names as string[]).map(t.quote).join(t.separator), (p.bases as string[]).join(t.separator), label(p.model))
+      case 'lora-missing':
+        return t.loraMissing((p.names as string[]).map(t.quote).join(t.separator), label(p.model))
       case 'out-of-range': {
         const field = t.fields[p.field as string] ?? String(p.field)
         return p.name ? t.loraOutOfRange(String(p.name), field, p.min as number, p.max as number) : t.outOfRange(field, p.min as number, p.max as number)
