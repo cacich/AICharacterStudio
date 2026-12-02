@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import { defineSection } from '../section'
 import type { Issue } from '../../shared/generationCheck'
 import { generationModelLabel, type ModelKey } from '../../shared/generationModels'
+import { text as checkpointText } from './checkpointModels'
 
 type Mode = 'text' | 'reference' | 'img2img' | 'inpaint'
 
@@ -196,7 +197,8 @@ export const issueText = computed(() => {
       case 'lora-missing':
         return t.loraMissing((p.names as string[]).map(t.quote).join(t.separator), label(p.model))
       case 'out-of-range': {
-        const field = t.fields[p.field as string] ?? String(p.field)
+        // CLIP 跳過層數只有已下載的模型有，名稱在 checkpointModels
+        const field = t.fields[p.field as string] ?? (p.field === 'clipSkip' ? checkpointText.value.clipSkip : String(p.field))
         return p.name ? t.loraOutOfRange(String(p.name), field, p.min as number, p.max as number) : t.outOfRange(field, p.min as number, p.max as number)
       }
       case 'refinement-ignored':

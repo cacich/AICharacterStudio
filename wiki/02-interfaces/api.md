@@ -69,7 +69,8 @@ Studio 的網址是 `http://127.0.0.1:8190`。Go 檢查 Host；帶 Origin 的請
 | `cancelDownload` | `id` | 把下載紀錄標成取消中；下載的行程在下一次寫進度時停止、刪除暫存檔並標成已取消。被取消的安裝操作回傳 `{cancelled:true}`。[下載進度與下載紀錄](../04-assets-and-refs/download-tasks.md) |
 | `clearDownloads`、`downloadsSweep` | 無 | 前者先整理過期紀錄，再刪除所有不在進行中的下載紀錄；後者只把超過 60 秒沒更新的進行中紀錄改記為失敗（取消中的改記為已取消），並刪除它們留下的暫存檔。 |
 | `findCivitaiLora` | `art,name`，可附舊版單次 `apiKey` | 依作品雜湊、內嵌版本、名稱順序找 Civitai 來源，最多五個候選。結果含 `modelName,versionId,versionName,baseModel,file,page,matchedBy,installable`，其中 `matchedBy` 為 `hash`、`version` 或 `name`。查詢與安裝預設由後端讀取本機金鑰，其次為服務環境變數。需要授權時回 `{authRequired:true}`。 |
-| `loras` | 無 | 掃權重檔，回檔名、大小、雜湊、基底和強度資料。 |
+| `loras` | 無 | 掃權重檔，回檔名、大小、雜湊、基底、強度資料、家族（`family`）與是否為排程收得下的 Anima LoRA（`animaReady`）。 |
+| `checkpoints` | 無 | 列出 `shared_models/checkpoints` 底下可用來生成的模型：檔案、顯示名稱、家族、變體、大小、是否有 Civitai 紀錄。[已下載的模型與模型家族](../03-generation/checkpoint-models.md) |
 | `loraFile` | `id`，可附 `reveal` | 回權重 SHA-256，或開檔案總管定位。 |
 | `assistantLogin` | `assistant` | 開啟選定 CLI 的登入程序。 |
 | `characterTest` | `character`、`action`：`get`；`queue`（`prompt`、`negative`、`fields`、可選 `newSeed`、`applied`、`changes`）；`references`（`ids`）；`addReference`（`name`、`bytes`、`source`）；`applied`（`round`、`issues`） | [試產對照](../04-assets-and-refs/character-test.md)：讀取原作圖與各輪紀錄；排入新一輪三個白底固定視角（正面半身 768×1024、正面全身與斜側全身 832×1216）的 Krea 2 Turbo 任務，沿用上一輪 seed，身材描述用 `fields.body`、LoRA 用角色已儲存的組合；設定原作圖；新原作圖存成該角色的訓練素材（同雜湊沿用）；標記已套用的建議。回傳 `{ references, rounds }`（`addReference` 另附 `id`、`existing`）。資料在 `desktop_meta(characterTest)`。 |

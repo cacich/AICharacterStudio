@@ -3,6 +3,7 @@ import type { SlotImage } from './generateStore'
 import { useRefsStore, type RefArt } from './refsStore'
 import { externalUrl } from './production'
 import { live } from './workstation'
+import { checkpointForPaths } from './catalog'
 
 export const endReference = '[/Studio Reference]'
 
@@ -22,12 +23,27 @@ export function artworkImage(art: RefArt): SlotImage {
     ratio: art.width / art.height, url: live ? externalUrl(art.id) : undefined, artworkId: art.id }
 }
 
+/** 原圖用的模型已經裝在 shared_models/checkpoints：完全相符的檔案優先，其次是替它下載的發布檔 */
+function installedCheckpoint(x: NonNullable<RefArt['meta']>) {
+  for (const name of x.models ?? []) {
+    const found = x.availability?.model?.[name]
+    const match = found && checkpointForPaths(found.paths, [])
+    if (match) return match.id
+  }
+  for (const name of x.models ?? []) {
+    const found = x.availability?.model?.[name]
+    const match = found && checkpointForPaths([], found.alternates ?? [])
+    if (match) return match.id
+  }
+  return undefined
+}
+
 export function artworkDraft(art: RefArt, fallback = ''): GenerateDraft {
   const x = art.meta!
   const state = useRefsStore().state
   const saved = state.library.find(w => w.fingerprint === x.workflow && w.setting === x.setting)
   return {
-    artworkId: art.id, source: art.file, model: x.model,
+    artworkId: art.id, source: art.file, model: x.model, checkpoint: installedCheckpoint(x),
     workflow: saved ? saved.name + ' ' + saved.version : fallback,
     loras: x.loras.map(l => ({ name: l.name, weight: l.weight ?? 1, clip: l.clip ?? 1 })),
     sampler: x.sampler, scheduler: x.scheduler, steps: x.steps, cfg: x.cfg, seed: x.seed, denoise: x.denoise,

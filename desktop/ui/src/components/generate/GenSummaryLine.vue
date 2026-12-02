@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useCharactersStore } from '../../data/charactersStore'
-import { MODELS, castOf, useGenerateStore, type Recipe, type SlotKey } from '../../data/generateStore'
+import { castOf, modelDefOf, useGenerateStore, type Recipe, type SlotKey } from '../../data/generateStore'
 import { live as workstation } from '../../data/workstation'
 import { text, type TaskKind } from '../../i18n/sections/generate'
 import { text as summaryText } from '../../i18n/sections/generateSummary'
@@ -39,7 +39,7 @@ const purpose = computed(() => {
   return settings.value.mode === 'text' && !images.value.length ? t.value.tasks.text.title : ''
 })
 
-const modelMode = computed(() => roleText.value.modelMode(MODELS[props.recipe.model].name, issueWords.value.modes[settings.value.mode]))
+const modelMode = computed(() => roleText.value.modelMode(modelDefOf(props.recipe).name, issueWords.value.modes[settings.value.mode]))
 const cast = computed(() => castOf(props.recipe).flatMap((id) => characters.find(id) ?? []))
 const castNames = computed(() => cast.value.map((c) => c.name).join(issueWords.value.separator))
 

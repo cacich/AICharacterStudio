@@ -2,6 +2,7 @@ import { mergeCatalogRows, type CatalogSnapshot } from '../shared/api'
 import { loraFileKey } from './loraNames'
 import { catalogText } from '../i18n/sections/catalog'
 import {generationModelLabel, type ModelKey} from '../shared/generationModels'
+import { CHECKPOINT_BASE, compatible } from '../shared/modelFamilies'
 import { monitorCatalog, onCatalogChange } from '../shared/catalogSync'
 import { isConnectionError, markFailure, markOnline, onRetryConnection } from './connection'
 import { nextTick, reactive, watch } from 'vue'
@@ -19,6 +20,32 @@ import { useGenerateStore, type Session } from './generateStore'
 import { watchDownloads } from './downloadTasks'
 export const graphs=reactive<Record<string,any>>({})
 export const flowModes=reactive<Record<string,any>>({})
+/** 可以拿來生成的 checkpoint（shared_models/checkpoints）：後端 checkpoints 操作回報，下載完成後跟著目錄一起更新 */
+export interface CheckpointFile {
+  /** shared_models/checkpoints 底下的相對路徑，送給排程的 checkpoint 參數 */
+  id: string
+  name: string
+  file: string
+  family: string
+  variant: string | null
+  size: number
+  civitai: boolean
+  page: string
+  /** 本機的完整路徑（和參考資源的 availability.paths 同一種寫法） */
+  path: string
+}
+export const checkpointFiles=reactive<CheckpointFile[]>([])
+export const findCheckpoint=(id:string|undefined|null)=>id?checkpointFiles.find(c=>c.id===id):undefined
+/** 參考圖上的模型對應到已安裝的 checkpoint：先找完全相符的檔案，再找替它下載的發布檔 */
+export function checkpointForPaths(paths:string[]=[],alternates:string[]=[]){
+ const norm=(v:string)=>v.replace(/\\/g,'/').toLowerCase()
+ for(const list of [paths,alternates]){
+   const wanted=new Set(list.map(norm))
+   const found=checkpointFiles.find(c=>wanted.has(norm(c.path)))
+   if(found)return found
+ }
+ return undefined
+}
 export const scoreKeys=['五官辨識度','髮型髮色','眼睛瞳孔','服裝','配件','比例','圖片品質']
 import { splitTags } from './tags'
 const tagList=(x:any):string[]=>Array.isArray(x)?x:splitTags(String(x||''))
@@ -27,7 +54,7 @@ const charName=(id:string)=>row(id)?.data.name||id
 const ms=(r:RecordRow)=>r.created*1000
 const reverseSource=(s:string)=>decode(sourceCode,s,'own') as TrainAsset['source']
 const urlKey=(id:string)=>id?thumb(imageUrl(id)):0
-const modelLabel = (key: ModelKey) => (key as string) === 'upscale' ? '放大（不重畫）' : generationModelLabel(key || 'anima')
+const modelLabel = (key: ModelKey, checkpoint?: string) => (key as string) === 'upscale' ? '放大（不重畫）' : (key as string) === 'checkpoint' && checkpoint ? (findCheckpoint(checkpoint)?.name ?? String(checkpoint).split('/').pop()!.replace(/\.(safetensors|sft)$/i,'')) : generationModelLabel(key || 'anima')
 const loraBaseLabel = (base:string) => base === 'krea2-turbo' ? 'Krea 2' : base === 'anima' ? 'Anima' : base
 function numericStrength(value: unknown): number | null {
   if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null
@@ -39,6 +66,21 @@ export function workflowParams(m:any){
   const s:Record<string,any>={}
   for(const [k,v] of Object.entries(m.settings||{}))s[k.split(" · #")[0].trim().toLowerCase()]??=v
   return {model:(m.models||[]).join(', '),loras:(m.loras||[]).map((v:any)=>({name:v.name,weight:numericStrength(v.model),clip:numericStrength(v.clip)})),sampler:s.sampler_name||s.sampler||'',scheduler:s.scheduler||'',steps:Number(s.steps||0),cfg:Number(s.cfg??s["cfg scale"]??s.cfgscale??s.scale??0),denoise:Number(s.denoise??s["denoising strength"]??1),width:Number(s.width||0),height:Number(s.height||0),seed:s.seed??s.noise_seed??0,positive:(m.positive||[]).join(', '),negative:(m.negative||[]).join(', ')}
+}
+/**
+ * 工作流的模型載入節點是 CheckpointLoaderSimple、而且檔案就是某個已安裝的 checkpoint 時，認成那個 checkpoint。
+ * 有多個載入節點、檔名對不上或對到多個檔案時不算數，沿用原本的分類（Krea／MOSS／Anima）。
+ */
+function flowCheckpoint(graph:any){
+ const loaders=Object.values<any>(graph||{}).filter(n=>n?.class_type==='CheckpointLoaderSimple')
+ const name=loaders.length===1?loaders[0].inputs?.ckpt_name:undefined
+ if(typeof name!=='string'||!name)return undefined
+ const norm=(v:string)=>v.replace(/\\/g,'/').toLowerCase()
+ const exact=checkpointFiles.filter(c=>norm(c.id)===norm(name))
+ if(exact.length===1)return exact[0]
+ const base=norm(name).split('/').pop()
+ const named=checkpointFiles.filter(c=>c.file.toLowerCase()===base)
+ return named.length===1?named[0]:undefined
 }
 export function loadFlows(flows:any[]){
  for (const label of Object.keys(flowModes)) delete flowModes[label]
@@ -57,7 +99,8 @@ export function loadFlows(flows:any[]){
    const d=f.data,params=workflowParams(f.params),group=groups[d.name],key=d.name+' '+d.version
    const structure={techniques:f.techniques,base:'unet' as const,lora:params.loras.length>0}
    w.structures[f.fingerprint]=structure;graphs[f.id]=toGraph(f.graph)
-   flowModes[key]={model:/krea/i.test(params.model)?'krea':/moss/i.test(params.model)?'moss':'anima',mode:f.techniques.includes('inpaint')?'inpaint':f.techniques.includes('img2img')?'img2img':Object.values<any>(f.graph).some(n=>/reference/i.test(n.class_type))?'reference':'text',stage2:f.techniques.includes('hires'),id:f.id,params,imageSlots:f.imageSlots}
+   const checkpoint=flowCheckpoint(f.graph)
+   flowModes[key]={model:checkpoint?'checkpoint':/krea/i.test(params.model)?'krea':/moss/i.test(params.model)?'moss':'anima',...(checkpoint?{checkpoint:checkpoint.id}:{}),mode:f.techniques.includes('inpaint')?'inpaint':f.techniques.includes('img2img')?'img2img':Object.values<any>(f.graph).some(n=>/reference/i.test(n.class_type))?'reference':'text',stage2:f.techniques.includes('hires'),id:f.id,params,imageSlots:f.imageSlots}
    w.extras[f.id]={group,format:d.format,origin:d.origin||'import',createdAt:f.created*1000,note:d.note||'',uses:uses.get(f.id) || 0,file:d.name+'.json',outputKey:key,params,samples:[]}
    if(d.default)w.defaults[group]=f.id
    return {id:f.id,name:d.name,version:d.version,fingerprint:f.fingerprint,setting:f.setting}
@@ -67,16 +110,24 @@ export function loadFlows(flows:any[]){
 }
 let artItems:any[]=[],files:any[]=[],prefs:any={},ready=false
 export const loraMetadata = (file:string) => prefs.lora?.[file] || {}
-export function availableLoras(base: string | null) {
+export function availableLoras(base: string | null, family?: string | null) {
  const owned = rows.value.filter(r => r.kind === 'lora' || r.kind === 'model')
  const registered = new Set(owned.map(r => r.data.registered))
  // 觸發詞跟著清單一起給助手：留著的 LoRA 要原樣保留它的觸發詞
  const triggers = new Map(owned.filter(r => r.data.trigger).map(r => [r.data.registered, String(r.data.trigger)]))
  // Anima 以後端的清單為準（animaReady）；舊服務沒有這個欄位時退回官方清單與登錄紀錄
- const ready = (f:any) => base === 'Anima' && typeof f.animaReady === 'boolean' ? f.animaReady && f.base !== 'krea2-turbo' : (f.official || registered.has(f.id)) && loraBaseLabel(f.base) === base
+ // 已下載的 checkpoint：LoRA 不必登錄，只要家族相容（判斷不出家族的也算）
+ const ready = (f:any) => base === CHECKPOINT_BASE ? compatible(family, f.family)
+   : base === 'Anima' && typeof f.animaReady === 'boolean' ? f.animaReady && f.base !== 'krea2-turbo' : (f.official || registered.has(f.id)) && loraBaseLabel(f.base) === base
  return files.filter(ready)
    .map(f => ({file: String(f.id), strength: Number(f.strength), clip: Number(f.clip), range: f.strengthRange as [number, number],
      ...(triggers.has(f.id) ? {trigger: triggers.get(f.id)} : {})}))
+}
+/** 已安裝的 LoRA 檔案（shared_models/loras 底下的相對路徑）；目錄還沒載入時回傳 undefined，找不到時回傳 null */
+export function loraFileOf(file: string): { id: string; family?: string } | null | undefined {
+ if (!files.length) return undefined
+ const key = file.replace(/\\/g, '/').toLowerCase()
+ return files.find(f => String(f.id).toLowerCase() === key) ?? null
 }
 /**
  * 這個檔案是不是後端會接受的 Anima LoRA：官方清單裡的，或登錄在資料庫的，而且檔案在本機。
@@ -111,7 +162,7 @@ function assets() {
  const thumbnailUrl = (r: RecordRow) => r.data.thumb ? imageUrl(r.id) + '?field=thumb' : undefined
  for(const r of images.filter(r=>r.data.job)){
    const d=r.data,p=d.parameters||{},id=d.job
-   if(!batches.has(id))batches.set(id,{id,character:charName(r.character),model:modelLabel(p.baseModel),workflow:p.workflowLabel||p.mode||'text',loras:loraList(p),sampler:p.sampler||'',steps:p.steps||0,cfg:p.cfg??0,prompt:p.prompt||'',negative:p.negative||'',createdAt:ms(r),images:[]})
+   if(!batches.has(id))batches.set(id,{id,character:charName(r.character),model:modelLabel(p.baseModel,p.checkpoint),workflow:p.workflowLabel||p.mode||'text',loras:loraList(p),sampler:p.sampler||'',steps:p.steps||0,cfg:p.cfg??0,prompt:p.prompt||'',negative:p.negative||'',createdAt:ms(r),images:[]})
    batches.get(id)!.images.push({id:r.id,batch:id,file:d.name,width:d.width,height:d.height,hue:0,art:urlKey(r.id),thumbnailUrl:thumbnailUrl(r),state:d.cull||'new',cullVersion:d.cullVersion||'',favorite:!!d.favorite,promoted:!!row(d.promoted),seed:p.seed??0})
  }
  a.batches=[...batches.values()]
@@ -237,7 +288,7 @@ function loras(){
   const own=reg?.kind==='model',parent=row(d.snapshot)
   // 使用者指定的封面優先（圖還在才用），否則用第一張效果圖
   const cover=edit.cover&&row(edit.cover)?edit.cover:''
-  out.push({id:key,name:d.name||f.id.split('/').pop().replace(/\.safetensors$/i,''),type:own?'character':null,base:loraBaseLabel(f.base),own,author:null,source:d.source||'',license:d.license||'',triggers:d.trigger?[d.trigger]:[],strength:f.strength,strengthRange:f.strengthRange,clip:f.clip,tags:[],note:'',favorite:false,organized:!!(reg||f.official),hue:0,seed:cover?urlKey(cover):samples[0]?.seed||0,addedAt:f.created*1000,uses:usesCount,versions:[{id:reg?.id||key,name:edit.sourceVersion||d.version||d.name||'v1',file:f.id,aliases:[...new Set<string>([...(f.aliases||[]),...(edit.sourceAliases||[])])],size:f.size/1048576,hash:edit.hash||d.sha256||f.sha256,createdAt:f.created*1000,steps:cfg.steps}],current:reg?.id||key,preview:null,...edit,samples,training:own?{dataset:parent?.data.name||'',trainImages:parent?.data.train||0,valImages:(parent?.data.count||0)-(parent?.data.train||0),rank:cfg.rank,alpha:cfg.alpha,learningRate:cfg.lr,steps:cfg.steps,epochs:cfg.epochs||0,batch:cfg.batch||1,resolution:cfg.resolution||512,optimizer:cfg.optimizer||'AdamW',scheduler:cfg.scheduler||'constant',precision:cfg.precision||'bf16',duration:cfg.elapsed||0,loss:(cfg.losses||[]).map((x:any)=>typeof x==='number'?x:Array.isArray(x)?x[1]:x?.loss).filter(Number.isFinite)}:undefined})
+  out.push({id:key,name:d.name||f.id.split('/').pop().replace(/\.safetensors$/i,''),type:own?'character':null,base:loraBaseLabel(f.base),family:f.family||'unknown',own,author:null,source:d.source||'',license:d.license||'',triggers:d.trigger?[d.trigger]:[],strength:f.strength,strengthRange:f.strengthRange,clip:f.clip,tags:[],note:'',favorite:false,organized:!!(reg||f.official),hue:0,seed:cover?urlKey(cover):samples[0]?.seed||0,addedAt:f.created*1000,uses:usesCount,versions:[{id:reg?.id||key,name:edit.sourceVersion||d.version||d.name||'v1',file:f.id,aliases:[...new Set<string>([...(f.aliases||[]),...(edit.sourceAliases||[])])],size:f.size/1048576,hash:edit.hash||d.sha256||f.sha256,createdAt:f.created*1000,steps:cfg.steps}],current:reg?.id||key,preview:null,...edit,samples,training:own?{dataset:parent?.data.name||'',trainImages:parent?.data.train||0,valImages:(parent?.data.count||0)-(parent?.data.train||0),rank:cfg.rank,alpha:cfg.alpha,learningRate:cfg.lr,steps:cfg.steps,epochs:cfg.epochs||0,batch:cfg.batch||1,resolution:cfg.resolution||512,optimizer:cfg.optimizer||'AdamW',scheduler:cfg.scheduler||'constant',precision:cfg.precision||'bf16',duration:cfg.elapsed||0,loss:(cfg.losses||[]).map((x:any)=>typeof x==='number'?x:Array.isArray(x)?x[1]:x?.loss).filter(Number.isFinite)}:undefined})
  }
  const result:any[]=[];const groups=new Map<string,any>()
  const rootOf=(id:string):string=>{const seen=new Set<string>();let r=row(id)
@@ -276,7 +327,7 @@ function references(){
 }
 function jobRow(r:RecordRow):Job {
  const d=r.data
- return {id:r.id,type:d.task,mode:d.mode||'',character:charName(r.character),model:modelLabel(d.baseModel),workflow:d.workflowLabel||d.mode||d.task,loras:loraList(d),status:(r.status==='interrupted'?'stopped':r.status) as Job['status'],createdAt:ms(r),step:d.step||0,total:d.totalSteps||d.steps||0,elapsed:d.elapsed||0,vramPeak:d.peakVramMiB||0,seed:d.seed??0,cfg:d.cfg??0,sampler:d.sampler||'',width:d.width||0,height:d.height||0,prompt:d.prompt||'',outputs:Array.isArray(d.result)?d.result.length:0,hue:0,nodes:[],links:[],node:d.node,error:d.error,train:d.task==='train'?{epoch:d.epoch||0,epochs:d.epochs||0,lr:d.currentLR||d.lr||0,loss:(d.losses||[]).map((v:any)=>Array.isArray(v)?v[1]:v?.loss??v).filter(Number.isFinite)}:undefined}
+ return {id:r.id,type:d.task,mode:d.mode||'',character:charName(r.character),model:modelLabel(d.baseModel,d.checkpoint),workflow:d.workflowLabel||d.mode||d.task,loras:loraList(d),status:(r.status==='interrupted'?'stopped':r.status) as Job['status'],createdAt:ms(r),step:d.step||0,total:d.totalSteps||d.steps||0,elapsed:d.elapsed||0,vramPeak:d.peakVramMiB||0,seed:d.seed??0,cfg:d.cfg??0,sampler:d.sampler||'',width:d.width||0,height:d.height||0,prompt:d.prompt||'',outputs:Array.isArray(d.result)?d.result.length:0,hue:0,nodes:[],links:[],node:d.node,error:d.error,train:d.task==='train'?{epoch:d.epoch||0,epochs:d.epochs||0,lr:d.currentLR||d.lr||0,loss:(d.losses||[]).map((v:any)=>Array.isArray(v)?v[1]:v?.loss??v).filter(Number.isFinite)}:undefined}
 }
 async function jobs(){
  const state=useJobsStore().state;const list=recordsOf('job').map(jobRow)
@@ -494,10 +545,12 @@ async function updateCatalog(domains:Set<string>) {
   const sync = !progressOnly && (readAll || Boolean(cursor))
   const recordQuery = sync ? new URLSearchParams({scope:'all',sync:'1'}) : query
   if (sync && cursor) recordQuery.set('since',cursor)
-  const [response,m,f,arts,flows] = await Promise.all([
+  const [response,m,f,arts,flows,ckpts] = await Promise.all([
     readAll || progressOnly || recordKinds.length ? bootStep('records', read<RecordRow[] | CatalogSnapshot>('/api/records?' + recordQuery)) : undefined,
     needMeta ? bootStep('state', desk('state')) : undefined, needFiles ? bootStep('loras', desk('loras')) : undefined,
     needArt ? bootStep('references', desk('references')) : undefined, needFlows ? bootStep('workflows', desk('flowList')) : undefined,
+    // 已下載的 checkpoint 和 LoRA 檔案一起更新；讀不到（例如舊版服務）時沿用上一次的清單
+    needFiles ? desk('checkpoints').catch(() => undefined) as Promise<CheckpointFile[] | undefined> : undefined,
   ])
   if (epoch !== editEpoch) {
     for (const key of domains) pendingDomains.add(key)
@@ -558,10 +611,13 @@ async function updateCatalog(domains:Set<string>) {
   if (f) files=f
   if (arts) { artItems=arts; setArtworkVersions(arts) }
   if (flows) savedFlows=flows
+  const checkpointsChanged = Array.isArray(ckpts) && JSON.stringify(ckpts) !== JSON.stringify(checkpointFiles)
+  if (checkpointsChanged) checkpointFiles.splice(0, checkpointFiles.length, ...ckpts!)
   if (full || changed.has('character') || changed.has('image') || has('image') && assetDrafts.size) { characters(); assets() }
   if (full || changed.has('snapshot') || changed.has('character')) snapshots()
   if (needFiles || needMeta && has('meta.lora') || ['job','jobLoras','model','image','lora'].some(k=>changed.has(k))) loras()
-  if (needFlows || changed.has('job')) loadFlows(savedFlows)
+  // 已存工作流認不認得成某個 checkpoint 要看已安裝的檔案：清單變了也重新分類
+  if (needFlows || changed.has('job') || checkpointsChanged) loadFlows(savedFlows)
   if (needArt || needFlows || has('meta.reference','meta.family')) references()
   // A worker can finish between polls, or an older client can write without a browser notification.
   if (!needFiles && (changed.has('model') || changed.has('lora'))) pendingDomains.add('loraFiles')

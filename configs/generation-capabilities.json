@@ -8,7 +8,8 @@
     "guidance": { "range": [0, 20] },
     "reference_strength": { "range": [0, 3] },
     "denoise": { "range": [0, 1] },
-    "poseDenoise": { "range": [0, 1] }
+    "poseDenoise": { "range": [0, 1] },
+    "clipSkip": { "range": [1, 12], "integer": true }
   },
   "refinementLimits": {
     "width": { "range": [128, 3072], "integer": true },
@@ -98,6 +99,27 @@
       "lora": { "clipStrength": [-3, 3] },
       "modes": {
         "text": { "inputs": {} }
+      }
+    },
+    "checkpoint": {
+      "negative": "always",
+      "refinement": false,
+      "lora": { "strength": [-10, 10], "clipStrength": [-10, 10] },
+      "modes": {
+        "text": { "inputs": {} },
+        "img2img": {
+          "source": "source",
+          "inputs": { "reference": "required" },
+          "controls": ["denoise"],
+          "ignores": ["width", "height", "batch"]
+        },
+        "inpaint": {
+          "source": "source",
+          "mask": "alpha",
+          "inputs": { "reference": "required" },
+          "controls": ["denoise"],
+          "ignores": ["width", "height", "batch"]
+        }
       }
     }
   }

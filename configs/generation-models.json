@@ -58,5 +58,13 @@
       }
     ],
     "maxSize": 2304
+  },
+  "checkpoint": {
+    "label": "Checkpoint",
+    "steps": 28,
+    "cfg": 6,
+    "sampler": "euler_ancestral",
+    "files": [],
+    "maxSize": 2048
   }
 }

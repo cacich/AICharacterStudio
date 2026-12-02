@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useCharactersStore } from '../../data/charactersStore'
-import { MODELS, DRAFT_ID, castOf, genPrefs, modelOfWorkflow, useGenerateStore, type FixId, type PreviewPurpose, type Recipe, type Session, type SessionSetup, type SlotKey } from '../../data/generateStore'
+import { DRAFT_ID, castOf, genPrefs, modelDefOf, workflowModelName as modelNameOfWorkflow, useGenerateStore, type FixId, type PreviewPurpose, type Recipe, type Session, type SessionSetup, type SlotKey } from '../../data/generateStore'
 import { fail } from '../../data/production'
 import { useRefsStore } from '../../data/refsStore'
 import { live as workstation } from '../../data/workstation'
@@ -233,7 +233,7 @@ const how = computed(() => {
     return image ? [{ key, image, input: inputs.value.includes(key) }] : []
   })
   return {
-    mode: roleText.value.modelMode(MODELS[r.model].name, words.modes[st.mode]),
+    mode: roleText.value.modelMode(modelDefOf(r).name, words.modes[st.mode]),
     denoise: st.mode === 'img2img' || st.mode === 'inpaint' ? `${words.fields.denoise} ${st.denoise}` : '',
     inputs: pictures.filter((p) => p.input),
     observes: pictures.filter((p) => !p.input),
@@ -253,7 +253,7 @@ const closeness = computed(() => {
   const fidelity = gen.fidelityOf(r)
   if (key ? !(key.startsWith('ref:') || key.startsWith('remix:')) : !fidelity) return null
   if (fidelity === 'pixel' || fidelity === 'skeleton') return { label: levels[fidelity].label, reason: levels[fidelity].hint }
-  if (r.intent === 'on-image' || r.intent === 'pose') return { label: levels.approx.label, reason: why.textOnly(MODELS[r.model].name) }
+  if (r.intent === 'on-image' || r.intent === 'pose') return { label: levels.approx.label, reason: why.textOnly(modelDefOf(r).name) }
   return { label: levels.approx.label, reason: key === 'ref:style' || key === 'remix:style' ? why.styleOnly : levels.approx.hint }
 })
 
@@ -264,7 +264,7 @@ const carried = computed(() => {
   const recipe = base.value.recipe
   const st = recipe.settings[recipe.model]
   const on = st.loras.filter((l) => l.on).length
-  return [MODELS[recipe.model].name, `${st.width} × ${st.height}`, `${st.steps} steps`, on ? `LoRA ${on}` : ''].filter(Boolean).join('・')
+  return [modelDefOf(recipe).name, `${st.width} × ${st.height}`, `${st.steps} steps`, on ? `LoRA ${on}` : ''].filter(Boolean).join('・')
 })
 /** 帶入時因為這個模型不能用而停用的 LoRA */
 const lorasOff = computed(() => carriedHere.value?.parts.reduce((sum, part) => sum + (part.lorasOff ?? 0), 0) ?? 0)
@@ -291,7 +291,7 @@ function fix(id: FixId, issue: Issue) {
 }
 
 /* ---------- 工作流 ---------- */
-const workflowModelName = (label: string) => MODELS[modelOfWorkflow(label, base.value.recipe).model].name
+const workflowModelName = (label: string) => modelNameOfWorkflow(label, base.value.recipe)
 const workflowOptions = computed(() => [...new Set([form.workflow, ...gen.workflows.value].filter(Boolean))].map((label) => ({ value: label, label, hint: workflowModelName(label).split(' ')[0] })))
 
 /* ---------- 標題列 ---------- */

@@ -114,7 +114,7 @@ export interface Messages {
     noEmbeddedTitle: string
     saveTo: string
     readMeta: string
-    resource: { selectMissing: string; install: string; downloading: string; installed: string; missing: string; download: string; candidate: string; search: string; foreignBase: (base: string) => string; foreignBaseHint: (base: string) => string }
+    resource: { selectMissing: string; install: string; downloading: string; installed: string; missing: string; download: string; candidate: string; search: string }
     noEmbedded: string
     saveImage: string
     fileLabel: string

@@ -9,6 +9,8 @@ export interface GenerateDraft {
   /** 來源作品的檔名 */
   source: string
   model: string
+  /** 原圖的模型對應到的已安裝 checkpoint（shared_models/checkpoints 底下的相對路徑）；沒有就照舊對應到內建模型 */
+  checkpoint?: string
   workflow: string
   loras: { name: string; weight: number; clip: number }[]
   sampler: string

@@ -268,8 +268,11 @@ def install(p, studio):
     if checkpoint:
         from reference_download import install_checkpoint
         try:
+            # 基底（baseModel）與名稱記在登錄上：圖片生成用它判斷模型家族、顯示模型名稱
+            title = " ".join(part for part in (str(model.get("name") or "").strip(), str(version.get("name") or "").strip()) if part)
             return install_checkpoint(studio, filename, link, expected, headers, None if alternate else name, page, file["hashes"],
-                                      alternate_for=name if alternate else None, task=task)
+                                      alternate_for=name if alternate else None, task=task,
+                                      info=dict(base=str(version.get("baseModel") or ""), name=title))
         except CivitaiAuthorizationRequired:
             return {"authRequired": True}
     from lora_source import civitai_info

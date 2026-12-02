@@ -214,6 +214,7 @@ def cli_command(kind, target, root):
 INTENTS = ("free", "character", "edit", "reproduce", "on-image", "style", "pose")
 
 CAPABILITY_RULES = """capability describes the selected generation model: modes lists each generation mode with the images it requires and may use, ranges gives the limits for numeric params, lora and negativePrompt say whether those are used, promptStyle says how prompts for this model are written, and otherModels lists the alternatives. Stay inside it.
+When capability.family is present the model is a downloaded checkpoint of that family and variant: write for that family only (its promptStyle), never use the quality, score, aesthetic or year tags of another family, and only suggest LoRAs of the same family.
 Never choose a mode that capability.modes does not list. A text-only model cannot take any image input: carry composition, pose and outfit in words. To do that, split the source prompt into style and quality, subject, outfit, action, scene, camera and light; keep the layers the user wants kept and rewrite the others; then add the composition you can see in the reference image (subject placement, view height, shot size), because source prompts rarely state it.
 Write both prompts the way capability.promptStyle describes (form, order, prefix, rules); start from its negativeDefault when the negative prompt is used. When the source prompt was written for another model, convert it rather than copying it: drop that model's quality tags, weights and LoRA trigger words and describe their visible effect in words. Keep the trigger words of LoRAs that remain enabled exactly as given. When capability.negativePrompt says it is not used, do not depend on it and state exclusions positively.
 purpose is what the user chose: intent, the mode and denoise the recipe already has, and fidelity (pixel: the source image carries the composition; skeleton: a pose reference carries it; approx: only words). Keep purpose.mode unless the user asks for something that needs another mode. generationInputs lists the images that are sampler inputs; every other attached image is only for you to look at.
@@ -230,6 +231,20 @@ def generation_facts(context, s):
     cap, profile = capabilities["models"].get(model), profiles.get(model)
     if not cap or not profile:
         return None
+    family = None
+    if model == "checkpoint":
+        # 已下載的 checkpoint：能力表是通用的，提示詞寫法、尺寸上限依檔案的家族與變體（configs/model-families.json）
+        from model_families import checkpoint_settings, label, prompt_style, variant_label
+        try:
+            info = s.checkpoint_model({"checkpoint": context.get("checkpoint")})
+            name, family, variant = info["name"], info["family"], info["variant"]
+        except (ValueError, OSError, AttributeError):
+            name, family, variant = str(context.get("checkpoint") or profile["label"]), "unknown", None
+        settings = checkpoint_settings(root, family, variant)
+        cap = dict(cap, promptStyle=prompt_style(root, family, variant))
+        profile = dict(profile, label=f"{name} ({variant_label(root, family, variant)})", maxSize=settings["maxSize"])
+        family = {"family": label(root, family), "variant": variant_label(root, family, variant),
+                  "note": "LoRAs load only when their family matches this family (unknown families are allowed)."}
     image = {"reference": None, "outfit": "outfit image", "pose": "pose reference"}
     modes = {}
     for name, mode in cap["modes"].items():
@@ -239,14 +254,14 @@ def generation_facts(context, s):
     limits = capabilities["limits"]
     size = [limits["width"]["range"][0], profile["maxSize"]]
     return {
-        "model": profile["label"], "modes": modes, "textOnly": list(cap["modes"]) == ["text"],
+        "model": profile["label"], **({"family": family} if family else {}), "modes": modes, "textOnly": list(cap["modes"]) == ["text"],
         "ranges": {"steps": limits["steps"]["range"], "cfg": limits["cfg"]["range"], "width": size, "height": size,
                    "denoise": limits["denoise"]["range"], "referenceStrength": limits["reference_strength"]["range"]},
         "lora": bool(cap["lora"]),
         "negativePrompt": "used" if cap["negative"] == "always" else "used only when the second stage is on",
         "promptStyle": cap.get("promptStyle"),
         "otherModels": {profiles[key]["label"]: list(other["modes"]) for key, other in capabilities["models"].items()
-                        if key != model and key in profiles},
+                        if key != model and key in profiles and key != "checkpoint"},
     }
 
 

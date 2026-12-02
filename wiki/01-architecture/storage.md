@@ -26,6 +26,7 @@ keywords: [SQLite, 資料表, 儲存路徑, 檔名]
 | `record_changes`、`catalog_identity` | 異動序號、紀錄 ID、種類、角色；資料庫識別值 | 每次新增、更新或刪除紀錄都在同一交易寫入，保留最近 4,096 項。所屬角色或種類改變時同時記錄原歸屬及新歸屬。識別值及序號共同組成同步游標。 |
 | `catalog_revision` | `domain,version` | 由 SQLite 觸發器在紀錄或桌面文件寫入交易中累加，供桌面介面發現異動。圖片的挑片版本另存於 `data.cullVersion`。 |
 | `desktop_hash` | `path` 主鍵、`size,mtime,digest` | 桌面枚舉無已知雜湊的 LoRA 時快取檔案摘要。 |
+| `model_family` | 路徑、大小、修改時間、種類與判斷出的家族 | 從檔頭判斷模型與 LoRA 家族的快取，用到時才建立。[已下載的模型與模型家族](../03-generation/checkpoint-models.md) |
 | `downloaded_k2` | `name` 主鍵、`profile` | 以實體相對檔名登錄 K2 權重，Studio 和 worker 讀取同一份資料。同名同雜湊重裝會保留既有別名與自訂強度。 |
 | `verified_models` | `path` 主鍵、`size,mtime,sha256` | 生成 worker 驗證模型時快取。 |
 | `image_cleanup` | `(root,path)` 複合主鍵 | 刪除操作交易內排入路徑，清理成功後移除；Go 週期重試。 |

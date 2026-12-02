@@ -8,7 +8,9 @@ import {live} from "../../data/workstation"
 import { fail } from "../../data/production"
 import { computed, ref, watch } from 'vue'
 import { motionMs } from '../../composables/motion'
-import { castOf, MODELS, MODEL_IDS, RATIOS, SAMPLERS, SCHEDULERS, SLOT_STRENGTH, joinTags, recipeLoraInfo, modelOfWorkflow, splitTags, useGenerateStore, type GenMode, type ModelId, type RecipeLora, type SlotImage, type SlotKey } from '../../data/generateStore'
+import { castOf, checkpointName, loraMismatch, MODELS, MODEL_IDS, RATIOS, SAMPLERS, SCHEDULERS, SLOT_STRENGTH, joinTags, recipeLoraInfo, workflowModelName, splitTags, useGenerateStore, type GenMode, type ModelId, type RecipeLora, type SlotImage, type SlotKey } from '../../data/generateStore'
+import { checkpointDefaults, variantLabel } from '../../shared/modelFamilies'
+import { text as checkpointText } from '../../i18n/sections/checkpointModels'
 import { capabilities } from '../../shared/generationCapabilities'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/generate'
@@ -59,7 +61,7 @@ function changeMember(index: number) {
     setCast(ids)
   })
 }
-const workflowOptions = computed(() => gen.workflows.value.map((label) => ({ value: label, label:label||extraText.value.manual.builtin, hint: MODELS[modelOfWorkflow(label, recipe.value).model].name.split(' ')[0] })))
+const workflowOptions = computed(() => gen.workflows.value.map((label) => ({ value: label, label:label||extraText.value.manual.builtin, hint: workflowModelName(label, recipe.value).split(' ')[0] })))
 
 /* ---------- 提示詞 ---------- */
 const negativeOpen = ref(true)
@@ -77,7 +79,7 @@ function pickSlot(key: SlotKey, origin: HTMLElement) {
 const poseActive = computed(() => gen.slots.value.includes('pose') && !!recipe.value.images.pose)
 
 /** 畫面上的模型對應到能力表（configs/generation-capabilities.json）的模型 */
-const CAPABILITY_MODEL: Record<ModelId, string> = { anima: 'anima', krea: 'krea2-turbo', moss: 'moss-heal' }
+const CAPABILITY_MODEL: Record<ModelId, string> = { anima: 'anima', krea: 'krea2-turbo', moss: 'moss-heal', checkpoint: 'checkpoint' }
 
 /** 這個生成方式一定要放圖的圖片格；能力表的 reference 依生成方式是角色參考或來源圖 */
 function requiredSlots(mode: GenMode): SlotKey[] {
@@ -130,7 +132,7 @@ const observed = computed(() =>
 )
 
 /** 風格參考拿來生成：Anima 可以當圖生圖的來源圖，或在用得到動作參考的生成方式當動作參考 */
-const canUseAsSource = computed(() => recipe.value.model === 'anima' && gen.model.value.modes.includes('img2img'))
+const canUseAsSource = computed(() => (recipe.value.model === 'anima' || recipe.value.model === 'checkpoint') && gen.model.value.modes.includes('img2img'))
 const canUseAsPose = computed(() => recipe.value.model === 'anima' && gen.slots.value.includes('pose'))
 
 function useStyleAs(target: 'source' | 'pose') {
@@ -145,11 +147,22 @@ function useStyleAs(target: 'source' | 'pose') {
 /* ---------- LoRA ---------- */
 const infoOf = (lora: RecipeLora) => recipeLoraInfo(lora.name)
 
-/** 基底模型和目前的模型不同：這種 LoRA 不能打開，已打開的仍可關掉 */
+/** 基底模型和目前的模型不同（已下載的模型看家族）：這種 LoRA 不能打開，已打開的仍可關掉 */
 function mismatched(lora: RecipeLora) {
-  const info = infoOf(lora)
-  return !!info && info.base !== gen.model.value.loraBase
+  return loraMismatch(recipe.value, lora)
 }
+
+/* ---------- 已下載的模型 ---------- */
+const ck = checkpointText
+const isCheckpoint = computed(() => recipe.value.model === 'checkpoint')
+const selectedCheckpoint = computed(() => (isCheckpoint.value ? s.value.checkpoint : undefined))
+/** 已下載模型按鈕下方的說明：家族（變體）與建議的 CFG（完整名稱與步數在按鈕的提示裡） */
+function checkpointHint(family: string, variant: string | null) {
+  const d = checkpointDefaults(family, variant)
+  return `${family === 'unknown' ? ck.value.unknownFamily : variantLabel(family, variant)}・CFG ${d.cfg}`
+}
+/** LoRA 強度與 CLIP 強度的範圍：已下載的模型用能力表的範圍，其餘照舊 */
+const checkpointLora = capabilities.models.checkpoint.lora!
 
 /** 還沒寫進提示詞的觸發詞 */
 function missingTriggers(lora: RecipeLora) {
@@ -263,6 +276,18 @@ const drawerMs = computed(() => motionMs('slide'))
             </span>
           </button>
         </div>
+        <!-- 已下載的模型（shared_models/checkpoints）：每個檔案一顆，下載完成後自動出現 -->
+        <template v-if="gen.checkpoints.length">
+          <h4 class="gman__subh">{{ ck.downloaded }}</h4>
+          <div class="gman__models gman__checkpoints" role="radiogroup" :aria-label="ck.downloaded">
+            <button v-for="file in gen.checkpoints" :key="file.id" type="button" role="radio" :aria-checked="selectedCheckpoint === file.id" :class="{ 'is-on': selectedCheckpoint === file.id }" :title="`${checkpointName(file)}・${checkpointDefaults(file.family, file.variant).steps} steps`" @click="gen.selectCheckpoint(file)">
+              <span>
+                <strong>{{ file.name }}</strong>
+                <small>{{ checkpointHint(file.family, file.variant) }}</small>
+              </span>
+            </button>
+          </div>
+        </template>
       </section>
 
       <section class="gen-sec">
@@ -417,8 +442,9 @@ const drawerMs = computed(() => motionMs('slide'))
                 </button>
               </p>
             </div>
-            <GenSlider v-model="lora.weight" inline :min="infoOf(lora)?.strengthRange?.[0] ?? -3" :max="infoOf(lora)?.strengthRange?.[1] ?? 3" :step="0.05" :label="`${lora.name} ${m.lora.strength}`" />
-            <GenSlider v-if="gen.model.value.clip" v-model="lora.clip" inline :min="-3" :max="3" :step="0.05" :label="`${lora.name} CLIP`" />
+            <GenSlider v-if="isCheckpoint" v-model="lora.weight" inline :min="checkpointLora.strength![0]" :max="checkpointLora.strength![1]" :step="0.05" :label="`${lora.name} ${m.lora.strength}`" />
+            <GenSlider v-else v-model="lora.weight" inline :min="infoOf(lora)?.strengthRange?.[0] ?? -3" :max="infoOf(lora)?.strengthRange?.[1] ?? 3" :step="0.05" :label="`${lora.name} ${m.lora.strength}`" />
+            <GenSlider v-if="gen.model.value.clip" v-model="lora.clip" inline :min="isCheckpoint ? checkpointLora.clipStrength![0] : -3" :max="isCheckpoint ? checkpointLora.clipStrength![1] : 3" :step="0.05" :label="`${lora.name} CLIP`" />
             <button class="gen-ibtn" type="button" :aria-label="`${t.common.remove} ${lora.name}`" :title="t.common.remove" @click="gen.removeLora(lora.uid)">
               <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg>
             </button>
@@ -454,6 +480,7 @@ const drawerMs = computed(() => motionMs('slide'))
           <GenSlider v-model="s.height" :min="128" :max="gen.model.value.maxSize" :step="16" :label="t.manual.height" />
           <GenSlider v-model="s.steps" :min="1" :max="150" :step="1" label="Steps" />
           <GenSlider v-model="s.cfg" :min="0" :max="30" :step="0.1" label="CFG" />
+          <GenSlider v-if="isCheckpoint" :model-value="s.clipSkip ?? 1" :min="1" :max="12" :step="1" :label="ck.clipSkip" :title="ck.clipSkipHint" @update:model-value="(value: number) => (s.clipSkip = value)" />
           <GenSlider v-if="usesDenoise" v-model="s.denoise" :min="0" :max="1" :step="0.01" label="Denoise" />
           <template v-if="s.mode === 'reference'">
             <GenSlider v-model="s.guidance" :min="0" :max="20" :step="0.1" label="Guidance" />
@@ -703,6 +730,23 @@ const drawerMs = computed(() => motionMs('slide'))
 .gman__models button.is-on strong,
 .gman__models button.is-on small {
   color: var(--on-accent);
+}
+
+/* 已下載的模型：檔名可能很長，單行截斷，完整名稱在提示裡 */
+.gman__models + .gman__subh {
+  margin: 12px 0 6px;
+  padding-left: 5px;
+}
+
+.gman__checkpoints button > span {
+  min-width: 0;
+}
+
+.gman__checkpoints strong,
+.gman__checkpoints small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gman__modes {

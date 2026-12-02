@@ -2,6 +2,7 @@ import { live } from './workstation'
 import { desk, fileBytes, metadata, rows, thumb } from './production'
 /** 已安裝的權重、整理欄位、版本與效果預覽。 */
 import { reactive } from 'vue'
+import { familyOfBase } from '../shared/modelFamilies'
 
 export type LoraType = 'character' | 'style' | 'concept' | 'outfit' | 'lighting'
 export const LORA_TYPES: LoraType[] = ['character', 'style', 'concept', 'outfit', 'lighting']
@@ -60,6 +61,8 @@ export interface Lora {
   /** 還沒整理的檔案沒有類型 */
   type: LoraType | null
   base: string
+  /** 檔頭判斷的架構家族（sd15、sdxl、anima…）；判斷不出來是 unknown。原型資料由基底推得 */
+  family?: string
   /** 自己訓練的 */
   own: boolean
   author: string | null
@@ -538,10 +541,7 @@ function build(): Lora[] {
   return loras
 }
 
-const state = reactive({ loras: live ? [] : build() })
-
-/** 工作站的生成模型載得進去的基底 */
-export const GENERATION_LORA_BASES: string[] = [ANIMA, KREA]
+const state = reactive({ loras: live ? [] : build().map((lora) => ({ ...lora, family: familyOfBase(lora.base).family })) })
 
 /** 可以選的基底模型 */
 export const LORA_BASES = [ANIMA, KREA, ILLU, NOOB]

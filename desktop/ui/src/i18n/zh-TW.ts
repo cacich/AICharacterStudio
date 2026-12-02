@@ -175,7 +175,7 @@ const zhTW: Messages = {
     noEmbeddedTitle: '沒有讀到生成資訊',
     saveTo: '存到',
     readMeta: '正在讀取生成資訊…',
-    resource: { selectMissing: '全選可下載項目', install: '下載到 K2', downloading: '下載中', installed: '已安裝', missing: '未安裝', download: '下載', candidate: '可能來源', search: '搜尋', foreignBase: (base) => `${base}・生成用不上`, foreignBaseHint: (base) => `這是 ${base} 的 LoRA。檔案已下載，但工作站的生成模型載不進去，帶入圖片生成時會自動停用。` },
+    resource: { selectMissing: '全選可下載項目', install: '下載到 K2', downloading: '下載中', installed: '已安裝', missing: '未安裝', download: '下載', candidate: '可能來源', search: '搜尋' },
     noEmbedded: '剪貼簿可能只保留像素。可以換成原始檔重試，或直接儲存圖片。',
     saveImage: '儲存參考圖',
     fileLabel: '檔名',

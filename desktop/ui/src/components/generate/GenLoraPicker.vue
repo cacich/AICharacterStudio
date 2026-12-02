@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { recipeLoraInfo, useGenerateStore } from '../../data/generateStore'
+import { CHECKPOINT_BASE, compatible, familyLabel, isKnown } from '../../shared/modelFamilies'
+import { text as checkpointText } from '../../i18n/sections/checkpointModels'
 import { LORA_BASES, LORA_TYPES, useLorasStore, type Lora } from '../../data/lorasStore'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/generate'
@@ -16,16 +18,26 @@ const { state } = useLorasStore()
 const FACETS = ['type', 'base'] as const
 type Facet = (typeof FACETS)[number]
 
+/** 已下載的模型：LoRA 依家族判斷，不看目錄上的基底標籤 */
+const byFamily = computed(() => gen.model.value.loraBase === CHECKPOINT_BASE)
+const ck = checkpointText
+/** 目前模型的架構家族名稱（篩選鈕上顯示）：LoRA 相不相容看架構，不看變體 */
+const familyName = computed(() => familyLabel(gen.modelFamily.value))
+
 const filters = reactive({
   q: '',
   type: [] as string[],
-  // 一打開先只看目前模型能用的
-  base: gen.model.value.loraBase ? [gen.model.value.loraBase] : ([] as string[]),
+  // 一打開先只看目前模型能用的：內建模型看基底，已下載的模型看家族
+  base: gen.model.value.loraBase && gen.model.value.loraBase !== CHECKPOINT_BASE ? [gen.model.value.loraBase] : ([] as string[]),
+  compatible: true,
 })
 
+/** 這個 LoRA 能不能掛在目前選的已下載模型上（家族判斷不出來的算可以） */
+const fits = (lora: Lora) => compatible(gen.modelFamily.value, lora.family)
+
 const pick: Record<Facet, (lora: Lora) => string[]> = { type: (l) => (l.type ? [l.type] : []), base: (l) => (l.base ? [l.base] : []) }
-/** 還沒整理的檔案沒有類型與基底，不放進來 */
-const pool = computed(() => state.loras.filter((l) => l.organized))
+/** 還沒整理的檔案沒有類型與基底，不放進來；已下載的模型只看家族，放在 LoRA 資料夾的都算 */
+const pool = computed(() => state.loras.filter((l) => l.organized || byFamily.value))
 const tokens = computed(() => filters.q.toLowerCase().split(/\s+/).filter(Boolean))
 
 function passes(lora: Lora, skip?: Facet) {
@@ -33,6 +45,7 @@ function passes(lora: Lora, skip?: Facet) {
     const hay = [lora.name, lora.author, lora.base, ...lora.triggers, ...lora.tags].filter(Boolean).join('\n').toLowerCase()
     if (!tokens.value.every((token) => hay.includes(token))) return false
   }
+  if (byFamily.value && filters.compatible && !fits(lora)) return false
   return FACETS.every((key) => key === skip || !filters[key].length || pick[key](lora).some((v) => filters[key].includes(v)))
 }
 
@@ -99,6 +112,12 @@ onMounted(async () => {
         </button>
       </label>
 
+      <div v-if="byFamily && isKnown(gen.modelFamily.value)" class="glora__facet" role="group" :aria-label="ck.compatibleOnly(familyName)">
+        <button class="tchip glora__fits" type="button" :class="{ 'is-on': filters.compatible }" :aria-pressed="filters.compatible" @click="filters.compatible = !filters.compatible">
+          <span>{{ ck.compatibleOnly(familyName) }}</span>
+        </button>
+      </div>
+
       <div class="glora__facet" role="group" :aria-label="t.loraPicker.base">
         <em>{{ t.loraPicker.base }}</em>
         <button
@@ -138,7 +157,8 @@ onMounted(async () => {
           <strong>{{ lora.name }}</strong>
           <p>
             <span v-if="lora.type">{{ m.lora.types[lora.type] }}</span>
-            <span :class="{ 'is-warn': lora.base !== gen.model.value.loraBase }">{{ lora.base }}</span>
+            <span v-if="byFamily" :class="{ 'is-warn': !fits(lora) }">{{ lora.family && lora.family !== 'unknown' ? familyLabel(lora.family) : ck.familyUnknownTag }}</span>
+            <span v-else :class="{ 'is-warn': lora.base !== gen.model.value.loraBase }">{{ lora.base }}</span>
             <span class="glora__num">{{ lora.strength.toFixed(2) }}</span>
           </p>
           <code v-if="lora.triggers.length">{{ lora.triggers.join(', ') }}</code>

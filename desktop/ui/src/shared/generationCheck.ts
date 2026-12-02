@@ -105,12 +105,47 @@ function range(issues: Issue[], source: Record<string, unknown>, field: string, 
     issues.push(issue('out-of-range', { field: label, min: low, max: high }))
 }
 
-/** 回傳問題清單，順序固定 */
-export function checkGeneration(item: GenerationItem, capabilities: Capabilities, models: Record<string, { maxSize: number }>): Issue[] {
+export const CHECKPOINT = 'checkpoint'
+
+/** configs/model-families.json 的形狀：這裡只用到 checkpoint 的預設值 */
+export interface FamilyTable {
+  families: Record<string, { checkpoint?: Record<string, unknown>; variants?: Record<string, { like?: string; checkpoint?: Record<string, unknown> }> }>
+}
+
+type Plain = Record<string, any>
+/** 物件自己的鍵（不含原型上的 constructor 之類）；後端用 dict.get，兩邊一致 */
+function own(mapping: unknown, key: unknown): Plain | undefined {
+  if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping) || typeof key !== 'string') return undefined
+  return Object.prototype.hasOwnProperty.call(mapping, key) ? (mapping as Plain)[key] : undefined
+}
+
+/**
+ * 已下載的 checkpoint 依家族與變體的預設值（configs/model-families.json）。
+ * 依序疊上：未知家族的中性值、家族的值、變體所沿用（like）的變體、變體本身。認不出的家族或變體只用前面幾層。
+ */
+export function checkpointProfile(item: GenerationItem, families: FamilyTable | null | undefined): Plain {
+  const table = families?.families ?? {}
+  const profile: Plain = { ...(own(table, 'unknown')?.checkpoint ?? {}) }
+  const family = own(table, item.family || '') ?? {}
+  Object.assign(profile, family.checkpoint ?? {})
+  const variants = family.variants ?? {}
+  const variant = own(variants, item.variant || '') ?? {}
+  Object.assign(profile, own(variants, variant.like || '')?.checkpoint ?? {})
+  Object.assign(profile, variant.checkpoint ?? {})
+  return profile
+}
+
+/**
+ * 回傳問題清單，順序固定。
+ * families 是 configs/model-families.json：給了才認得已下載的 checkpoint 依家族而定的尺寸上限，沒給時用模型設定的通用上限。
+ */
+export function checkGeneration(item: GenerationItem, capabilities: Capabilities, models: Record<string, { maxSize: number }>, families?: FamilyTable | null): Issue[] {
   const issues: Issue[] = []
   const model = (item.baseModel as string) || 'anima'
   const cap = capabilities.models[model]
   if (!cap || !models[model]) return [issue('model-unknown', { model })]
+  let maxSize = models[model].maxSize
+  if (model === CHECKPOINT && families) maxSize = checkpointProfile(item, families).maxSize ?? maxSize
   const mode = (item.mode as string) || 'text'
   const modeCap = cap.modes[mode]
   if (!modeCap) return [issue('mode-unsupported', { model, mode, modes: Object.keys(cap.modes) })]
@@ -145,10 +180,11 @@ export function checkGeneration(item: GenerationItem, capabilities: Capabilities
           issues.push(issue('out-of-range', { field: 'lora.' + field, min: bounds[0], max: bounds[1], name: lora.name || '' }))
       }
 
-  const maxSize = models[model].maxSize
   for (const field of ['steps', 'cfg', 'width', 'height', 'batch', 'guidance', 'reference_strength', 'denoise'])
     range(issues, item, field, capabilities.limits[field], maxSize)
   if (present(item.pose)) range(issues, item, 'poseDenoise', capabilities.limits.poseDenoise, maxSize)
+  // CLIP 跳過層數只有 checkpoint 會用；其他模型帶這個欄位照舊不理會
+  if (model === CHECKPOINT) range(issues, item, 'clipSkip', capabilities.limits.clipSkip, maxSize)
 
   const stage = item.refinement
   if (present(stage)) {

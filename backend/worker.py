@@ -17,7 +17,7 @@ import traceback
 import psutil
 import requests
 from samplers import split_sampler
-from studio import initialize, ROOT, WORK, get, update, save, inside, digest, image_record, generation_references, anima_weights, anima_lora, KREA_LORAS, upscale_request, UPSCALE
+from studio import initialize, ROOT, WORK, get, update, save, inside, digest, image_record, generation_references, anima_weights, anima_lora, KREA_LORAS, upscale_request, UPSCALE, CHECKPOINT, checkpoint_model
 
 sys.path.insert(0, str(ROOT / "scripts"))
 from workflow import build, BASE, REF, PROFILE, GENERATION_MODELS
@@ -153,7 +153,14 @@ class Job:
         mode = p.get("mode", "text")
         base_model = p.get("baseModel", "anima")
         profile = GENERATION_MODELS[base_model]
+        checkpoint = None
+        if base_model == CHECKPOINT:
+            # 已下載的 checkpoint：預設採樣值、尺寸上限與 CLIP 跳過層數依檔案的家族與變體
+            checkpoint = checkpoint_model(p)
+            profile = dict(profile, **checkpoint["settings"])
         sampler, scheduler = split_sampler(p.get("sampler") or profile["sampler"], p.get("scheduler"))
+        if checkpoint and not scheduler:
+            scheduler = profile.get("scheduler")
         recipe = {
             "base_model": base_model,
             "prompt": p["prompt"],
@@ -164,8 +171,8 @@ class Job:
             else random.SystemRandom().randrange(2**52),
             "steps": check_num(p, "steps", profile["steps"], 1, 150, True),
             "cfg": check_num(p, "cfg", profile["cfg"], 0, 30),
-            "width": check_num(p, "width", 512, 128, profile["maxSize"], True),
-            "height": check_num(p, "height", 512, 128, profile["maxSize"], True),
+            "width": check_num(p, "width", profile.get("width", 512), 128, profile["maxSize"], True),
+            "height": check_num(p, "height", profile.get("height", 512), 128, profile["maxSize"], True),
             "batch": check_num(p, "batch", 1, 1, 8, True),
             "guidance": check_num(p, "guidance", 4.5, 0, 20),
             "reference_strength": check_num(p, "reference_strength", 1, 0, 3),
@@ -184,16 +191,34 @@ class Job:
                 "steps": check_num(stage, "steps", 8, 1, 150, True),
                 "denoise": check_num(stage, "denoise", 0.4, 0, 1),
             }
+        if checkpoint:
+            recipe["checkpoint"] = str(Path(checkpoint["id"]))  # ComfyUI 的清單用系統的路徑分隔符號
+            recipe["clip_skip"] = check_num(p, "clipSkip", profile["clipSkip"], 1, 12, True)
         manifests, registered = anima_weights()
         sources = [m for m in manifests if not m["path"].startswith("loras/")]
         if profile["files"]:
             sources = list(profile["files"])
+        if checkpoint:
+            # 參考資源下載的檔案有 Civitai 的 SHA-256，照內建模型的方式核對（結果依大小與修改時間快取）；
+            # 自己放進資料夾的檔案沒有可核對的雜湊，只確認檔案在
+            sources = [dict(path="checkpoints/" + checkpoint["id"], sha256=checkpoint["sha256"])]
         refs = generation_references(p, self.char)
         if mode == "reference" or "outfit" in refs:
             sources.append(registered[REF])
         recipe["loras"] = []
         for lora in p.get("loras", []):
             if not lora.get("enabled", True):
+                continue
+            if base_model == CHECKPOINT:
+                # 已由 generation_references 依家族核對過、換成 shared_models/loras 底下的路徑
+                low, high = model_config(ROOT, "generation-capabilities.json")["models"][CHECKPOINT]["lora"]["strength"]
+                clip_low, clip_high = model_config(ROOT, "generation-capabilities.json")["models"][CHECKPOINT]["lora"]["clipStrength"]
+                sources.append(dict(path="loras/" + lora["name"], sha256=""))
+                recipe["loras"].append((
+                    str(Path(lora["name"])),
+                    check_num(lora, "strength", 1, low, high),
+                    check_num(lora, "clipStrength", 1, clip_low, clip_high),
+                ))
                 continue
             if base_model == "krea2-turbo":
                 item = KREA_LORAS[lora["name"]]
@@ -209,7 +234,7 @@ class Job:
             recipe["loras"].append(
                 (lora["name"], check_num(lora, "strength", 1, -3, 3))
             )
-        self.verify(sources)
+        self.verify([source for source in sources if source.get("sha256")] if checkpoint else sources)
         lineage = []
         for slot, row in refs.items():
             ref = row["data"]

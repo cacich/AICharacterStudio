@@ -15,4 +15,4 @@ keywords: [模型, 安裝狀態, Civitai, checkpoint, 雜湊]
 
 下載的進度、取消與失敗後的重試見[下載進度與下載紀錄](download-tasks.md)。
 
-「已安裝」表示本機已有模型檔。生成配方可用的基底依[生成工作流](../03-generation/workflows.md)決定。ComfyUI 啟動時從 `configs/paths.yaml` 載入 checkpoint 搜尋目錄，更新前已開啟的 ComfyUI 須重新啟動才會載入新增的目錄。
+「已安裝」表示本機已有模型檔。下載好的模型會出現在圖片生成的模型清單，可以直接選來生成，見[已下載的模型與模型家族](../03-generation/checkpoint-models.md)。ComfyUI 啟動時從 `configs/paths.yaml` 載入 checkpoint 搜尋目錄，更新前已開啟的 ComfyUI 須重新啟動才會載入新增的目錄。

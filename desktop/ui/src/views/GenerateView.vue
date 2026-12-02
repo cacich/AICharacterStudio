@@ -15,6 +15,7 @@ import { motionMs } from '../composables/motion'
 import { handoff } from '../data/handoff'
 import { DRAFT_ID, genPrefs, useGenerateStore } from '../data/generateStore'
 import { text } from '../i18n/sections/generate'
+import { text as checkpointText } from '../i18n/sections/checkpointModels'
 
 const t = text
 const gen = useGenerateStore()
@@ -89,6 +90,7 @@ onBeforeUnmount(() => {
             <small>{{ t.carried.kinds[part.kind] }}</small>
             <strong>{{ part.label }}</strong>
             <em v-if="part.remapped">{{ t.carried.remapped(part.remapped.from, part.remapped.to) }}</em>
+            <em v-if="part.checkpoint">{{ checkpointText.carriedModel(part.checkpoint) }}</em>
             <em v-if="part.lorasOff">{{ t.carried.lorasOff(part.lorasOff) }}</em>
           </span>
         </p>

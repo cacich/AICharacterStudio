@@ -8,6 +8,14 @@ keywords: [歷史, 變更紀錄, 更新]
 
 最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
 
+## 2026-12-02｜下載的模型可以直接選來生成，LoRA 相容改依模型家族判斷
+
+原本能生成的模型只有 Anima、Krea 2、MOSS 三個寫好的定義，從參考資源下載的模型只是收進本機，選不到也用不了；LoRA 能不能用也只看這三個模型各自的登錄清單。現在放在 `shared_models/checkpoints` 的模型會出現在手動配方的模型清單，可以做文生圖、圖生圖與局部重繪，步數、CFG、採樣器、尺寸與 CLIP 跳過層數採用該模型家族的官方建議值。
+
+模型與 LoRA 各有家族（SD 1.5、SDXL 與它的 Illustrious、Pony、NoobAI 變體等），直接從檔頭判斷，所以自己放進資料夾的檔案也認得；LoRA 的家族和模型的架構相同就能用，不必另外登錄。任一邊判斷不出來時放行，交給實際執行決定。三個內建模型的規則沒有改。
+
+從參考資源帶入時，原圖的模型已安裝就直接選用它，不再一律改用 Anima。參考資源的 LoRA 標示改為：本機沒有能搭配的模型時才提醒。助手會依模型的家族撰寫提示詞。這項功能還沒有在實際的 ComfyUI 上跑過，已列入待確認事項。[已下載的模型與模型家族](03-generation/checkpoint-models.md) · [模型能力表與生成前檢查](03-generation/generation-capabilities.md) · [圖片生成](03-generation/generation.md) · [手動配方、提示詞模板與批次變體](03-generation/manual-recipe.md) · [助手用量與方案複核](03-generation/assistant-context.md) · [參考資源與外部作品](04-assets-and-refs/references.md) · [從參考圖下載模型](04-assets-and-refs/reference-model-install.md) · [已知問題與待確認事項](06-operations/issues.md)
+
 ## 2026-12-02｜重構前能跑的請求不再被新的檢查擋下
 
 把圖片生成重構前後兩個版本的後端各自取出，用同一批約九千筆請求（各模型、生成方式、圖片與 LoRA 的組合、數值的邊界）跑過一遍，找出「以前能排入並執行、現在被拒絕」的情況並逐項修掉。原則改為：排程前的檢查只擋 worker 一定會失敗的請求。

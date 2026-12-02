@@ -238,9 +238,11 @@ def install_catalog_model(p, studio):
         return dict(path=str(target), sha256=expected)
 
 
-def install_checkpoint(studio, filename, link, expected, headers, alias, page, hashes, *, alternate_for=None, task=None):
+def install_checkpoint(studio, filename, link, expected, headers, alias, page, hashes, *, alternate_for=None, task=None, info=None):
     """alternate_for：雜湊和參考圖記錄不同的發布檔，是替參考圖上的哪個模型名稱下載的。
-    記在登錄上，參考資源才能把它顯示成「已安裝發布檔」，不會一直顯示未安裝。"""
+    記在登錄上，參考資源才能把它顯示成「已安裝發布檔」，不會一直顯示未安裝。
+    info：Civitai 的 base（baseModel）與 name（模型與版本名稱），記在登錄上，圖片生成用來顯示名稱與判斷家族；
+    家族（family、variant）在這裡由檔頭與 base 一起判斷後記下。"""
     root = studio.ROOT / "shared_models/checkpoints"
     folder = root / "Civitai" / expected
     with verified_weight(studio, folder, filename, link, expected, headers, task=task, page=page) as (target, content, publish):
@@ -260,6 +262,14 @@ def install_checkpoint(studio, filename, link, expected, headers, alias, page, h
             linked = set(existing.get("alternateFor", [])) | ({alternate_for} if alternate_for else set())
             if linked:
                 record["alternateFor"] = sorted(linked)
+            for field in ("base", "name"):
+                value = str((info or {}).get(field) or existing.get(field) or "").strip()
+                if value:
+                    record[field] = value
+            from model_families import describe_checkpoint
+            # 檔頭看內容本身（還沒發布到正式檔名前的暫存檔），沒有記錄的家族也能判斷
+            described = describe_checkpoint(studio.db, studio.ROOT, key, Path(content), record)
+            record.update(family=described["family"], variant=described["variant"])
             studio.db.execute("insert or replace into desktop_meta values('civitaiCheckpoint',?,?)", (key, json.dumps(record)))
             publish()
         return dict(path=str(target), sha256=expected, page=page)

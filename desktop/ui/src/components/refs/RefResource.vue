@@ -4,7 +4,10 @@ import type { ResourceAvailability } from '../../data/refsStore'
 import { desk } from '../../data/production'
 import { refreshCatalog } from '../../data/catalog'
 import { live } from '../../data/workstation'
-import { GENERATION_LORA_BASES, useLorasStore } from '../../data/lorasStore'
+import { useLorasStore } from '../../data/lorasStore'
+import { checkpointFiles } from '../../data/catalog'
+import { builtinFamily, compatible, familyLabel, familyOfBase, isKnown } from '../../shared/modelFamilies'
+import { text as kt } from '../../i18n/sections/checkpointModels'
 import { messages as m } from '../../i18n'
 import { text as ct } from '../../i18n/sections/refCivitai'
 import { text as dt } from '../../i18n/sections/downloads'
@@ -60,15 +63,23 @@ const shownError = computed(() => {
   const message = error.value.trim()
   return message && !(problem.value && task.value?.status === 'failed' && task.value.error?.trim() === message) ? message : ''
 })
-/** 檔案已下載，但它的基礎模型不是工作站能生成的模型（例如 SD 1.5）：「已安裝」不代表生成時用得上，把基礎模型標出來 */
-const foreignBase = computed(() => {
+/** 工作站目前能生成的模型家族：三個內建模型，加上每個已下載的 checkpoint */
+const modelFamilies = computed(() => [...['anima', 'krea2-turbo', 'moss-heal'].map(builtinFamily), ...checkpointFiles.map((file) => file.family)])
+/**
+ * 檔案已下載，但沒有任何已安裝的生成模型（內建或已下載的 checkpoint）和它同一個家族：「已安裝」不代表生成時用得上，
+ * 標出它需要的家族。家族看 LoRA 檔頭判斷的結果，判斷不出來時才看目錄記的基底；都不知道時不標。
+ */
+const unusableFamily = computed(() => {
   if (isModel.value || !props.availability?.paths.length) return ''
   const paths = props.availability.paths.map((path) => path.replace(/\\/g, '/').toLowerCase())
   const lora = useLorasStore().state.loras.find((item) => item.versions.some((version) => {
     const file = version.file.replace(/\\/g, '/').toLowerCase()
     return paths.some((path) => path === file || path.endsWith('/' + file))
   }))
-  return lora?.base && !GENERATION_LORA_BASES.includes(lora.base) ? lora.base : ''
+  if (!lora) return ''
+  const family = isKnown(lora.family) ? lora.family : familyOfBase(lora.base).family
+  if (!isKnown(family) || modelFamilies.value.some((model) => compatible(model, family))) return ''
+  return familyLabel(family)
 })
 const catalogModel = computed(() => isModel.value && !!props.availability?.installable)
 const canFind = computed(() => !catalogModel.value && (!!props.availability?.hash || (missing.value && (props.availability?.action === 'search' || props.availability?.url.startsWith('https://civitai.com/')))))
@@ -150,7 +161,7 @@ function retry() {
         {{ missing ? m.refs.resource.missing : status === 'alternate' ? ct.alternateStatus : m.refs.resource.installed }}
         <span aria-hidden="true">{{ expanded ? '▴' : '▾' }}</span>
       </button>
-      <span v-if="foreignBase" class="ref-resource__base" :title="m.refs.resource.foreignBaseHint(foreignBase)">{{ m.refs.resource.foreignBase(foreignBase) }}</span>
+      <span v-if="unusableFamily" class="ref-resource__base" :title="kt.noModelHint(unusableFamily)">{{ kt.noModel(unusableFamily) }}</span>
       <!-- 下載進度與上一次的結果都從下載紀錄來，不必展開也看得到 -->
       <DownloadProgress v-if="running && task" class="ref-resource__progress" :task="task" compact />
       <small v-else-if="problem" class="ref-resource__problem" role="status">{{ problem }}<template v-if="!expanded"> · {{ dt.retryHint }}</template></small>

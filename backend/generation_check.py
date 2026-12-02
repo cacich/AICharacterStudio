@@ -53,13 +53,39 @@ def _range(issues, source, field, limit, max_size, label=None):
         issues.append(_issue("out-of-range", field=label or field, min=low, max=high))
 
 
-def check(item, capabilities, models):
-    """回傳問題清單，順序固定。item 是送給 enqueue 的任務參數。"""
+CHECKPOINT = "checkpoint"
+
+
+def _own(mapping, key):
+    """字典裡有沒有這個鍵（只看自己的鍵）；前端用 hasOwnProperty，兩邊一致。"""
+    return mapping.get(key) if isinstance(mapping, dict) and isinstance(key, str) and key in mapping else None
+
+
+def checkpoint_profile(item, families):
+    """已下載的 checkpoint 依家族與變體的預設值（configs/model-families.json）。
+    依序疊上：未知家族的中性值、家族的值、變體所沿用（like）的變體、變體本身。認不出的家族或變體只用前面幾層。"""
+    table = (families or {}).get("families") or {}
+    profile = dict((_own(table, "unknown") or {}).get("checkpoint") or {})
+    family = _own(table, item.get("family") or "") or {}
+    profile.update(family.get("checkpoint") or {})
+    variants = family.get("variants") or {}
+    variant = _own(variants, item.get("variant") or "") or {}
+    profile.update((_own(variants, variant.get("like") or "") or {}).get("checkpoint") or {})
+    profile.update(variant.get("checkpoint") or {})
+    return profile
+
+
+def check(item, capabilities, models, families=None):
+    """回傳問題清單，順序固定。item 是送給 enqueue 的任務參數。
+    families 是 configs/model-families.json：給了才認得已下載的 checkpoint 依家族而定的尺寸上限，沒給時用模型設定的通用上限。"""
     issues = []
     model = item.get("baseModel") or "anima"
     cap = capabilities["models"].get(model)
     if cap is None or model not in models:
         return [_issue("model-unknown", model=model)]
+    max_size = models[model]["maxSize"]
+    if model == CHECKPOINT and families:
+        max_size = checkpoint_profile(item, families).get("maxSize", max_size)
     mode = item.get("mode") or "text"
     mode_cap = cap["modes"].get(mode)
     if mode_cap is None:
@@ -98,12 +124,14 @@ def check(item, capabilities, models):
                         issues.append(_issue("out-of-range", field="lora." + field, min=bounds[0], max=bounds[1],
                                              name=lora.get("name") or ""))
 
-    max_size = models[model]["maxSize"]
     limits = capabilities["limits"]
     for field in ("steps", "cfg", "width", "height", "batch", "guidance", "reference_strength", "denoise"):
         _range(issues, item, field, limits[field], max_size)
     if _present(item.get("pose")):
         _range(issues, item, "poseDenoise", limits["poseDenoise"], max_size)
+    # CLIP 跳過層數只有 checkpoint 會用；其他模型帶這個欄位照舊不理會
+    if model == CHECKPOINT:
+        _range(issues, item, "clipSkip", limits["clipSkip"], max_size)
 
     stage = item.get("refinement")
     if _present(stage):
@@ -121,7 +149,7 @@ MODE_NAMES = {"text": "文生圖", "reference": "參考圖生成", "img2img": "�
 INPUT_NAMES = {"reference": "來源圖", "outfit": "服裝圖", "pose": "動作參考圖", "source": "來源圖", "character": "角色參考圖"}
 FIELD_NAMES = {
     "steps": "步數", "cfg": "CFG", "width": "寬度", "height": "高度", "batch": "每批張數", "guidance": "參考引導強度",
-    "reference_strength": "參考強度", "denoise": "重繪幅度", "poseDenoise": "動作重繪幅度",
+    "reference_strength": "參考強度", "denoise": "重繪幅度", "poseDenoise": "動作重繪幅度", "clipSkip": "CLIP 跳過層數",
     "lora.strength": "LoRA 強度", "lora.clipStrength": "LoRA 的 CLIP 強度",
     "refinement.width": "第二階段寬度", "refinement.height": "第二階段高度",
     "refinement.steps": "第二階段步數", "refinement.denoise": "第二階段重繪幅度",

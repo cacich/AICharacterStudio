@@ -21,6 +21,7 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 | `limits` | 步數、CFG、寬高、每批張數、參考引導強度、參考強度、重繪幅度、動作重繪幅度的範圍。寬高上限寫 `"maxSize"`，取該模型在 `generation-models.json` 的值 |
 | `refinementLimits` | 第二階段精修的寬高、步數與重繪幅度範圍 |
 | `models.<id>.modes` | 支援的生成方式。每種方式的 `inputs` 列出會用到的圖，值是 `required`、`optional`、`accepted` 或 `ignored`（後兩者見下方「不擋住原本能跑的請求」）；`source` 說明 `reference` 參數在這個方式裡是角色參考圖（`character`）還是來源圖（`source`） |
+| `models.checkpoint` | 已下載的模型共用的一份能力：文生圖、圖生圖、局部重繪，負向提示詞一律生效，LoRA 的兩種強度範圍較寬。尺寸上限與預設值依模型的家族與變體，取自 [model-families.json](../../configs/model-families.json)；`limits.clipSkip` 只對這類模型檢查。[已下載的模型與模型家族](checkpoint-models.md) |
 | `models.<id>.lora` | LoRA 強度與 CLIP 強度的範圍；`null` 表示不支援 LoRA。Krea 2 只列 CLIP 強度，模型強度的範圍每個 LoRA 自己訂（記在 Krea 2 的 LoRA 登錄表），由 `studio.py` 排程時檢查 |
 | `models.<id>.negative` | `always` 表示負向提示詞一律生效；`refinement` 表示只有開啟第二階段時才生效 |
 | `models.<id>.refinement` | 有沒有第二階段精修 |
@@ -32,7 +33,7 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 
 ## 檢查的項目
 
-「看參數就能判斷」的規則有兩份逐條對應的實作：前端的 [generationCheck.ts](../../desktop/ui/src/shared/generationCheck.ts) 與後端的 [generation_check.py](../../backend/generation_check.py)。兩邊對同一份任務參數必須回傳相同的問題清單。
+「看參數就能判斷」的規則有兩份逐條對應的實作：前端的 [generationCheck.ts](../../desktop/ui/src/shared/generationCheck.ts) 與後端的 [generation_check.py](../../backend/generation_check.py)。兩邊對同一份任務參數必須回傳相同的問題清單。檢查函式另收一份家族資料，用來算出已下載的模型的尺寸上限。
 
 | 代碼 | 會不會擋下 | 情況 |
 | --- | --- | --- |
@@ -70,6 +71,8 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 | --- | --- | --- |
 | `lora-incompatible` | 會 | 啟用的 LoRA 屬於別的基礎模型（例如把 SD 1.5 的 LoRA 用在 Anima）。檔案已下載也載不進去 |
 | `lora-missing` | 會 | 啟用的 LoRA 不在 Anima 已登錄的清單裡（沒有安裝）。只在接上後端、清單已載入時判斷 |
+
+已下載的模型不看登錄清單，改看家族：LoRA 檔案在、家族和模型的架構相同或其中一邊未知就能用，規則見[已下載的模型與模型家族](checkpoint-models.md)。選用自訂工作流時，家族不合只提醒、不擋下。
 
 判斷寫在 `loraProblem()`，同樣只擋後端一定會拒絕的：Anima 以後端的可用清單為準（`loras` 操作在每個檔案上回報 `animaReady`，和排程用的 `anima_weights()` 是同一份，包含模型清單、官方 LoRA 與資料庫登錄的 LoRA），清單裡有就放行，不管目錄上記的基底是什麼；不在清單裡時，才用目錄記錄的基礎模型說明原因。清單還沒載入時不判斷，交給後端。
 

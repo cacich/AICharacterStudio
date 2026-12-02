@@ -17,6 +17,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODES = ("text", "reference", "img2img", "inpaint", "bogus")
+CKPT = "Fixture/fixture-checkpoint.safetensors"
 
 
 def expected_cases():
@@ -60,6 +61,18 @@ def expected_cases():
         ("a custom workflow with too few image nodes", dict(ok, mode="reference", reference="a", outfit="b", workflowImageSlots=1), ["workflow-inputs-short"]),
         ("a custom workflow without image nodes", dict(ok, mode="img2img", reference="a", workflowImageSlots=0), ["workflow-inputs-short"]),
         ("no images to place needs no image nodes", dict(ok, workflowImageSlots=0), []),
+        # downloaded checkpoints: text, img2img and inpaint; the size limit and defaults follow the family
+        ("a checkpoint in text mode", dict(ok, baseModel="checkpoint", checkpoint=CKPT), []),
+        ("a checkpoint img2img needs a source", dict(ok, baseModel="checkpoint", checkpoint=CKPT, mode="img2img"), ["input-missing"]),
+        ("a checkpoint has no reference mode", dict(ok, baseModel="checkpoint", checkpoint=CKPT, mode="reference"), ["mode-unsupported"]),
+        ("a checkpoint takes no outfit image", dict(ok, baseModel="checkpoint", checkpoint=CKPT, outfit="b"), ["input-unsupported"]),
+        ("an SD 1.5 checkpoint stops at its own size", dict(ok, baseModel="checkpoint", checkpoint=CKPT, family="sd15", width=2048), ["out-of-range"]),
+        ("an SDXL checkpoint goes larger", dict(ok, baseModel="checkpoint", checkpoint=CKPT, family="sdxl", variant="pony", width=2048), []),
+        ("an unknown family keeps wide limits", dict(ok, baseModel="checkpoint", checkpoint=CKPT, family="bogus", width=2048), []),
+        ("clip skip is range checked for checkpoints", dict(ok, baseModel="checkpoint", checkpoint=CKPT, clipSkip=13), ["out-of-range"]),
+        ("clip skip is ignored by the built-in models as before", dict(ok, clipSkip=99), []),
+        ("checkpoint LoRAs have generous ranges", dict(ok, baseModel="checkpoint", checkpoint=CKPT, loras=[dict(name="x", strength=8, clipStrength=-8)]), []),
+        ("checkpoint LoRA strength beyond them", dict(ok, baseModel="checkpoint", checkpoint=CKPT, loras=[dict(name="x", strength=11)]), ["out-of-range"]),
     ]
 
 
@@ -73,6 +86,7 @@ def combinations(models):
             models, MODES, (False, True), (False, True), (False, True), loras,
             (None, dict(steps=8), dict(steps=500)), ("", "blurry")):
         base = dict(baseModel=model, mode=mode, prompt="fixture", negative=negative)
+        if model == "checkpoint": base["checkpoint"] = CKPT
         if reference: base["reference"] = "ref"
         if outfit: base["outfit"] = "outfit"
         if pose: base.update(pose="pose", poseDenoise=0.78)
@@ -80,7 +94,19 @@ def combinations(models):
         if refinement is not None: base["refinement"] = refinement
         yield base
     for model, variant in itertools.product(models, variants):
-        yield dict(dict(baseModel=model, mode="text", prompt="fixture"), **variant)
+        yield dict(dict(baseModel=model, mode="text", prompt="fixture", **({"checkpoint": CKPT} if model == "checkpoint" else {})), **variant)
+    # downloaded checkpoints: every family and variant spelling against the size limit and clip skip
+    for family, variant, width, clip in itertools.product(
+            (None, "sd15", "sdxl", "unknown", "bogus", "constructor", 5), (None, "pony", "noobai-vpred", "illustrious", "__proto__"),
+            (1536, 1537, 2048, 2049), (None, 1, 2, 12, 13, 2.5, "3", "x", None)):
+        item = dict(baseModel="checkpoint", checkpoint=CKPT, mode="text", prompt="fixture", width=width)
+        if family is not None: item["family"] = family
+        if variant is not None: item["variant"] = variant
+        if clip is not None: item["clipSkip"] = clip
+        yield item
+    for model, clip in itertools.product(models, (None, 0, 13, "x")):
+        yield dict(baseModel=model, mode="text", prompt="fixture", **({"checkpoint": CKPT} if model == "checkpoint" else {}),
+                   **({} if clip is None else {"clipSkip": clip}))
     for mode, reference, outfit, pose, slots in itertools.product(MODES, (False, True), (False, True), (False, True), (0, 1, 2, 3, "2", None)):
         base = dict(baseModel="anima", mode=mode, prompt="fixture", workflowImageSlots=slots)
         if reference: base["reference"] = "ref"
@@ -116,6 +142,11 @@ def enqueue_parity(root, cases, check, message, blocking):
             file = root / "shared_models" / item["path"]
             file.parent.mkdir(parents=True, exist_ok=True)
             file.touch()
+    # a downloaded checkpoint whose header cannot be read: the scheduler takes its family as unknown
+    checkpoint = root / "shared_models/checkpoints" / CKPT
+    checkpoint.parent.mkdir(parents=True, exist_ok=True)
+    checkpoint.write_bytes(b"not a safetensors header")
+    families = model_config(root, "model-families.json")
 
     from PIL import Image
     char = studio.action("character", dict(name="Fixture", game="Fixture", trigger="fixture"))
@@ -142,7 +173,11 @@ def enqueue_parity(root, cases, check, message, blocking):
             if "workflowImageSlots" in item:
                 continue  # enqueue counts the nodes of the saved workflow itself; covered by test-generation-inputs.py
             request = {key: ids[key] if key in ids and value else value for key, value in item.items()}
-            found = blocking(check(item, capabilities, models))
+            expected = item
+            if item.get("baseModel") == "checkpoint":
+                # the scheduler re-derives the family from the file itself (here: unknown) and drops the client's variant
+                expected = {key: value for key, value in item.items() if key != "variant"} | {"family": "unknown"}
+            found = blocking(check(expected, capabilities, models, families))
             try:
                 studio.action("enqueue", dict(request, task="generate", character=char), use_character_defaults=False)
                 error = None
@@ -164,17 +199,19 @@ def main():
     from generation_check import blocking, check, message
     capabilities = json.loads((ROOT / "configs/generation-capabilities.json").read_text("utf8"))
     models = json.loads((ROOT / "configs/generation-models.json").read_text("utf8"))
+    families = json.loads((ROOT / "configs/model-families.json").read_text("utf8"))
     codes = lambda issues: [issue["code"] for issue in issues]
 
     for name, item, expected in expected_cases():
-        assert codes(check(item, capabilities, models)) == expected, (name, codes(check(item, capabilities, models)), expected)
+        found = codes(check(item, capabilities, models, families))
+        assert found == expected, (name, found, expected)
     print(f"PASS {len(expected_cases())} hand-written requests produce the expected issues")
 
     cases = [item for _, item, _ in expected_cases()] + list(combinations(list(models) + ["nope"]))
     with tempfile.TemporaryDirectory() as tmp:
         theirs = frontend(cases, tmp)
     for item, front in zip(cases, theirs, strict=True):
-        back = check(item, capabilities, models)
+        back = check(item, capabilities, models, families)
         assert front == back, (item, front, back)
     print(f"PASS the desktop UI and the backend return identical issues for {len(cases)} requests")
 

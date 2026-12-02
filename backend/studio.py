@@ -307,14 +307,64 @@ def upscale_request(p, char):
     return source
 
 
+CHECKPOINT = "checkpoint"
+
+
+def checkpoint_model(p):
+    """已下載的 checkpoint（baseModel 為 checkpoint）：檔案、家族、變體、顯示名稱與依家族而定的預設值。
+    checkpoint 參數是 shared_models/checkpoints 底下的相對路徑；家族以檔案本身為準，前端送來的 family、variant 只是參考。"""
+    from model_families import checkpoint_path, checkpoint_root, checkpoint_settings, describe_checkpoint
+    path = checkpoint_path(ROOT, p.get("checkpoint"))
+    key = path.relative_to(checkpoint_root(ROOT).resolve()).as_posix()
+    info = describe_checkpoint(db, ROOT, key, path)
+    info["settings"] = checkpoint_settings(ROOT, info["family"], info["variant"])
+    return info
+
+
+def checkpoint_lora(name, model):
+    """checkpoint 模型的 LoRA：只要放在 shared_models/loras 底下、家族和模型相容就能用（不必登錄）。
+    家族判斷不出來時放行。回傳 (檔名, 問題說明, 是不是家族不合)；沒有問題時說明是空字串。"""
+    from model_families import compatible, label, lora_family
+    base = (ROOT / "shared_models/loras").resolve()
+    shown = Path(str(name or "")).stem or str(name or "") or "（未填檔名）"
+    try:
+        path = (base / str(name or "")).resolve()
+    except OSError:
+        path = base
+    if not name or not path.is_relative_to(base) or path == base or not path.is_file():
+        return name, f"找不到「{shown}」（shared_models/loras），請確認已下載，或停用它。", False
+    key = path.relative_to(base).as_posix()
+    family = lora_family(db, ROOT, key)
+    if not compatible(ROOT, model["family"], family):
+        target = label(ROOT, model["family"])
+        return key, (f"「{shown}」是 {label(ROOT, family)} 的 LoRA，{model['name']}（{target}）無法載入。"
+                     f"請停用它，或改用 {target} 的 LoRA。"), True
+    return key, "", False
+
+
 def generation_references(p, char):
     """檢查一筆生成任務並取回它用到的圖。排程（enqueue）與 worker 開跑前各呼叫一次。"""
     from generation_check import blocking, check, message
     profiles = model_config(ROOT, "generation-models.json")
+    # 已下載的 checkpoint：家族與變體以檔案本身為準，先認出來，尺寸上限等依家族的檢查才對得上
+    checkpoint = checkpoint_error = None
+    if (p.get("baseModel") or "anima") == CHECKPOINT:
+        try:
+            checkpoint = checkpoint_model(p)
+        except ValueError as exc:
+            checkpoint_error = exc
+        else:
+            p.update(checkpoint=checkpoint["id"], family=checkpoint["family"])
+            if checkpoint["variant"]:
+                p["variant"] = checkpoint["variant"]
+            else:
+                p.pop("variant", None)
     # 看參數就能判斷的規則在 generation_check，前端有同一套；查資料庫與檔案的檢查接在後面
     # 舊請求的 outfitGuide="description" 表示服裝只用文字描述、不送服裝圖，檢查時不把它算成要送的圖
     described = p.get("outfitGuide") == "description"
-    issues = check(dict(p, outfit=None) if described else p, model_config(ROOT, "generation-capabilities.json"), profiles)
+    from model_families import table as family_table
+    issues = check(dict(p, outfit=None) if described else p, model_config(ROOT, "generation-capabilities.json"), profiles,
+                   family_table(ROOT))
     found = blocking(issues)
     if found:
         raise ValueError(message(found, profiles))
@@ -332,6 +382,23 @@ def generation_references(p, char):
         for lora in p.get("loras", []):
             if lora.get("enabled", True):
                 anima_lora(lora.get("name", ""), registered)
+    elif base_model == CHECKPOINT:
+        if checkpoint_error:
+            raise checkpoint_error
+        problems = []
+        # 選用自訂工作流時，流程裡的模型以前是照 Anima 的規則處理、家族不合的 LoRA 只是不生效，圖照樣出；
+        # 這裡不因為家族不合而擋下，維持原本跑得動的組合
+        custom = bool(p.get("workflowId") or p.get("workflowFile"))
+        for lora in p.get("loras", []):
+            if not lora.get("enabled", True):
+                continue
+            key, problem, mismatch = checkpoint_lora(lora.get("name"), checkpoint)
+            if problem and not (mismatch and custom):
+                problems.append(problem)
+            else:
+                lora["name"] = key
+        if problems:
+            raise ValueError(f"{checkpoint['name']} 的 LoRA 無法載入：\n" + "\n".join(problems))
     else:
         files = list(profiles[base_model]["files"])
         problems = []

@@ -1,0 +1,257 @@
+{
+  "detectOrder": ["anima", "flux1", "sdxl", "sd2", "sd15"],
+  "families": {
+    "unknown": {
+      "label": "Unknown",
+      "civitai": [],
+      "checkpoint": {
+        "steps": 28,
+        "cfg": 6,
+        "sampler": "euler_ancestral",
+        "scheduler": "normal",
+        "width": 1024,
+        "height": 1024,
+        "maxSize": 2048,
+        "clipSkip": 1,
+        "source": "Neutral SDXL-like defaults used when the family is not recognised (the values the official SDXL-family cards below share)"
+      },
+      "promptStyle": {
+        "form": "unknown: the model family could not be recognised",
+        "language": "English is the safest choice",
+        "order": "keep the order the source prompt or the model's own page uses",
+        "prefix": "",
+        "negativeDefault": "",
+        "rules": [
+          "The family of this checkpoint is unknown: keep the prompt style the user or the source artwork used and do not add family-specific quality, score, aesthetic or year tags.",
+          "Keep LoRA trigger words of enabled LoRAs exactly as given."
+        ],
+        "source": ""
+      }
+    },
+    "anima": {
+      "label": "Anima",
+      "builtin": "anima",
+      "civitai": ["Anima"],
+      "detect": {
+        "metadata": { "ss_base_model_version": ["anima"], "ss_network_module": ["networks.lora_anima"] },
+        "lora": [
+          { "any": ["^lora_unet_blocks_\\d+_", "^diffusion_model\\.blocks\\.\\d+\\..*adaln_modulation_cross_attn"] }
+        ]
+      }
+    },
+    "krea2": {
+      "label": "Krea 2",
+      "builtin": "krea2-turbo",
+      "civitai": ["Krea 2", "Krea2", "krea2-turbo"]
+    },
+    "moss": {
+      "label": "MOSS Image",
+      "builtin": "moss-heal",
+      "civitai": ["MOSS Image", "moss-heal"]
+    },
+    "flux1": {
+      "label": "Flux.1",
+      "civitai": ["Flux.1 D", "Flux.1 S", "Flux.1 Kontext", "Flux.1 Krea"],
+      "civitaiPrefix": ["flux.1"],
+      "detect": {
+        "metadata": { "ss_base_model_version": ["flux1"], "modelspec.architecture": ["flux-1"] },
+        "checkpoint": [{ "any": ["^model\\.diffusion_model\\.double_blocks\\.", "^double_blocks\\."] }],
+        "lora": [{ "any": ["^lora_unet_double_blocks_", "^lora_unet_single_blocks_", "double_blocks\\.\\d+\\.", "single_transformer_blocks\\.\\d+\\."] }]
+      }
+    },
+    "auraflow": {
+      "label": "AuraFlow",
+      "civitai": ["AuraFlow", "Pony V7"]
+    },
+    "sd15": {
+      "label": "SD 1.5",
+      "civitai": ["SD 1.4", "SD 1.5", "SD 1.5 LCM", "SD 1.5 Hyper"],
+      "civitaiPrefix": ["sd 1."],
+      "detect": {
+        "metadata": { "ss_base_model_version": ["sd_v1"], "modelspec.architecture": ["stable-diffusion-v1"] },
+        "checkpoint": [{ "any": ["^cond_stage_model\\.transformer\\."] }],
+        "lora": [
+          { "all": ["^lora_unet_(down|up)_blocks_", "^lora_te_"], "none": ["^lora_te[12]_", "text_encoder_2"], "contextDim": 768 },
+          { "any": ["^lora_unet_(down|up|input|output)_blocks?_", "^unet\\.(down|up)_blocks\\."], "none": ["^lora_te[12]_", "text_encoder_2"], "contextDim": 768, "contextRequired": true }
+        ]
+      },
+      "checkpoint": {
+        "steps": 25,
+        "cfg": 7,
+        "sampler": "dpmpp_2m",
+        "scheduler": "karras",
+        "width": 512,
+        "height": 768,
+        "maxSize": 1536,
+        "clipSkip": 2,
+        "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5 (trained at 512); https://civitai.com/models/7240 (DPM++ 2M Karras 20-60 steps, CFG 4-9, 512x768, clip skip 2); https://civitai.com/models/4201 (CFG 3.5-7, clip skip 1-2)"
+      },
+      "promptStyle": {
+        "form": "English captions or comma-separated keywords; anime fine-tunes are trained on Danbooru tags",
+        "language": "English (the model was trained mainly with English captions)",
+        "order": "subject first, then details, setting, lighting, style and quality keywords; for Danbooru-tag fine-tunes put the person count, character and series first",
+        "prefix": "",
+        "negativeDefault": "worst quality, low quality",
+        "rules": [
+          "Negative embeddings made for SD 1.5 (for example EasyNegative) only work with SD 1.5 models; in ComfyUI write them as embedding:name.",
+          "Weights are written (tag:1.2); escape literal parentheses as \\( and \\).",
+          "Do not carry SDXL-family quality, score, aesthetic or year tags (Pony score_9, NoobAI very awa, Animagine high score) into this model."
+        ],
+        "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5",
+        "sources": ["https://civitai.com/models/7240", "https://docs.comfy.org/built-in-nodes/ClipTextEncode"]
+      }
+    },
+    "sd2": {
+      "label": "SD 2.x",
+      "civitai": ["SD 2.0", "SD 2.0 768", "SD 2.1", "SD 2.1 768", "SD 2.1 Unclip"],
+      "civitaiPrefix": ["sd 2."],
+      "detect": {
+        "metadata": { "ss_base_model_version": ["sd_v2", "sd_2"], "modelspec.architecture": ["stable-diffusion-v2"] },
+        "checkpoint": [{ "any": ["^cond_stage_model\\.model\\."] }],
+        "lora": [
+          { "any": ["^lora_unet_(down|up|input|output)_blocks?_", "^unet\\.(down|up)_blocks\\."], "none": ["^lora_te[12]_", "text_encoder_2"], "contextDim": 1024, "contextRequired": true }
+        ]
+      }
+    },
+    "sdxl": {
+      "label": "SDXL",
+      "civitai": ["SDXL 0.9", "SDXL 1.0", "SDXL 1.0 LCM", "SDXL Distilled", "SDXL Turbo", "SDXL Lightning", "SDXL Hyper"],
+      "civitaiPrefix": ["sdxl"],
+      "defaultVariant": "sdxl",
+      "vpredVariants": { "noobai": "noobai-vpred" },
+      "detect": {
+        "metadata": { "ss_base_model_version": ["sdxl"], "modelspec.architecture": ["stable-diffusion-xl"] },
+        "checkpoint": [{ "any": ["^conditioner\\.embedders\\.1\\."] }],
+        "lora": [
+          { "any": ["^lora_te[12]_", "text_encoder_2\\."] },
+          { "any": ["^lora_unet_(down|up|input|output)_blocks?_", "^lora_unet_middle_block_", "^unet\\.(down|up)_blocks\\."], "contextDim": 2048, "contextRequired": true }
+        ]
+      },
+      "checkpoint": {
+        "steps": 28,
+        "cfg": 6,
+        "sampler": "euler_ancestral",
+        "scheduler": "normal",
+        "width": 1024,
+        "height": 1024,
+        "maxSize": 2048,
+        "clipSkip": 1,
+        "source": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0 gives no sampler settings; Euler a, 28 steps and CFG 6 lie inside the official ranges of Illustrious (https://huggingface.co/OnomaAIResearch/Illustrious-xl-early-release-v0), NoobAI (https://huggingface.co/Laxhar/noobai-XL-1.1) and Animagine (https://huggingface.co/cagliostrolab/animagine-xl-4.0); clip skip is not used by SDXL (https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/Features)"
+      },
+      "promptStyle": {
+        "form": "English natural language",
+        "language": "English",
+        "order": "subject first, then details, setting, lighting, composition and style",
+        "prefix": "",
+        "negativeDefault": "",
+        "rules": [
+          "Base SDXL has no official quality, score or rating tags and no official negative prompt: describe the picture in words.",
+          "Do not carry Pony score_ tags, NoobAI very awa / year tags, Animagine score tags or SD 1.5 negative embeddings into this model."
+        ],
+        "source": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0"
+      },
+      "variants": {
+        "sdxl": { "label": "SDXL" },
+        "illustrious": {
+          "label": "Illustrious",
+          "civitai": ["Illustrious", "Illustrious-XL"],
+          "keywords": ["illustrious"],
+          "checkpoint": {
+            "steps": 28,
+            "cfg": 6,
+            "sampler": "euler_ancestral",
+            "scheduler": "normal",
+            "width": 832,
+            "height": 1216,
+            "clipSkip": 1,
+            "source": "https://huggingface.co/OnomaAIResearch/Illustrious-xl-early-release-v0 (Euler a, 20-28 steps, CFG 5-7.5, about 1 MP); https://huggingface.co/OnomaAIResearch/Illustrious-XL-v1.0 (512-1536 native, up to 2048)"
+          },
+          "promptStyle": {
+            "form": "Danbooru tags; v1.0 and later also accept short natural-language phrases mixed with tags",
+            "language": "English",
+            "order": "person count, character, rating, general tags, artist, quality, year (the training order in the Illustrious paper)",
+            "prefix": "",
+            "negativeDefault": "worst quality, comic, multiple views, bad quality, low quality, lowres",
+            "rules": [
+              "Quality tags are worst quality, bad quality, average quality, good quality, best quality and masterpiece; put them at the end, following the training order.",
+              "Year modifiers are oldest, old, modern, recent and newest.",
+              "Write tags with spaces instead of underscores and escape parentheses, for example makima \\(chainsaw man\\).",
+              "Do not use Pony score_ / source_ / rating_ tags or NoobAI very awa and year tags."
+            ],
+            "source": "https://arxiv.org/html/2409.19946v1",
+            "sources": ["https://huggingface.co/OnomaAIResearch/Illustrious-xl-early-release-v0", "https://huggingface.co/OnomaAIResearch/Illustrious-XL-v1.0"]
+          }
+        },
+        "pony": {
+          "label": "Pony",
+          "civitai": ["Pony"],
+          "keywords": ["pony"],
+          "checkpoint": {
+            "steps": 25,
+            "cfg": 6,
+            "sampler": "euler_ancestral",
+            "scheduler": "normal",
+            "width": 1024,
+            "height": 1024,
+            "clipSkip": 2,
+            "source": "https://civitai.com/models/257749/pony-diffusion-v6-xl (Euler a, 25 steps, 1024 px, clip skip 2; no official CFG, the SDXL-family value is kept)"
+          },
+          "promptStyle": {
+            "form": "natural language and tags mixed",
+            "language": "English",
+            "order": "score tags, then a plain description of the picture, then tags (official template: score_9, score_8_up, score_7_up, score_6_up, score_5_up, score_4_up, just describe what you want, tag1, tag2)",
+            "prefix": "score_9, score_8_up, score_7_up, score_6_up, score_5_up, score_4_up, ",
+            "negativeDefault": "",
+            "rules": [
+              "The model is designed not to need a negative prompt in most cases.",
+              "Do not add masterpiece, best quality or hd; artist names were removed from the training data and have no effect.",
+              "Source tags are source_pony, source_furry, source_cartoon and source_anime; rating tags are rating_safe, rating_questionable and rating_explicit. Keep the underscores in score_, source_ and rating_ tags.",
+              "Do not carry Illustrious or NoobAI quality, aesthetic or year tags into this model."
+            ],
+            "source": "https://civitai.com/models/257749/pony-diffusion-v6-xl"
+          }
+        },
+        "noobai": {
+          "label": "NoobAI",
+          "civitai": ["NoobAI", "NoobAI-XL"],
+          "keywords": ["noob"],
+          "checkpoint": {
+            "steps": 28,
+            "cfg": 5,
+            "sampler": "euler_ancestral",
+            "scheduler": "normal",
+            "width": 832,
+            "height": 1216,
+            "clipSkip": 1,
+            "source": "https://huggingface.co/Laxhar/noobai-XL-1.1 (Euler a, 25-30 steps, CFG 5-6, 832x1216 and other sizes of about 1024x1024)"
+          },
+          "promptStyle": {
+            "form": "Danbooru and e621 tags",
+            "language": "English",
+            "order": "<1girl/1boy/1other/...>, <character>, <series>, <artists>, <special tags>, <general tags>, <other tags>",
+            "prefix": "masterpiece, best quality, newest, absurdres, highres, safe, ",
+            "negativeDefault": "nsfw, worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, mammal, anthro, furry, ambiguous form, feral, semi-anthro",
+            "rules": [
+              "Quality tags are masterpiece, best quality, good quality, normal quality and worst quality; aesthetic tags are very awa and worst aesthetic; dates are year 2021 style tags or the period tags old, early, mid, recent and newest (up to 2024).",
+              "Switch safe (positive) and nsfw (negative) to match the request; remove mammal, anthro, furry, ambiguous form, feral and semi-anthro from the negative prompt when the user wants furry characters.",
+              "Escape parentheses in character tags, for example arlecchino \\(genshin impact\\).",
+              "Do not use Pony score_ / source_ / rating_ tags."
+            ],
+            "source": "https://huggingface.co/Laxhar/noobai-XL-1.1/raw/main/README.md"
+          }
+        },
+        "noobai-vpred": {
+          "label": "NoobAI v-pred",
+          "like": "noobai",
+          "checkpoint": {
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler": "euler",
+            "scheduler": "normal",
+            "source": "https://huggingface.co/Laxhar/noobai-XL-Vpred-1.0/raw/main/README.md (Euler, 28-35 steps, CFG 4-5; other samplers will not work properly); https://civitai.com/models/833294 (no Karras schedulers)"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,10 +1,12 @@
 /**
  * 各生成模型的能力：支援哪些生成方式、每種方式會用到哪些圖、數值範圍。
  * 資料在 configs/generation-capabilities.json，後端排程檢查讀的是同一份。
+ * 已下載的 checkpoint 依家族而定的預設值與尺寸上限在 configs/model-families.json（modelFamilies.ts）。
  */
 import data from '../../../../configs/generation-capabilities.json'
 import { blocking, checkGeneration, type Capabilities, type GenerationItem, type Issue } from './generationCheck'
 import { generationModels, type ModelKey } from './generationModels'
+import { families } from './modelFamilies'
 
 export const capabilities = data as unknown as Capabilities
 
@@ -26,7 +28,7 @@ export function inputSlots(model: ModelKey, mode: string): InputSlot[] {
 export const inputParam = (slot: InputSlot) => (slot === 'character' || slot === 'source' ? 'reference' : slot)
 
 /** 檢查一份任務參數，回傳問題清單 */
-export const checkItem = (item: GenerationItem): Issue[] => checkGeneration(item, capabilities, generationModels)
+export const checkItem = (item: GenerationItem): Issue[] => checkGeneration(item, capabilities, generationModels, families)
 
 export { blocking }
 export type { Issue }

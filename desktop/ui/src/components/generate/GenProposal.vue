@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useCharactersStore } from '../../data/charactersStore'
-import { diffTags, joinTags, MODELS, useGenerateStore, type FixId, type ParamChange, type PromptVersion, type SlotKey } from '../../data/generateStore'
+import { diffTags, joinTags, modelDefOf, useGenerateStore, type FixId, type ParamChange, type PromptVersion, type SlotKey } from '../../data/generateStore'
 import { text } from '../../i18n/sections/generate'
 import { text as roleText } from '../../i18n/sections/generationRoles'
 import { text as extraText } from '../../i18n/sections/generateExtra'
@@ -43,7 +43,7 @@ const planNotes = computed(() => (props.version.plan?.notes ?? []).map((note) =>
 const purpose = computed(() => {
   const r = recipe.value
   const fidelity = gen.fidelityOf(r)
-  return { intent: r.intent, fidelity, approxWhy: fidelity === 'approx' && MODELS[r.model].modes.length === 1 ? intentText.value.approxWhy(MODELS[r.model].name) : '' }
+  return { intent: r.intent, fidelity, approxWhy: fidelity === 'approx' && modelDefOf(r).modes.length === 1 ? intentText.value.approxWhy(modelDefOf(r).name) : '' }
 })
 const SLOT_ORDER: SlotKey[] = ['source', 'character', 'outfit', 'pose', 'style']
 const how = computed(() => {
@@ -52,7 +52,7 @@ const how = computed(() => {
   const fed = gen.generationSlots(r)
   const filled = (keys: SlotKey[]) => keys.filter((key) => r.images[key]).map((key) => ({ key, image: r.images[key]! }))
   return {
-    model: MODELS[r.model].name,
+    model: modelDefOf(r).name,
     mode: s.mode,
     denoise: s.mode === 'img2img' || s.mode === 'inpaint' ? Number(s.denoise.toFixed(2)) : null,
     inputs: filled(fed),

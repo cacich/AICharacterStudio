@@ -17,5 +17,6 @@ const { checkGeneration } = await import('data:text/javascript;base64,' + Buffer
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const capabilities = json(resolve(root, 'configs/generation-capabilities.json'))
 const models = json(resolve(root, 'configs/generation-models.json'))
+const families = json(resolve(root, 'configs/model-families.json'))
 const cases = json(process.argv[2])
-process.stdout.write(JSON.stringify(cases.map((item) => checkGeneration(item, capabilities, models))))
+process.stdout.write(JSON.stringify(cases.map((item) => checkGeneration(item, capabilities, models, families))))

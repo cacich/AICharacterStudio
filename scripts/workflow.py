@@ -93,7 +93,17 @@ def build(
     reference_strength=1.0,
     refinement=None,
     output="studio/image",
+    checkpoint=None,
+    clip_skip=1,
 ):
+    if base_model == "checkpoint":
+        if outfit_image or pose_image or refinement:
+            raise ValueError("已下載的模型只支援文生圖、圖生圖與局部重繪")
+        return _checkpoint_build(
+            checkpoint=checkpoint, clip_skip=clip_skip, prompt=prompt, negative=negative, mode=mode, image=image,
+            seed=seed, width=width, height=height, steps=steps, cfg=cfg, sampler=sampler, scheduler=scheduler,
+            batch=batch, denoise=denoise, loras=loras, output=output,
+        )
     api, nodes, links, node = _graph()
 
     profile = GENERATION_MODELS[base_model] if base_model != "anima" else None
@@ -306,6 +316,75 @@ def build(
         {"filename_prefix": output},
         [("images", decoded, 0, "IMAGE")],
     )
+    return api, _canvas(nodes, links)
+
+
+def _checkpoint_build(*, checkpoint, clip_skip, prompt, negative, mode, image, seed, width, height, steps, cfg,
+                      sampler, scheduler, batch, denoise, loras, output):
+    """已下載的 checkpoint（SD 1.5、SDXL 等單檔模型）的通用節點圖，使用模型檔自帶的 VAE。
+
+    CheckpointLoaderSimple → CLIPSetLastLayer（CLIP 跳過層數 2 以上才加）→ LoraLoader 串（模型與 CLIP）→
+    正負兩個 CLIPTextEncode → 空白 latent（文生圖）或 LoadImage→VAEEncode（圖生圖、局部重繪）→ KSampler → VAEDecode → SaveImage。
+    局部重繪和 Anima 的做法相同：來源圖的透明區域就是遮罩，略為外擴後只重繪那一塊，解碼後再用柔邊遮罩貼回原圖。
+    """
+    if not checkpoint:
+        raise ValueError("缺少要使用的模型檔（checkpoint）")
+    api, nodes, links, node = _graph()
+    loader = node("CheckpointLoaderSimple", (0, 0), {"ckpt_name": str(checkpoint)}, outputs=["MODEL", "CLIP", "VAE"])
+    model, model_slot = loader, 0
+    clip, clip_slot = loader, 1
+    vae = loader
+    if clip_skip and int(clip_skip) >= 2:
+        clip = node("CLIPSetLastLayer", (0, 300), {"stop_at_clip_layer": -int(clip_skip)},
+                    [("clip", loader, 1, "CLIP")], ["CLIP"])
+        clip_slot = 0
+    for i, (name, strength, clip_strength) in enumerate(loras):
+        model = node(
+            "LoraLoader", (370 * (i + 1), 0),
+            {"lora_name": name, "strength_model": strength, "strength_clip": clip_strength},
+            [("model", model, model_slot, "MODEL"), ("clip", clip, clip_slot, "CLIP")],
+            ["MODEL", "CLIP"],
+        )
+        clip, clip_slot, model_slot = model, 1, 0
+    x = 370 * (1 + len(loras))
+    pos = node("CLIPTextEncode", (x, 325), {"text": prompt}, [("clip", clip, clip_slot, "CLIP")], ["CONDITIONING"])
+    neg = node("CLIPTextEncode", (x, 520), {"text": negative}, [("clip", clip, clip_slot, "CLIP")], ["CONDITIONING"])
+    source = grown = None
+    if mode == "text":
+        latent = node("EmptyLatentImage", (x, 730), {"width": width, "height": height, "batch_size": batch}, outputs=["LATENT"])
+    elif mode in ("img2img", "inpaint"):
+        source = node("LoadImage", (0, 760), {"image": image}, outputs=["IMAGE", "MASK"], widget_values=[image, "image"])
+        latent = node("VAEEncode", (x, 750), {}, [("pixels", source, 0, "IMAGE"), ("vae", vae, 2, "VAE")], ["LATENT"])
+        if mode == "inpaint":
+            grown = node("GrowMask", (x, 1130), {"expand": INPAINT_GROW, "tapered_corners": True},
+                         [("mask", source, 1, "MASK")], ["MASK"])
+            latent = node("SetLatentNoiseMask", (x, 940), {},
+                          [("samples", latent, 0, "LATENT"), ("mask", grown, 0, "MASK")], ["LATENT"])
+    else:
+        raise ValueError("已下載的模型只支援文生圖、圖生圖與局部重繪")
+    settings = {
+        "seed": seed, "steps": steps, "cfg": cfg, "sampler_name": sampler, "scheduler": scheduler,
+        "denoise": denoise if mode in ("img2img", "inpaint") else 1.0,
+    }
+    sampled = node(
+        "KSampler", (x + 370, 240), settings,
+        [("model", model, model_slot, "MODEL"), ("positive", pos, 0, "CONDITIONING"),
+         ("negative", neg, 0, "CONDITIONING"), ("latent_image", latent, 0, "LATENT")],
+        ["LATENT"], [seed, "fixed", *list(settings.values())[1:]],
+    )
+    decoded = node("VAEDecode", (x + 740, 240), {}, [("samples", sampled, 0, "LATENT"), ("vae", vae, 2, "VAE")], ["IMAGE"])
+    if mode == "inpaint":
+        drawn = node("MaskToImage", (x + 740, 520), {}, [("mask", grown, 0, "MASK")], ["IMAGE"])
+        blurred = node("ImageBlur", (x + 740, 700), {"blur_radius": INPAINT_FEATHER, "sigma": INPAINT_FEATHER / 2},
+                       [("image", drawn, 0, "IMAGE")], ["IMAGE"])
+        soft = node("ImageToMask", (x + 740, 880), {"channel": "red"}, [("image", blurred, 0, "IMAGE")], ["MASK"])
+        decoded = node(
+            "ImageCompositeMasked", (x + 1110, 520), {"x": 0, "y": 0, "resize_source": False},
+            [("destination", source, 0, "IMAGE"), ("source", decoded, 0, "IMAGE"), ("mask", soft, 0, "MASK")],
+            ["IMAGE"],
+        )
+        x += 370
+    node("SaveImage", (x + 1110, 240), {"filename_prefix": output}, [("images", decoded, 0, "IMAGE")])
     return api, _canvas(nodes, links)
 
 

@@ -275,6 +275,7 @@ def lora_files(s):
                        if item.get("architecture") == "Anima" and item["path"].startswith("loras/")}
     except (OSError, KeyError, ValueError):
         anima_ready = None
+    from model_families import file_family
     for f in root.rglob("*.safetensors"):
         if not f.resolve().is_relative_to(root.resolve()):
             continue
@@ -310,6 +311,8 @@ def lora_files(s):
                 strengthRange=profile.get("strengthRange", [-3, 3]),
                 clip=profile.get("clipStrength", 1),
                 aliases=profile.get("aliases") or [],
+                # 檔頭判斷的架構家族（sd15、sdxl、anima…）；已下載的 checkpoint 用它判斷 LoRA 能不能用，判斷不出來是 unknown
+                family=file_family(s.db, s.ROOT, f, "lora", "loras/" + name)[0],
             )
         )
     return out
@@ -473,6 +476,11 @@ def dispatch(p, s):
     if op == "loras":
         with db:
             return lora_files(s)
+    if op == "checkpoints":
+        # 可以拿來生成的 checkpoint（shared_models/checkpoints）：家族、變體、顯示名稱與大小
+        from model_families import checkpoint_files
+        with db:
+            return checkpoint_files(db, s.ROOT)
     if op == "assistantLogin":
         from desktop_assistant import cli_command
 
