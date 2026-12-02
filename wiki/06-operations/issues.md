@@ -44,6 +44,8 @@ keywords: [已知問題, 待確認, 限制, 量測]
 
 **淺色主題紅字的對比**：直接以 `color: var(--bad)` 顯示的小字（例如角色檔案的欄位錯誤、工作流選單的危險項目）在淺色主題約 4.0～4.4:1，未達 4.5:1。需要決定是否新增專給文字用的 `--bad-text`，並找出所有直接用 `--bad` 當字色的地方。
 
+**設定視窗推算生成方式的邏輯是複本**：工作內容設定視窗為了在按下確認前標出每張圖是「送進生成」還是「給助手看」，在 [GenTaskDialog.vue](../../desktop/ui/src/components/generate/GenTaskDialog.vue) 的 `plannedRecipe` 自己推算確認後的模型與生成方式，內容比照 `generateStore.ts` 的 `applySetup()` 與 `setWorkflow()`，但沒有共用程式。已知一種不一致：正式介面選用一個文生圖的 Anima 工作流、而目前是圖生圖或局部重繪時，視窗推算會留在原生成方式，實際套用後是文生圖，確認前的標示會錯。需要決定是否把這段推算搬進資料層共用。[圖片生成](../03-generation/generation.md)
+
 **共用元件是否再合併**：生成頁的 `GenSelect` 與共用的 `UiSelect`、參考資源的 `refs/WorkflowMenu.vue` 與共用的 `FilterMenu.vue` 仍是兩套實作（`GenSelect` 掛在生成頁自己的浮層上）。需要決定是否合併，合併前要確認生成頁浮層與 Esc 的處理順序不受影響。[原始碼導覽](../01-architecture/source-map.md)
 
 **仍寫死在元件裡的介面文字**：`GenComposer`、`MaskEditor`、`GeminiHandoff`、`ImageAnnotationEditor` 與動作／服飾一覽的文字已搬進 i18n，但下列元件仍有寫死的中文，切換語言時不會跟著換：`OutputViewer.vue`（符合視窗、原始大小、放大、上一張、下一張、標記、交給 Gemini）、`AnnotationColorPicker.vue`、`GenProposal.vue`（生成方案卡的多數標題與按鈕）、`GenManual.vue`、`GenRecipeSide.vue`、`GenRound.vue`、`GenThread.vue`、`GenRemixTools.vue`、`GenLightbox.vue`、`GenImagePicker.vue`、`GenAssistantSetup.vue`、`JobRow.vue`、`LoraDetail.vue`、`SnapshotRecovery.vue`、`OutputsView.vue`；`ImageContextMenu.vue` 與 `SettingsPanel.vue` 各自帶一份四語對照表。需要決定是否全部搬進 `i18n/sections`，其中 `GeminiHandoff` 送給 Gemini 的提示詞範本刻意維持中文。[介面用語](../02-interfaces/glossary.md)

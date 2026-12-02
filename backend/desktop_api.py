@@ -961,6 +961,16 @@ def dispatch(p, s):
             if row:
                 return row[0]
             return s.action("character", dict(name=game, game=game, trigger="work_" + secrets.token_hex(4), desktopWork=True))
+        def general_record():
+            # 沒有指定角色的生成歸到「自由創作」這一格，第一次需要時建立
+            row = db.execute(
+                "select id from records where kind='character' and json_extract(data,'$.desktopGeneral')=1"
+            ).fetchone()
+            return row[0] if row else s.action("character", dict(
+                name="自由創作", game="工作室", trigger="studio_free_" + secrets.token_hex(3), desktopGeneral=True))
+
+        if op == "generalRecord":
+            return general_record()
         if op == "queueRound":
             if not isinstance(p["items"], list) or not 1 <= len(p["items"]) <= 128:
                 raise ValueError("單輪需 1 至 128 個任務")
@@ -979,24 +989,7 @@ def dispatch(p, s):
                 flow = s.need(item.get("workflowId"), "workflow", "這個方案使用的工作流版本已被移除，請重新取得生成方案。")
                 if flow["data"]["sha256"] != item["planWorkflowHash"]:
                     raise ValueError("工作流版本已變更，請重新取得生成方案")
-            char = p.get("character")
-            if not char:
-                row = db.execute(
-                    "select id from records where kind='character' and json_extract(data,'$.desktopGeneral')=1"
-                ).fetchone()
-                char = (
-                    row[0]
-                    if row
-                    else s.action(
-                        "character",
-                        dict(
-                            name="自由創作",
-                            game="工作室",
-                            trigger="studio_free_" + secrets.token_hex(3),
-                            desktopGeneral=True,
-                        ),
-                    )
-                )
+            char = p.get("character") or general_record()
             jobs = []
             for number, item in enumerate(p["items"], 1):
                 try:

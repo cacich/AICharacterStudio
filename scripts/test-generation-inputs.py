@@ -197,9 +197,11 @@ def check(root, desktop):
         submit = gen.locator(".gman__submit .btn--solid")
         for label, expected in (("圖生圖", "圖生圖需要來源圖"), ("局部重繪", "局部重繪需要來源圖"), ("參考圖生成", "參考圖生成需要角色參考圖")):
             mode(label).click()
-            submit.click()
-            expect(gen.locator(".error-notice").filter(has_text=expected)).to_be_visible()
-            expect(submit).to_be_enabled()
+            # the reason is listed above the submit button, which stays disabled until it is resolved
+            expect(gen.locator("#gman-issues")).to_contain_text(expected)
+            expect(submit).to_be_disabled()
+            submit.click(force=True)
+        gen.wait_for_timeout(300)
         assert not queued, f"a round without its required image reached the backend: {queued}"
         print("PASS manual recipe refuses img2img, inpaint and reference without their image, before queueing")
 

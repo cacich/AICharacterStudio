@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useCharactersStore } from '../../data/charactersStore'
-import { MODELS, castOf, modelOfWorkflow, useGenerateStore, type SessionSetup, type SlotImage } from '../../data/generateStore'
+import { MODELS, castOf, modelOfWorkflow, useGenerateStore, type Recipe, type SessionSetup, type SlotImage } from '../../data/generateStore'
 import { text, type TaskKind } from '../../i18n/sections/generate'
+import { text as roleText } from '../../i18n/sections/generationRoles'
+import { text as setupRoleText } from '../../i18n/sections/genSetupRoles'
 import { artwork } from '../refs/art'
 import GenAssistantPick from './GenAssistantPick.vue'
 import GenComposer from './GenComposer.vue'
@@ -51,8 +53,8 @@ watch(
 )
 
 const recommended = (field: Field) => mode.value === 'new' && PRIMARY[form.kind].includes(field)
-/** 來源圖只有「修改既有的圖」用得到，放最前面 */
-const imageFields = computed<ImageField[]>(() => (form.kind === 'edit' ? ['source', 'style', 'pose', 'outfit'] : ['style', 'pose', 'outfit']))
+/** 來源圖在「修改既有的圖」、生成方式需要它，或已經放了一張時出現，放最前面 */
+const imageFields = computed<ImageField[]>(() => (form.kind === 'edit' || isInput('source') || form.source ? ['source', 'style', 'pose', 'outfit'] : ['style', 'pose', 'outfit']))
 
 /* ---------- 出場角色：彼此地位相同，關係與位置寫在額外說明 ---------- */
 const castIds = computed(() => castOf(form))
@@ -89,6 +91,29 @@ function removeCharacter(index: number) {
 const setupRecipe = computed(() => (mode.value === 'new' ? state.draft : gen.ws.value).recipe)
 const workflowModelName = (label: string) => MODELS[modelOfWorkflow(label, setupRecipe.value).model].name
 const workflowOptions = computed(() => [...new Set([form.workflow, ...gen.workflows.value].filter(Boolean))].map((label) => ({ value: label, label, hint: workflowModelName(label).split(' ')[0] })))
+
+/**
+ * 按下確認後這份配方的模型與生成方式（比照 applySetup：換了工作流就跟著工作流的模型，
+ * 「修改既有的圖」放了來源圖會改成 Anima 圖生圖），用來標出每張圖是送進生成還是只給助手看
+ */
+const plannedRecipe = computed<Recipe>(() => {
+  const base = setupRecipe.value
+  let model = base.model
+  let mode = base.settings[model].mode
+  if (form.workflow && form.workflow !== base.workflow) {
+    const target = modelOfWorkflow(form.workflow, base)
+    model = target.model
+    const kept = base.settings[model].mode
+    mode = target.mode !== 'text' ? target.mode : kept === 'reference' ? 'text' : kept
+  }
+  if (form.kind === 'edit' && form.source) {
+    model = 'anima'
+    mode = 'img2img'
+  }
+  return { ...base, model, settings: { ...base.settings, [model]: { ...base.settings[model], mode } } }
+})
+const inputs = computed(() => gen.generationSlots(plannedRecipe.value))
+const isInput = (field: ImageField) => inputs.value.includes(field)
 
 function pickImage(field: ImageField, origin: HTMLElement) {
   openPicker(field, origin, (image) => (form[field] = image))
@@ -183,12 +208,16 @@ const onLeave = (el: Element, done: () => void) => flipLeave(el, done, FLIP, tas
                     <p class="gtask__label">
                       {{ t.slots.names[field] }}
                       <em v-if="recommended(field)">{{ t.dialog.recommended }}</em>
+                      <!-- 這張圖會送進採樣器，還是只給助手觀察 -->
+                      <small class="gtask__role" :class="{ 'is-input': isInput(field) }" :title="isInput(field) ? undefined : roleText.observeHint">{{ isInput(field) ? roleText.inputTag : roleText.observeTag }}</small>
                     </p>
                     <GenSlot :name="field" :image="form[field] ?? null" @pick="pickImage(field, $event)" @clear="form[field] = null">
-                      <GenSlider v-if="field !== 'source' && field !== 'outfit' && form[field]" v-model="form[field]!.strength" inline :min="0" :max="1" :step="0.02" :label="`${t.slots.names[field]} ${t.brief.influence}`" />
+                      <!-- 只有動作參考送進採樣器時，強度才有作用（就是姿勢重繪幅度） -->
+                      <GenSlider v-if="field === 'pose' && isInput('pose') && form.pose" v-model="form.pose.strength" inline :min="0" :max="1" :step="0.02" :label="`${t.slots.names.pose} ${t.brief.influence}`" />
                     </GenSlot>
                   </div>
                 </div>
+                <p class="gtask__split">{{ setupRoleText.split }}</p>
               </section>
 
               <!-- 額外說明：按填入之後放進新對話的輸入框 -->
@@ -379,8 +408,9 @@ const onLeave = (el: Element, done: () => void) => flipLeave(el, done, FLIP, tas
 
 .gtask__label {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   min-height: 18px;
   padding-left: 2px;
   font-size: 12.5px;
@@ -564,6 +594,30 @@ const onLeave = (el: Element, done: () => void) => flipLeave(el, done, FLIP, tas
 
 .gtask__slot .gslot:not(.is-filled) .gslot__plus {
   inset: 0;
+}
+
+/* 參考圖的用途：送進生成用強調色，只給助手看用淡色；排在標題列最右邊 */
+.gtask__role {
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--text-3);
+  transform: skewX(-10deg);
+}
+
+.gtask__role.is-input {
+  border-color: color-mix(in srgb, var(--ok) 55%, transparent);
+  color: var(--ok);
+}
+
+.gtask__split {
+  padding-left: 2px;
+  font-size: 12px;
+  color: var(--text-3);
 }
 
 .gtask__note {

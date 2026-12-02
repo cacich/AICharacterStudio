@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useCharactersStore } from '../../data/charactersStore'
-import { diffTags, joinTags, useGenerateStore, type ParamChange, type PromptVersion } from '../../data/generateStore'
+import { diffTags, joinTags, MODELS, useGenerateStore, type FixId, type ParamChange, type PromptVersion, type SlotKey } from '../../data/generateStore'
 import { text } from '../../i18n/sections/generate'
+import { text as roleText } from '../../i18n/sections/generationRoles'
+import { issueText, text as issueLabels } from '../../i18n/sections/generationIssues'
+import type { Issue } from '../../shared/generationCheck'
 import { notify } from './genUi'
 import AssistantMarkdown from './AssistantMarkdown.vue'
 
@@ -21,6 +24,44 @@ const plan = computed(() => props.version.plan)
 const imageSlots = computed(() => plan.value ? gen.generationSlots(plan.value.recipe).filter(k=>plan.value!.recipe.images[k]) : [])
 const busy = computed(() => gen.ws.value.thinking || gen.submitting.has(gen.ws.value.id))
 const isCurrent = computed(() => gen.ws.value.current === props.version.id)
+
+/* ---------- 這次怎麼生成、還不能生成的原因 ---------- */
+/** 這一版實際會用來生成的配方（複本；沒有方案的版本用目前的配方加上這一版的參數） */
+const recipe = computed(() => gen.planRecipe(props.version))
+const SLOT_ORDER: SlotKey[] = ['source', 'character', 'outfit', 'pose', 'style']
+const how = computed(() => {
+  const r = recipe.value
+  const s = r.settings[r.model]
+  const fed = gen.generationSlots(r)
+  const filled = (keys: SlotKey[]) => keys.filter((key) => r.images[key]).map((key) => ({ key, image: r.images[key]! }))
+  return {
+    model: MODELS[r.model].name,
+    mode: s.mode,
+    denoise: s.mode === 'img2img' || s.mode === 'inpaint' ? Number(s.denoise.toFixed(2)) : null,
+    inputs: filled(fed),
+    observes: filled(SLOT_ORDER.filter((key) => !fed.includes(key))),
+  }
+})
+const issues = computed(() => gen.planIssues(props.version))
+const blocks = computed(() => issues.value.filter((issue) => issue.level === 'block'))
+const warns = computed(() => issues.value.filter((issue) => issue.level !== 'block'))
+const issueGroups = computed(() => [
+  { kind: 'block', title: roleText.value.blocked, list: blocks.value },
+  { kind: 'warn', title: roleText.value.notice, list: warns.value },
+].filter((group) => group.list.length))
+const issuesId = computed(() => `gprop-issues-${props.version.id}`)
+/** 每個問題可以一鍵套用的修正；沒有方案的版本不能就地修正 */
+const fixes = computed(() => {
+  const map = new Map<Issue, FixId[]>()
+  if (props.version.plan) for (const issue of issues.value) map.set(issue, gen.fixesFor(issue, props.version))
+  return map
+})
+const fixedNote = computed(() => {
+  const applied = props.version.plan?.fixes
+  if (!applied?.length) return ''
+  return roleText.value.fixed([...new Set(applied)].map((id) => roleText.value.fixes[id]).join(issueLabels.value.separator))
+})
+const cannotGenerate = computed(() => busy.value || props.version.loraReview?.status === 'pending' || blocks.value.length > 0)
 
 /** 標籤加上和上一版相比的狀態：新增的留在原位標色，移除的排在最後劃掉 */
 function marked(next: string[], before: string[] | undefined) {
@@ -72,33 +113,81 @@ function adopt() {
       <dt>依你要求改動</dt><dd><AssistantMarkdown :text="plan.direction.changed" /></dd>
       <dt>AI 自主補足</dt><dd><AssistantMarkdown :text="plan.direction.expanded" /></dd>
     </dl>
+    <div v-if="issues.length" :id="issuesId" class="gprop__issues" role="status">
+      <section v-for="group in issueGroups" :key="group.kind" class="gprop__issue-group" :class="`is-${group.kind}`">
+        <h5>{{ group.title }}</h5>
+        <div v-for="(issue, index) in group.list" :key="issue.code + index" class="gprop__issue">
+          <p>{{ issueText(issue) }}</p>
+          <div v-if="fixes.get(issue)?.length" class="gprop__fixes">
+            <button v-for="fix in fixes.get(issue)" :key="fix" class="btn" type="button" :disabled="busy" @click="$event.detail < 2 && gen.fixPlan(version, fix, issue)">
+              <span>{{ roleText.fixes[fix] }}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <p v-if="fixedNote" class="gprop__fixed">{{ fixedNote }}</p>
     <div class="gprop__actions" aria-label="生成張數">
-      <button class="btn btn--solid" type="button" :disabled="busy || version.loraReview?.status === 'pending'" @click="$event.detail < 2 && gen.generate(version.id, 1)">
+      <button class="btn btn--solid" type="button" :disabled="cannotGenerate" :aria-describedby="blocks.length ? issuesId : undefined" @click="$event.detail < 2 && gen.generate(version.id, 1)">
         <span>{{ t.proposal.one }}</span>
       </button>
       <div class="gprop__batch" role="group" :aria-label="t.proposal.batch">
         <em>{{ t.proposal.batch }}</em>
-        <button v-for="n in [4, 8]" :key="n" class="btn" type="button" :aria-label="`${t.proposal.batch} ${t.round.images(n)}`" :disabled="busy || version.loraReview?.status === 'pending'" @click="$event.detail < 2 && gen.generate(version.id, n)">
+        <button v-for="n in [4, 8]" :key="n" class="btn" type="button" :aria-label="`${t.proposal.batch} ${t.round.images(n)}`" :disabled="cannotGenerate" :aria-describedby="blocks.length ? issuesId : undefined" @click="$event.detail < 2 && gen.generate(version.id, n)">
           <span>{{ n }}</span>
         </button>
       </div>
     </div>
 
-    <section v-if="plan" class="gprop__summary">
-      <button v-if="plan.recipe.images.style?.url" class="gprop__reference" type="button" data-image-zoom
+    <section class="gprop__summary">
+      <button v-if="plan?.recipe.images.style?.url" class="gprop__reference" type="button" data-image-zoom
         :aria-label="`放大檢視參考圖 · ${plan.recipe.images.style.label}`">
         <img :src="plan.recipe.images.style.url" :alt="plan.recipe.images.style.label || '本方案參考原圖'" />
       </button>
       <div>
-        <b>{{ plan.recipe.workflow || plan.recipe.model }} · {{ version.params.width }} × {{ version.params.height }}</b>
-        <p>{{ version.params.steps }} 步 · CFG {{ version.params.cfg }} · {{ version.params.sampler }} / {{ version.params.scheduler }} · Seed {{ version.params.seed === -1 ? t.common.random : version.params.seed }}</p>
-        <p v-if="plan.recipe.images.style">助手參考圖 · {{ plan.recipe.images.style.label }}</p>
-        <p>生成輸入圖 · {{ imageSlots.map(k=>plan!.recipe.images[k]!.label).join('、') || '未指定' }}</p>
+        <template v-if="plan">
+          <b>{{ plan.recipe.workflow || plan.recipe.model }} · {{ version.params.width }} × {{ version.params.height }}</b>
+          <p>{{ version.params.steps }} 步 · CFG {{ version.params.cfg }} · {{ version.params.sampler }} / {{ version.params.scheduler }} · Seed {{ version.params.seed === -1 ? t.common.random : version.params.seed }}</p>
+        </template>
+        <div class="gprop__how">
+          <h5>{{ roleText.how }}</h5>
+          <dl>
+            <dt>{{ roleText.mode }}</dt>
+            <dd>
+              {{ roleText.modelMode(how.model, issueLabels.modes[how.mode]) }}<template v-if="how.denoise !== null"> · {{ issueLabels.fields.denoise }} {{ how.denoise }}</template>
+            </dd>
+            <dt>{{ roleText.inputs }}</dt>
+            <dd>
+              <ul v-if="how.inputs.length" class="gprop__images">
+                <li v-for="item in how.inputs" :key="item.key">
+                  <img v-if="item.image.url" :src="item.image.url" alt="" />
+                  <b>{{ roleText.slots[item.key] }}</b>
+                  <span>{{ item.image.label }}</span>
+                </li>
+              </ul>
+              <template v-else>{{ roleText.none }}</template>
+            </dd>
+            <template v-if="how.observes.length">
+              <dt>{{ roleText.observes }}</dt>
+              <dd>
+                <ul class="gprop__images is-observe">
+                  <li v-for="item in how.observes" :key="item.key" :title="roleText.observeHint">
+                    <img v-if="item.image.url" :src="item.image.url" alt="" />
+                    <b>{{ roleText.slots[item.key] }}</b>
+                    <span>{{ item.image.label }}</span>
+                  </li>
+                </ul>
+              </dd>
+            </template>
+          </dl>
+        </div>
+        <template v-if="plan">
         <p v-for="(input,index) in plan.graph?.inputs" :key="input.node">LoadImage #{{ input.node }} · {{ imageSlots[index] ? plan.recipe.images[imageSlots[index]]?.label : input.image || '工作流預設' }} · {{ input.toSamplers.length ? '連到採樣節點 ' + input.toSamplers.join('、') : '未追蹤到通往成品的採樣節點' }}</p>
         <p v-if="plan.graph?.error">{{ plan.graph.error }}</p>
         <p v-if="version.characterId">角色 · {{ characters.find(version.characterId)?.name || version.characterId }}</p>
         <p v-if="plan.wardrobe">服裝 · {{ t.swap[plan.wardrobe] }}<template v-if="plan.wardrobe === 'gallery'"> · {{ plan.recipe.images.outfit?.label }}</template></p>
         <p v-if="Object.keys(version.params.loras).length">LoRA · {{ Object.entries(version.params.loras).map(([key,value])=>key+' '+value).join('、') }}</p>
+        </template>
       </div>
     </section>
     <component :is="plan?.direction ? 'details' : 'div'" class="gprop__block">
@@ -186,6 +275,41 @@ function adopt() {
 .gprop__summary { display:flex; gap:12px; align-items:start; font-size:13px; overflow-wrap:anywhere }
 .gprop__reference { flex:none; padding:0; border:0; background:transparent }
 .gprop__reference img { display:block; width:80px; max-height:100px; object-fit:contain }
+.gprop__summary > div { flex:1; min-width:0 }
+
+/* 這次怎麼生成：生成方式、送進生成的圖、只給助手看的圖 */
+.gprop__how { margin:6px 0 4px; padding:7px 0 2px; border-top:1px solid var(--line) }
+.gprop__how h5 {
+  margin: 0 0 5px;
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--text-3);
+}
+.gprop__how dl { display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:5px 12px; margin:0 }
+.gprop__how dt { font-size:12.5px; color:var(--text-2) }
+.gprop__how dd { margin:0; min-width:0 }
+.gprop__images { display:flex; flex-wrap:wrap; gap:5px 12px; margin:0; padding:0; list-style:none }
+.gprop__images li { display:flex; align-items:center; gap:6px; min-width:0; max-width:100% }
+.gprop__images img { flex:none; width:32px; height:32px; object-fit:cover; border:1px solid var(--line-strong) }
+.gprop__images b { flex:none; font-weight:600 }
+.gprop__images span { min-width:0; color:var(--text-2); overflow-wrap:anywhere }
+.gprop__images.is-observe li { cursor:help }
+.gprop__images.is-observe img { opacity:0.7 }
+.gprop__images.is-observe b { color:var(--text-2) }
+
+/* 還不能生成／注意：細的左側色條，文字維持一般語氣 */
+.gprop__issues { display:flex; flex-direction:column; gap:8px }
+.gprop__issue-group { --tone: var(--line-strong); padding:2px 0 2px 12px; border-left:2px solid var(--tone) }
+.gprop__issue-group.is-block { --tone: var(--warn) }
+.gprop__issue-group h5 { margin:0 0 3px; font-size:12.5px; font-weight:700; color:var(--text-2) }
+.gprop__issue-group.is-block h5 { color:var(--warn) }
+.gprop__issue + .gprop__issue { margin-top:6px }
+.gprop__issue p { margin:0; font-size:13px; line-height:1.6; color:var(--text-2); overflow-wrap:anywhere }
+.gprop__fixes { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; padding-left:4px }
+.gprop__fixes .btn { height:28px; padding:0 12px; font-size:12.5px }
+.gprop__fixed { margin:0; font-size:12px; color:var(--text-3); overflow-wrap:anywhere }
 .gprop__direction { display:grid;grid-template-columns:max-content 1fr;gap:5px 14px;margin:0 }
 .gprop__direction dt { font-weight:700 }.gprop__direction dd { margin:0 }
 .gprop__prompt { white-space:pre-wrap;overflow-wrap:anywhere }

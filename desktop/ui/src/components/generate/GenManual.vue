@@ -8,9 +8,13 @@ import {live} from "../../data/workstation"
 import { fail } from "../../data/production"
 import { computed, ref, watch } from 'vue'
 import { motionMs } from '../../composables/motion'
-import { castOf, MODELS, MODEL_IDS, RATIOS, SAMPLERS, SCHEDULERS, joinTags, recipeLoraInfo, modelOfWorkflow, splitTags, useGenerateStore, type RecipeLora, type SlotKey } from '../../data/generateStore'
+import { castOf, MODELS, MODEL_IDS, RATIOS, SAMPLERS, SCHEDULERS, SLOT_STRENGTH, joinTags, recipeLoraInfo, modelOfWorkflow, splitTags, useGenerateStore, type GenMode, type ModelId, type RecipeLora, type SlotImage, type SlotKey } from '../../data/generateStore'
+import { capabilities } from '../../shared/generationCapabilities'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/generate'
+import { issueText, text as issueWords } from '../../i18n/sections/generationIssues'
+import { text as roleText } from '../../i18n/sections/generationRoles'
+import { text as checkText } from '../../i18n/sections/genManualChecks'
 import { artwork } from '../refs/art'
 import { useCharactersStore } from '../../data/charactersStore'
 import GenBuilder from './GenBuilder.vue'
@@ -27,6 +31,8 @@ const emit = defineEmits<{
 
 const t = text
 const m = messages
+const r = roleText
+const describe = issueText
 const gen = useGenerateStore()
 const { recipe, ws } = gen
 const characters = useCharactersStore()
@@ -68,8 +74,80 @@ function pickSlot(key: SlotKey, origin: HTMLElement) {
 /** 姿勢圖有接上、而且這個模式用得到，才出現姿勢重繪幅度 */
 const poseActive = computed(() => gen.slots.value.includes('pose') && !!recipe.value.images.pose)
 
+/** 畫面上的模型對應到能力表（configs/generation-capabilities.json）的模型 */
+const CAPABILITY_MODEL: Record<ModelId, string> = { anima: 'anima', krea: 'krea2-turbo', moss: 'moss-heal' }
+
+/** 這個生成方式一定要放圖的圖片格；能力表的 reference 依生成方式是角色參考或來源圖 */
+function requiredSlots(mode: GenMode): SlotKey[] {
+  const cap = capabilities.models[CAPABILITY_MODEL[recipe.value.model]]?.modes[mode]
+  if (!cap) return []
+  return Object.entries(cap.inputs).flatMap(([name, need]) => (need === 'required' ? [(name === 'reference' ? cap.source ?? 'source' : name) as SlotKey] : []))
+}
+
+/** 生成方式旁的一行說明：需要哪些圖；不需要圖時是空字串 */
+function needsText(mode: GenMode) {
+  const slots = requiredSlots(mode)
+  return slots.length ? checkText.value.needs(slots.map((key) => r.value.slots[key]).join(issueWords.value.separator)) : ''
+}
+
+const requiredNow = computed(() => new Set(requiredSlots(gen.settings.value.mode)))
+
+/* ---------- 能不能生成：問題清單與一鍵修正 ---------- */
+const issueRows = computed(() => gen.issues.value.map((issue) => ({ issue, fixes: gen.fixesFor(issue) })))
+const blockRows = computed(() => issueRows.value.filter((row) => row.issue.level === 'block'))
+const noticeRows = computed(() => issueRows.value.filter((row) => row.issue.level !== 'block'))
+/** 會擋下生成的排前面，只提醒的排後面；沒有內容的那組不顯示 */
+const issueGroups = computed(() =>
+  [
+    { key: 'block', title: r.value.blocked, rows: blockRows.value },
+    { key: 'notice', title: r.value.notice, rows: noticeRows.value },
+  ].filter((group) => group.rows.length),
+)
+const ISSUES_ID = 'gman-issues'
+
+/** 必要但還空著的圖片格：對應到 input-missing 的問題 */
+const missingSlots = computed(() => {
+  const keys = new Set<string>()
+  for (const { issue } of blockRows.value) {
+    if (issue.code !== 'input-missing') continue
+    const role = String(issue.params.role ?? issue.params.input)
+    keys.add(role === 'reference' ? 'source' : role)
+  }
+  return keys
+})
+
+/* ---------- 只給助手看的圖 ---------- */
+const OBSERVE_ORDER: SlotKey[] = ['style', 'source', 'character', 'outfit', 'pose']
+
+/** 放了圖、但這個模型與生成方式不會送進採樣器的圖片格 */
+const observed = computed(() =>
+  OBSERVE_ORDER.flatMap((key) => {
+    const image = recipe.value.images[key]
+    return image && !gen.slots.value.includes(key) ? [{ key, image }] : []
+  }),
+)
+
+/** 風格參考拿來生成：Anima 可以當圖生圖的來源圖，或在用得到動作參考的生成方式當動作參考 */
+const canUseAsSource = computed(() => recipe.value.model === 'anima' && gen.model.value.modes.includes('img2img'))
+const canUseAsPose = computed(() => recipe.value.model === 'anima' && gen.slots.value.includes('pose'))
+
+function useStyleAs(target: 'source' | 'pose') {
+  const image = recipe.value.images.style
+  if (!image) return
+  if (target === 'source') gen.setMode('img2img')
+  // 複製一份，之後調整其中一格不會連動另一格；影響程度改用該格的預設值
+  const copy: SlotImage = { ...image, tags: [...image.tags], strength: SLOT_STRENGTH[target] }
+  recipe.value.images[target] = copy
+}
+
 /* ---------- LoRA ---------- */
 const infoOf = (lora: RecipeLora) => recipeLoraInfo(lora.name)
+
+/** 基底模型和目前的模型不同：這種 LoRA 不能打開，已打開的仍可關掉 */
+function mismatched(lora: RecipeLora) {
+  const info = infoOf(lora)
+  return !!info && info.base !== gen.model.value.loraBase
+}
 
 /** 還沒寫進提示詞的觸發詞 */
 function missingTriggers(lora: RecipeLora) {
@@ -92,7 +170,17 @@ const samplerOptions = computed(() => [...new Set([...SAMPLERS, s.value.sampler]
 const schedulerOptions = computed(() => [...new Set([...SCHEDULERS, s.value.scheduler])].map((value) => ({ value, label: value })))
 const usesDenoise = computed(() => s.value.mode === 'img2img' || s.value.mode === 'inpaint')
 
-function setRatio(ratio: (typeof RATIOS)[number]) {
+/** 比例按鈕換算成這個模型的尺寸：長邊不超過上限、兩邊不小於 128，對齊 16 的倍數並盡量維持比例 */
+const ratioOptions = computed(() => {
+  const max = Math.max(128, Math.floor(gen.model.value.maxSize / 16) * 16)
+  return RATIOS.map((ratio) => {
+    const scale = Math.min(1, max / Math.max(ratio.width, ratio.height))
+    const snap = (value: number) => Math.min(max, Math.max(128, Math.round((value * scale) / 16) * 16))
+    return { label: ratio.label, width: snap(ratio.width), height: snap(ratio.height) }
+  })
+})
+
+function setRatio(ratio: { width: number; height: number }) {
   s.value.width = ratio.width
   s.value.height = ratio.height
 }
@@ -139,7 +227,7 @@ watch(
 const sending = ref(false)
 
 async function submit() {
-  if (sending.value) return
+  if (sending.value || blockRows.value.length) return
   sending.value = true
   try {
     notify(t.value.manual.submitted(await gen.submitManual()))
@@ -178,10 +266,12 @@ const drawerMs = computed(() => motionMs('slide'))
       <section class="gen-sec">
         <h3 class="gen-h">{{ t.manual.mode }}</h3>
         <div class="gman__modes" role="radiogroup" :aria-label="t.manual.mode">
-          <button v-for="mode in gen.model.value.modes" :key="mode" class="tchip" type="button" role="radio" :aria-checked="s.mode === mode" :class="{ 'is-on': s.mode === mode }" @click="gen.setMode(mode)">
+          <button v-for="mode in gen.model.value.modes" :key="mode" class="tchip" type="button" role="radio" :aria-checked="s.mode === mode" :class="{ 'is-on': s.mode === mode }" :title="needsText(mode) || undefined" @click="gen.setMode(mode)">
             <span>{{ t.manual.modes[mode] }}</span>
           </button>
         </div>
+        <!-- 這個生成方式需要哪些圖；不需要圖的方式不顯示 -->
+        <p v-if="needsText(s.mode)" class="gman__needs">{{ needsText(s.mode) }}</p>
         <!-- Krea：啟用第二階段才有負向提示詞 -->
         <label v-if="recipe.model === 'krea'" class="lform__check gman__stage2">
           <input v-model="s.stage2" type="checkbox" />
@@ -253,13 +343,41 @@ const drawerMs = computed(() => motionMs('slide'))
         <p v-else class="gman__negoff">{{ t.manual.negativeOff }}</p>
       </section>
 
-      <!-- 圖片素材：依模型與模式出現 -->
-      <section v-if="gen.slots.value.length" class="gen-sec">
+      <!-- 圖片素材：送進生成的圖片格依模型與模式出現；其他格裡的圖只給助手看 -->
+      <section v-if="gen.slots.value.length || observed.length" class="gen-sec">
         <h3 class="gen-h">{{ t.manual.images }}</h3>
         <button v-if="live && s.mode==='inpaint' && recipe.images.source?.url" type="button" class="btn" @click="maskOpen=true">繪製遮罩</button>
         <Teleport to="body"><MaskEditor v-if="maskOpen && recipe.images.source" :image="recipe.images.source" @close="maskOpen=false" @save="image=>{recipe.images.source=image;maskOpen=false}" /></Teleport>
-        <div class="gman__slots">
-          <GenSlot v-for="key in gen.slots.value" :key="key" :name="key" :image="recipe.images[key]" :mask="s.mode === 'inpaint'" @pick="pickSlot(key, $event)" @clear="recipe.images[key] = null" />
+        <div v-if="gen.slots.value.length" class="gman__slots">
+          <div v-for="key in gen.slots.value" :key="key" class="gman__slot" :class="{ 'is-missing': missingSlots.has(key) }">
+            <p class="gman__slottag">
+              <span>{{ r.inputTag }}</span>
+              <b v-if="requiredNow.has(key)">{{ r.required }}</b>
+            </p>
+            <GenSlot :name="key" :image="recipe.images[key]" :mask="s.mode === 'inpaint'" @pick="pickSlot(key, $event)" @clear="recipe.images[key] = null" />
+          </div>
+        </div>
+
+        <!-- 只給助手看的圖：唯讀，Anima 的風格參考可以改拿來生成 -->
+        <div v-if="observed.length" class="gman__observe">
+          <h4 class="gman__subh">{{ r.observes }}</h4>
+          <ul class="gman__obslist">
+            <li v-for="{ key, image } in observed" :key="key">
+              <i class="gman__obsthumb" :style="{ background: artwork(image.hue, image.seed, 'cover') }" />
+              <div class="gman__obsbody">
+                <p class="gman__obsname">
+                  <strong :title="image.label">{{ image.label }}</strong>
+                  <small>{{ r.slots[key] }}</small>
+                </p>
+                <p class="gman__obshint">{{ r.observeHint }}</p>
+                <p v-if="key === 'style' && (canUseAsSource || canUseAsPose)" class="gman__useas">
+                  <span>{{ r.useAs }}</span>
+                  <button v-if="canUseAsSource" class="chip" type="button" @click="useStyleAs('source')">{{ r.asSource }}</button>
+                  <button v-if="canUseAsPose" class="chip" type="button" @click="useStyleAs('pose')">{{ r.asPose }}</button>
+                </p>
+              </div>
+            </li>
+          </ul>
         </div>
       </section>
 
@@ -279,8 +397,9 @@ const drawerMs = computed(() => motionMs('slide'))
             <span />
           </li>
           <li v-for="lora in s.loras" :key="lora.uid" :class="{ 'is-off': !lora.on }">
-            <label class="lform__check">
-              <input v-model="lora.on" type="checkbox" :aria-label="lora.name" />
+            <!-- 基底不同的 LoRA 不能打開；已打開的仍可關掉 -->
+            <label class="lform__check" :class="{ 'is-locked': !lora.on && mismatched(lora) }" :title="mismatched(lora) ? t.manual.baseMismatch : undefined">
+              <input v-model="lora.on" type="checkbox" :aria-label="lora.name" :disabled="!lora.on && mismatched(lora)" />
               <i />
             </label>
             <div class="gman__loraname">
@@ -288,7 +407,7 @@ const drawerMs = computed(() => motionMs('slide'))
               <p>
                 <template v-if="infoOf(lora)">
                   <span v-if="infoOf(lora)!.type">{{ m.lora.types[infoOf(lora)!.type!] }}</span>
-                  <span v-if="infoOf(lora)!.base !== gen.model.value.loraBase" class="is-warn">{{ t.manual.baseMismatch }}</span>
+                  <span v-if="mismatched(lora)" class="is-warn">{{ t.manual.baseMismatch }}</span>
                 </template>
                 <button v-for="trigger in missingTriggers(lora)" :key="trigger" class="chip" type="button" :title="t.manual.insertTrigger" @click="insertTrigger(trigger)">
                   <svg viewBox="0 0 12 12" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2v8M2 6h8" /></svg>
@@ -320,7 +439,7 @@ const drawerMs = computed(() => motionMs('slide'))
         <h3 class="gen-h">{{ t.manual.sampling }}</h3>
 
         <div class="gman__ratios" role="group" :aria-label="t.manual.ratio">
-          <button v-for="ratio in RATIOS" :key="ratio.label" class="tchip" type="button" :class="{ 'is-on': s.width === ratio.width && s.height === ratio.height }" :aria-pressed="s.width === ratio.width && s.height === ratio.height" @click="setRatio(ratio)">
+          <button v-for="ratio in ratioOptions" :key="ratio.label" class="tchip" type="button" :class="{ 'is-on': s.width === ratio.width && s.height === ratio.height }" :aria-pressed="s.width === ratio.width && s.height === ratio.height" @click="setRatio(ratio)">
             <span><i class="gman__ratio" :style="{ aspectRatio: `${ratio.width} / ${ratio.height}` }" />{{ ratio.label }}</span>
           </button>
           <button class="gen-ibtn" type="button" :aria-label="t.manual.swap" :title="t.manual.swap" @click="swapSize">
@@ -440,13 +559,30 @@ const drawerMs = computed(() => motionMs('slide'))
         </button>
       </div>
 
+      <!-- 還不能生成的原因與提醒，附一鍵修正；沒有問題時整塊不出現 -->
+      <div v-if="issueRows.length" :id="ISSUES_ID" class="gman__issues gen-scroll" role="status">
+        <section v-for="group in issueGroups" :key="group.key" class="gman__issuegroup" :class="{ 'is-block': group.key === 'block' }">
+          <h4>{{ group.title }}</h4>
+          <ul>
+            <li v-for="(row, i) in group.rows" :key="`${row.issue.code}-${i}`">
+              <p>{{ describe(row.issue) }}</p>
+              <span v-if="row.fixes.length" class="gman__fixes">
+                <button v-for="fix in row.fixes" :key="fix" class="btn" type="button" @click="gen.applyFix(fix, row.issue)">
+                  <span>{{ r.fixes[fix] }}</span>
+                </button>
+              </span>
+            </li>
+          </ul>
+        </section>
+      </div>
+
       <!-- 固定在底部的送出列 -->
       <footer class="gman__submit">
         <p>
           <b>{{ gen.model.value.name }}</b>
           <span>{{ s.width }} × {{ s.height }}<i />{{ t.manual.summary(gen.totals.value.images, gen.totals.value.tasks) }}</span>
         </p>
-        <button class="btn btn--solid" type="button" :disabled="sending" :aria-busy="sending" @click="submit">
+        <button class="btn btn--solid" type="button" :disabled="sending || blockRows.length > 0" :aria-busy="sending" :aria-describedby="issueRows.length ? ISSUES_ID : undefined" @click="submit">
           <span>
             {{ t.manual.submit }}
             <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 6h7.500M6.500 2.500 10 6 6.500 9.500" /></svg>
@@ -577,6 +713,15 @@ const drawerMs = computed(() => motionMs('slide'))
 .gman__stage2 {
   margin-top: 11px;
   padding-left: 4px;
+}
+
+/* 選定的生成方式需要哪些圖 */
+.gman__needs {
+  margin-top: 8px;
+  padding-left: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
 }
 
 .gman__char {
@@ -802,6 +947,145 @@ const drawerMs = computed(() => motionMs('slide'))
   gap: 10px;
 }
 
+/* 送進生成的圖片格：上方一行標出角色，必要而空著時用警示色框起來 */
+.gman__slot {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.gman__slottag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 7px;
+  min-height: 18px;
+  padding: 0 12px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+.gman__slottag b {
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+.gman__slot.is-missing .gman__slottag b {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.gman__slot.is-missing .gslot__card {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  color: var(--warn);
+}
+
+.gman__slot.is-missing .gslot__card:hover,
+.gman__slot.is-missing .gslot__card:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* 只給助手看的圖：唯讀的小列 */
+.gman__observe {
+  margin-top: 16px;
+}
+
+.gman__subh {
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.gman__obslist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gman__obslist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 10px 7px 6px;
+  border-left: 2px solid var(--line-strong);
+  background: var(--card);
+}
+
+.gman__obsthumb {
+  flex: none;
+  width: 40px;
+  height: 52px;
+  background: var(--bg-raise);
+}
+
+.gman__obsbody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gman__obsname {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gman__obsname strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gman__obsname small {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.gman__obshint {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+.gman__useas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* 基底不同而不能打開的 LoRA */
+.gman__loras .lform__check.is-locked {
+  cursor: not-allowed;
+}
+
+.gman__loras .lform__check.is-locked i {
+  border-style: dashed;
+  opacity: 0.6;
+}
+
 .gman__count {
   font-family: var(--font-display);
   font-size: 12px;
@@ -1012,6 +1296,66 @@ button.gman__big {
 .gman__strip i {
   position: absolute;
   inset: 0;
+}
+
+/* 送出列上方的問題清單：細的左側色條、一般字色，不搶畫面 */
+.gman__issues {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 40%;
+  margin: 12px var(--gutter) 0 20px;
+  overflow-y: auto;
+}
+
+.gman__issuegroup {
+  --tone: var(--text-3);
+  padding: 8px 12px 9px;
+  border-left: 3px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 6%, transparent);
+}
+
+.gman__issuegroup.is-block {
+  --tone: var(--warn);
+}
+
+.gman__issuegroup h4 {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.gman__issuegroup ul {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gman__issuegroup li {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.gman__fixes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-left: 3px;
+}
+
+.gman__fixes .btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 
 .gman__submit {

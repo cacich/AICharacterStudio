@@ -1,6 +1,6 @@
 import { loraPath, loraStem, loraKey, plainLoraName } from './loraNames'
 import { generationModels } from '../shared/generationModels'
-import { blocking, checkItem, inputParam, inputSlots, modesOf } from '../shared/generationCapabilities'
+import { blocking, capabilities, checkItem, inputParam, inputSlots, modesOf, type InputSlot, type Issue } from '../shared/generationCapabilities'
 import { issueText } from '../i18n/sections/generationIssues'
 import { splitTags, joinTags } from './tags'
 import {generationCommand} from './chatGeneration'
@@ -250,7 +250,8 @@ interface WorkflowEvidence {
 }
 
 export interface PromptVersion {
-  plan?: {recipe: Recipe; baseSignature?: string; workflowId?: string; graph?: WorkflowEvidence; wardrobe?: SwapOutfit; review?: string; direction?: {preserved:string; changed:string; expanded:string}}
+  /** fixes：在方案卡上按過的一鍵修正，依套用順序 */
+  plan?: {recipe: Recipe; fixes?: FixId[]; baseSignature?: string; workflowId?: string; graph?: WorkflowEvidence; wardrobe?: SwapOutfit; review?: string; direction?: {preserved:string; changed:string; expanded:string}}
   loraReview?: { items: LoraSuggestion[]; status: 'pending' | 'accepted' | 'dismissed' }
   id: number
   /** 以哪一版為基礎；差異就是和它比 */
@@ -1059,6 +1060,106 @@ function generationSlots(r: Recipe): SlotKey[] {
  return inputSlots(backendModel[r.model], r.settings[r.model].mode)
 }
 
+/* ---------- 配方能不能生成：問題清單與一鍵修正 ---------- */
+/** 這份配方排入時會送出的參數，檢查用；圖片只記有沒有放 */
+function draftItem(r: Recipe) {
+  const s = r.settings[r.model]
+  const item: Record<string, unknown> = {
+    baseModel: backendModel[r.model], mode: s.mode, prompt: r.positive, negative: usesNegative(r) ? r.negative : '',
+    width: s.width, height: s.height, steps: s.steps, cfg: s.cfg, denoise: s.denoise, guidance: s.guidance, reference_strength: s.referenceStrength, batch: 1,
+    loras: s.loras.map((l) => ({ name: proposalFile(l), enabled: l.on, strength: l.weight, clipStrength: l.clip })),
+  }
+  if (r.model === 'krea' && s.stage2) item.refinement = { width: s.width, height: s.height, steps: s.steps, denoise: s.denoise }
+  for (const key of generationSlots(r)) if (r.images[key]) item[inputParam(key as InputSlot)] = true
+  if (item.pose) item.poseDenoise = r.images.pose?.strength
+  return item
+}
+
+/** 這份配方現在的問題：level 是 block 的會擋下生成，warn 只是提醒 */
+const recipeIssues = (r: Recipe): Issue[] => checkItem(draftItem(r))
+
+/** 可以一鍵套用的修正 */
+export type FixId = 'to-text' | 'style-as-source' | 'clamp' | 'disable-loras' | 'remove-input'
+
+/** 這個問題可以怎麼修，依建議的先後；沒有可自動處理的做法時是空陣列 */
+function fixesFor(issue: Issue, r: Recipe): FixId[] {
+  switch (issue.code) {
+    case 'input-missing':
+      // 圖生圖缺來源圖時，手上若有給助手看的參考圖，最常見的意思就是拿它當底
+      return issue.params.mode === 'img2img' && r.images.style ? ['style-as-source', 'to-text'] : ['to-text']
+    case 'mode-unsupported':
+      return ['to-text']
+    case 'out-of-range':
+      return String(issue.params.field).startsWith('lora.') ? [] : ['clamp']
+    case 'lora-unsupported':
+      return ['disable-loras']
+    case 'input-unsupported':
+      return ['remove-input']
+    default:
+      return []
+  }
+}
+
+/** 把數值夾回能力表的範圍；寬高再對齊到 16 的倍數 */
+function clampField(r: Recipe, field: string, min: number, max: number) {
+  const s = r.settings[r.model]
+  const key = field.replace(/^refinement\./, '')
+  const integer = capabilities.limits[key]?.integer || capabilities.refinementLimits[key]?.integer
+  const fit = (value: number) => {
+    let next = Math.min(max, Math.max(min, Number.isFinite(value) ? value : min))
+    if (integer) next = Math.round(next)
+    if (key === 'width' || key === 'height') next = Math.max(min, Math.floor(next / 16) * 16)
+    return next
+  }
+  if (key === 'reference_strength') s.referenceStrength = fit(s.referenceStrength)
+  else if (key === 'poseDenoise') { if (r.images.pose) r.images.pose.strength = fit(r.images.pose.strength) }
+  else if (key === 'steps' || key === 'cfg' || key === 'width' || key === 'height' || key === 'denoise' || key === 'guidance') s[key] = fit(s[key])
+}
+
+/** 套用一項修正到配方上 */
+function applyFix(r: Recipe, fix: FixId, issue: Issue) {
+  const s = r.settings[r.model]
+  if (fix === 'to-text') setMode('text', r)
+  else if (fix === 'style-as-source') r.images.source = r.images.style && JSON.parse(JSON.stringify(r.images.style))
+  else if (fix === 'disable-loras') for (const lora of s.loras) lora.on = false
+  else if (fix === 'clamp') clampField(r, String(issue.params.field), issue.params.min as number, issue.params.max as number)
+  else if (fix === 'remove-input') {
+    const param = issue.params.input as string
+    for (const key of ['character', 'source', 'outfit', 'pose'] as InputSlot[]) if (inputParam(key) === param) r.images[key] = null
+  }
+}
+
+/** 某一版實際會用來生成的配方：方案保存的配方，加上這一版的參數（和 adopt 寫進配方的結果相同，但不動對話） */
+function versionRecipe(w: Session, version: PromptVersion): Recipe {
+  const recipe: Recipe = JSON.parse(JSON.stringify(version.plan?.recipe ?? w.recipe))
+  const p = version.params
+  recipe.model = p.model
+  Object.assign(recipe.settings[p.model], { steps: p.steps, cfg: p.cfg, sampler: p.sampler, scheduler: p.scheduler, width: p.width, height: p.height })
+  if (p.loraStack) recipe.settings[p.model].loras = p.loraStack.map((l) => ({ ...l }))
+  for (const lora of recipe.settings[p.model].loras) if (lora.name in p.loras) lora.weight = p.loras[lora.name]
+  recipe.seed = p.seed
+  recipe.positive = version.plan?.recipe.positive ?? joinTags(version.positive)
+  recipe.negative = version.plan?.recipe.negative ?? joinTags(version.negative)
+  return recipe
+}
+
+/**
+ * 在方案卡上套用修正：直接改這一版方案保存的配方與參數，並記下修了什麼。
+ * 會被擋下的方案還沒有產出過成品，所以就地修正不會讓既有的成品對不上版本。
+ */
+function fixPlan(w: Session, version: PromptVersion, fix: FixId, issue: Issue) {
+  if (!version.plan) return
+  const recipe = versionRecipe(w, version)
+  applyFix(recipe, fix, issue)
+  version.plan.recipe = recipe
+  version.params = paramsOf(recipe)
+  ;(version.plan.fixes ??= []).push(fix)
+  // 修了就是要用這一版：改用它，設定列與配方欄才會顯示修正後的狀態。手動改過的內容先記成一版
+  saveManualVersion(w)
+  adopt(w, version.id)
+  w.updatedAt = clock()
+}
+
 const submitting = reactive(new Set<string>())
 async function finishSubmission(w: Session, pending: PendingRound) {
  let ids: string[]
@@ -1085,7 +1186,7 @@ async function queueImages(w:Session,count:number,source:'ai'|'manual',r=w.recip
  if (r.workflowId && !flow && !(source==='ai' && plan)) throw Error('工作流版本已移除，請重新選擇工作流')
  const s=r.settings[r.model],cast=castOf(r)
  if (cast.some(id => !row(id))) throw Error('所選角色已移除，請重新選擇角色')
- const char=await outputOwner(cast)
+ let char=await outputOwner(cast)
  if(!r.positive.trim())throw Error("請填寫 Positive Prompt")
  if(!Number.isInteger(count)||count<1||count>128)throw Error("每輪上限為 128 張")
  const baseModel=backendModel[r.model]
@@ -1102,11 +1203,10 @@ async function queueImages(w:Session,count:number,source:'ai'|'manual',r=w.recip
  }
  // 上傳圖片、排入之前先檢查：缺必要的圖、模型不支援的生成方式或輸入、超出範圍的數值都在這裡擋下。
  // 後端排程用同一套規則再檢查一次（backend/generation_check.py）。
- const draft:any={...base,prompt:r.positive}
- for(const key of generationSlots(r)) if(r.images[key]) draft[inputParam(key as Exclude<SlotKey,'style'>)]=true
- if(draft.pose) draft.poseDenoise=r.images.pose?.strength
- const blocked=blocking(checkItem(draft))
+ const blocked=blocking(recipeIssues(r))
  if(blocked) throw Error(issueText.value(blocked))
+ // 來源圖與角色參考圖要掛在一位角色名下；沒有指定角色時用「自由創作」那一格，和這一輪的產出歸屬相同
+ if(!char && generationSlots(r).some(key=>(key==='source'||key==='character')&&r.images[key])) char=await desk('generalRecord')
  for(const key of generationSlots(r)){const im=r.images[key];if(!im)continue
  const url=im.url||photo(im.seed)||'',ref=url.includes('/api/artworks/')?new URL(url,location.origin).searchParams.get('name'):null
  const id=await desk('slot',{slot:key,id:ref?'':url.split('/').pop()?.split('?')[0],ref,name:im.label,character:char})
@@ -1478,7 +1578,7 @@ function setWorkflow(label: string, recipe: Recipe = ws.value.recipe) {
   if (live) recipe.workflowId = flowModes[label]?.id
   if(live && flowModes[label]){const p=flowModes[label].params;recipe.positive=p.positive||recipe.positive;recipe.negative=p.negative||recipe.negative
    const st=recipe.settings[target.model];for(const k of ['cfg','steps','width','height','sampler','scheduler'] as const)if(p[k])Object.assign(st,{[k]:p[k]})
-   st.loras=p.loras.map((l:any)=>({uid:nextUid(),name:l.name,on:true,weight:l.weight??1,clip:l.clip??1}));st.mode=target.mode
+   st.loras=MODELS[target.model].loraBase?p.loras.map((l:any)=>({uid:nextUid(),name:l.name,on:true,weight:l.weight??1,clip:l.clip??1})):[];st.mode=target.mode
   }
   recipe.model = target.model
   const s = recipe.settings[target.model]
@@ -1528,6 +1628,9 @@ function applySetup(w: Session, setup: SessionSetup) {
       recipe.settings.anima.mode = 'img2img'
       syncWorkflow(recipe)
     }
+  } else if (setup.source !== undefined) {
+    // 其他工作內容：生成方式需要來源圖時，設定視窗也會出現這一格，照視窗裡的選擇寫回（不改生成方式）
+    recipe.images.source = setup.source
   }
   w.kind = setup.kind
   w.assistant = setup.assistant
@@ -1800,6 +1903,18 @@ export function useGenerateStore() {
   return {
     state,
     submitting, recoverSubmission, generationSlots,
+    /** 目前配方的問題清單（會擋下的與只提醒的） */
+    issues: computed(() => recipeIssues(ws.value.recipe)),
+    /** 某一版方案的問題清單 */
+    planIssues: (version: PromptVersion) => recipeIssues(versionRecipe(ws.value, version)),
+    /** 某一版方案實際會用來生成的配方（唯讀，用來顯示生成方式與圖片） */
+    planRecipe: (version: PromptVersion) => versionRecipe(ws.value, version),
+    /** 這個問題可以一鍵怎麼修 */
+    fixesFor: (issue: Issue, version?: PromptVersion) => fixesFor(issue, version ? versionRecipe(ws.value, version) : ws.value.recipe),
+    /** 在目前的配方上套用修正 */
+    applyFix: (fix: FixId, issue: Issue) => applyFix(ws.value.recipe, fix, issue),
+    /** 在方案卡上套用修正 */
+    fixPlan: (version: PromptVersion, fix: FixId, issue: Issue) => fixPlan(ws.value, version, fix, issue),
     reviewRound: (w: Session, r: Round, note: string) => send(w,note,{reviewOnly:true,feedback:{round:r,reasons:[],note}}),
     /** 目前在編輯的那一份（進行中的對話或草稿） */
     ws,

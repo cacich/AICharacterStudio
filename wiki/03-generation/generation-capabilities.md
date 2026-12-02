@@ -10,7 +10,7 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 
 ## 入口
 
-沒有獨立的畫面。在[圖片生成](generation.md)按下生成（方案卡或[手動配方](manual-recipe.md)）時執行：有問題就不排入，左下角顯示原因。
+沒有獨立的畫面。[圖片生成](generation.md)的方案卡與[手動配方](manual-recipe.md)會即時列出目前還不能生成的原因與一鍵修正，生成按鈕停用到問題排除為止。按下生成時再檢查一次，後端排程時也檢查；這兩處擋下時，左下角顯示原因。
 
 ## 能力表
 
@@ -45,7 +45,19 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 | `refinement-ignored` | 不會 | 模型沒有第二階段，設定不會生效 |
 | `negative-ignored` | 不會 | 這個配方下負向提示詞不會生效 |
 
-不會擋下的項目記在任務紀錄的 `warnings`，介面目前還沒有顯示。
+不會擋下的項目記在任務紀錄的 `warnings`，方案卡與手動配方把它們列在「注意」底下。
+
+### 一鍵修正
+
+| 問題 | 可以套用的修正 |
+| --- | --- |
+| `input-missing`（圖生圖缺來源圖，且放了風格參考） | 用參考圖當來源圖、改成文生圖 |
+| `input-missing`（其他情況）、`mode-unsupported` | 改成文生圖 |
+| `out-of-range`（LoRA 強度以外的欄位） | 調整到範圍內；寬高另外對齊到 16 的倍數 |
+| `lora-unsupported` | 停用所有 LoRA |
+| `input-unsupported` | 移除這張圖 |
+
+規則在 [generateStore.ts](../../desktop/ui/src/data/generateStore.ts) 的 `fixesFor()` 與 `applyFix()`。手動配方直接改目前的配方；方案卡呼叫 `fixPlan()`，改的是那一版方案保存的配方與參數，記在 `plan.fixes`，並改用那一版。會被擋下的方案還沒有產出過成品，所以就地修正不會讓既有成品對不上版本。
 
 後端在這之後還有要查資料庫或檔案才能判斷的檢查，寫在 [studio.py](../../backend/studio.py) 的 `generation_references()` 與排程流程：
 
@@ -61,9 +73,10 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 
 ## 檢查在哪裡執行
 
-1. **前端排入前**：[generateStore.ts](../../desktop/ui/src/data/generateStore.ts) 的 `queueImages()` 在上傳圖片與呼叫 `queueRound` 之前檢查，有會擋下的問題就不送出。訊息依介面語言顯示，文字在 [generationIssues.ts](../../desktop/ui/src/i18n/sections/generationIssues.ts)。
-2. **後端排程**：`generation_references()` 一開始用同一套規則再檢查一次，接著做查資料庫與檔案的檢查。訊息是繁體中文。
-3. **worker 開跑前**：worker 會再呼叫一次 `generation_references()`，所以排入後才被刪除的圖或 LoRA 會在這裡被擋下。
+1. **畫面上即時顯示**：`recipeIssues()` 把配方轉成檢查用的參數後交給檢查函式，手動配方看目前的配方（`gen.issues`），方案卡看那一版實際會用的配方（`gen.planIssues(version)`）。
+2. **前端排入前**：[generateStore.ts](../../desktop/ui/src/data/generateStore.ts) 的 `queueImages()` 在上傳圖片與呼叫 `queueRound` 之前再檢查一次，有會擋下的問題就不送出。訊息依介面語言顯示，文字在 [generationIssues.ts](../../desktop/ui/src/i18n/sections/generationIssues.ts)，畫面上的標題、圖片角色與修正名稱在 [generationRoles.ts](../../desktop/ui/src/i18n/sections/generationRoles.ts)。
+3. **後端排程**：`generation_references()` 一開始用同一套規則再檢查一次，接著做查資料庫與檔案的檢查。訊息是繁體中文。
+4. **worker 開跑前**：worker 會再呼叫一次 `generation_references()`，所以排入後才被刪除的圖或 LoRA 會在這裡被擋下。
 
 ## 新增模型或生成方式
 
@@ -78,6 +91,8 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 1. 手寫的請求得到預期的問題代碼。
 2. 對所有模型、生成方式、圖片輸入、LoRA、第二階段、負向提示詞與一組超出範圍數值的組合，前端與後端的實作回傳完全相同的問題清單。前端的實作由 [generation-check-cli.mjs](../../desktop/ui/scripts/generation-check-cli.mjs) 單獨轉成 JavaScript 執行，需要先在 `desktop/ui` 執行過 `npm ci`。
 3. 在暫存工作區實際呼叫排程：沒有會擋下的問題時一定排得進去，有的話一定被擋下，而且訊息與檢查函式的說明相同。
+
+[test-generation-roles.py](../../scripts/test-generation-roles.py) 從介面操作驗證問題清單、一鍵修正、圖片角色的標示、設定列與設定視窗，以及沒有選角色時用來源圖也能排入；設 `STUDIO_ROLES_SCREENSHOTS` 可保留各狀態的截圖。
 
 [test-generation-inputs.py](../../scripts/test-generation-inputs.py) 則從介面操作驗證缺圖、遮罩、數值範圍、未知的生成方式與 LoRA、找不到的圖與工作流，以及一輪多張時指出是第幾張。
 
