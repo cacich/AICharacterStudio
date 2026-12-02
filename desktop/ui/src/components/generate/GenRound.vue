@@ -7,6 +7,7 @@ import { REASONS, useGenerateStore, type Round, type RoundImage } from '../../da
 import { fail } from '../../data/production'
 import { text as intentText } from '../../i18n/sections/generationIntents'
 import { text, type ReasonKey } from '../../i18n/sections/generate'
+import { text as extraText } from '../../i18n/sections/generateExtra'
 import { artwork } from '../refs/art'
 import { genUi, notify } from './genUi'
 import GenProgress from './GenProgress.vue'
@@ -67,7 +68,7 @@ function sendFeedback() {
 /** 「一起檢視這一輪」：檢視要求填進輸入框，附帶這一輪；按送出才請 AI 檢視 */
 function reviewRound() {
   genUi.compose = {
-    text: '請比較這一輪與方案的參考圖、實際執行設定，分析結果與問題。',
+    text: extraText.value.round.reviewRequest,
     context: { label: t.value.compose.review(props.round.no), options: { reviewOnly: true, feedback: { round: props.round, reasons: [], note: '' } } },
   }
 }
@@ -101,7 +102,7 @@ async function tune(closer: boolean) {
       <b v-else class="ground__ver is-manual">{{ t.round.manual }}</b>
       <span>{{ t.round.images(round.images.length) }}</span>
       <span>{{ round.width }} × {{ round.height }}</span>
-      <button v-if="live && (doneCount || failures.length)" class="btn" type="button" @click="reviewRound"><span>一起檢視這一輪</span></button>
+      <button v-if="live && (doneCount || failures.length)" class="btn" type="button" @click="reviewRound"><span>{{ extraText.round.review }}</span></button>
       <span v-if="canTune && doneCount" class="ground__tune" role="group" :aria-label="intentText.tune.hint" :title="intentText.tune.hint">
         <button class="btn" type="button" :disabled="tuning" @click="tune(true)"><span>{{ intentText.tune.closer }}</span></button>
         <button class="btn" type="button" :disabled="tuning" @click="tune(false)"><span>{{ intentText.tune.further }}</span></button>

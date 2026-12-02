@@ -14,6 +14,7 @@ import { desk, row, owner, photo, fail } from './production'
 import { computed, nextTick, reactive, watchEffect } from 'vue'
 import { usePersisted } from '../composables/usePersisted'
 import { text, type BuilderKey, type ReasonKey, type ReferencePreset, type TaskKind } from '../i18n/sections/generate'
+import { text as extraText } from '../i18n/sections/generateExtra'
 import { handoff, type GenerateDraft } from './handoff'
 import { characterLoraStack, useCharactersStore, type Character } from './charactersStore'
 import { useLorasStore } from './lorasStore'
@@ -995,13 +996,13 @@ function confirmLoras(w: Session, version: PromptVersion) {
     const recipe = version.plan?.recipe ?? w.recipe
     // 確認時再驗一次：提出建議之後檔案可能被移除或改了範圍，這時不能只套用一部分
     const { items, dropped } = validatedSuggestions(review.items, recipe.model)
-    if (dropped) throw Error('LoRA 建議裡有檔案已不相容或被移除，請重新要求調整。')
+    if (dropped) throw Error(extraText.value.store.loraIncompatible)
     const settings = recipe.settings[recipe.model]
     for (const item of items) {
       const prior = version.params.loraStack?.find(l => proposalFile(l) === item.file)
       const now = settings.loras.find(l => proposalFile(l) === item.file)
       if (prior?.weight !== now?.weight || prior?.clip !== now?.clip || prior?.on !== now?.on)
-        throw Error('此 LoRA 的配方已變更，請重新要求調整。')
+        throw Error(extraText.value.store.loraRecipeChanged)
     }
     for (const item of items) {
       const existing = settings.loras.find(l => proposalFile(l) === item.file)
@@ -1247,16 +1248,16 @@ async function queueImages(w:Session,count:number,source:'ai'|'manual',r=w.recip
  const plan = versionOf(w, version)?.plan
  if (source !== 'ai' || !plan) syncCharacterLora(r)
  const flow=r.workflowId ? Object.values(flowModes).find(f=>f.id===r.workflowId) : flowModes[r.workflow]
- if (r.workflowId && !flow && !(source==='ai' && plan)) throw Error('工作流版本已移除，請重新選擇工作流')
+ if (r.workflowId && !flow && !(source==='ai' && plan)) throw Error(extraText.value.store.workflowRemoved)
  const s=r.settings[r.model],cast=castOf(r)
- if (cast.some(id => !row(id))) throw Error('所選角色已移除，請重新選擇角色')
+ if (cast.some(id => !row(id))) throw Error(extraText.value.store.characterRemoved)
  let char=await outputOwner(cast)
- if(!r.positive.trim())throw Error("請填寫 Positive Prompt")
- if(!Number.isInteger(count)||count<1||count>128)throw Error("每輪上限為 128 張")
+ if(!r.positive.trim())throw Error(extraText.value.store.positiveRequired)
+ if(!Number.isInteger(count)||count<1||count>128)throw Error(extraText.value.store.roundLimit)
  const baseModel=backendModel[r.model]
  const base:any={baseModel,mode:s.mode,width:s.width,height:s.height,steps:s.steps,cfg:s.cfg,sampler:s.sampler,scheduler:s.scheduler,negative:usesNegative(r)?r.negative:'',denoise:s.denoise,guidance:s.guidance,reference_strength:s.referenceStrength,workflowId:flow?.id,workflowLabel:r.workflow,batch:1}
  if(source==='ai' && plan){
-   if (plan.graph?.error || (plan.workflowId && !plan.graph?.sha256)) throw Error('無法確認此方案的工作流版本，請重新取得方案。')
+   if (plan.graph?.error || (plan.workflowId && !plan.graph?.sha256)) throw Error(extraText.value.store.planWorkflowUnknown)
    base.workflowId=plan.workflowId;base.planWorkflowHash=plan.graph?.sha256;base.frozenPlan=true
  }
  if(r.model==='krea'&&s.stage2)base.refinement={width:s.width,height:s.height,steps:s.steps,denoise:s.denoise}
@@ -1393,12 +1394,12 @@ function imageInput(im: SlotImage | null | undefined, label: string) {
 
 async function generatePlan(w: Session, v: PromptVersion, count: number, review='') {
   if (submitting.has(w.id)) return
-  if (!Number.isInteger(count) || count<1 || count>128) throw Error('每輪可生成 1 至 128 張')
-  if (v.loraReview?.status === 'pending') throw Error('請先在方案卡確認或略過 LoRA 建議。')
+  if (!Number.isInteger(count) || count<1 || count>128) throw Error(extraText.value.store.roundRange)
+  if (v.loraReview?.status === 'pending') throw Error(extraText.value.store.loraPending)
   submitting.add(w.id)
   try {
     if (w.pendingRound) {
-      if (w.pendingRound.round.version !== v.id || w.pendingRound.items.length !== count) throw Error('上一輪送出狀態尚未確認，請重新整理以同步任務。')
+      if (w.pendingRound.round.version !== v.id || w.pendingRound.items.length !== count) throw Error(extraText.value.store.pendingRound)
       await finishSubmission(w,w.pendingRound)
       return
     }
@@ -1467,17 +1468,17 @@ function send(w: Session, message: string, options: SendOptions = {}) {
        }
        if (command) {
          if (!prior) {
-           w.items.push({id:itemId++,kind:'ai',assistant:cfg.id,text:'目前還沒有生成方案。請先告訴我想畫什麼，或請我依目前配方建立方案。',version:null})
+           w.items.push({id:itemId++,kind:'ai',assistant:cfg.id,text:extraText.value.store.noPlan,version:null})
          } else if (w.awaitingChoice) {
-           w.items.push({id:itemId++,kind:'ai',assistant:cfg.id,text:'請先指定剛才討論的方案，或直接使用方案卡的生成按鈕。',version:null})
+           w.items.push({id:itemId++,kind:'ai',assistant:cfg.id,text:extraText.value.store.pickPlan,version:null})
          } else if (prior.id !== w.current && (prior.plan?.baseSignature !== baseSignature || (w.current !== null && w.current > prior.id))) {
-           w.items.push({id:itemId++,kind:'ai',assistant:cfg.id,text:'目前配方和最近的方案版本不同，請點選要使用的方案卡生成。',version:null})
+           w.items.push({id:itemId++,kind:'ai',assistant:cfg.id,text:extraText.value.store.recipeDiffers,version:null})
          } else {
            await generatePlan(w,prior,command.count,command.review)
          }
          return
        }
-       if(!cfg.connected)throw Error("請先在助手設定測試並儲存連線")
+       if(!cfg.connected)throw Error(extraText.value.store.assistantNotConnected)
        const images = [
          ...(!swapRecipe ? request.attach.filter(im=>im.annotated).map(im=>imageInput(im,im.label)) : []),
          imageInput(request.styleRef,'風格／參考原圖'), imageInput(request.poseRef,'姿勢參考'),
@@ -1495,12 +1496,12 @@ function send(w: Session, message: string, options: SendOptions = {}) {
        const libraryOutfit = options.swapOutfit === 'gallery' && options.galleryOutfit
          ? imageInput(options.galleryOutfit, '服裝庫參考 · ' + options.galleryOutfit.label) : null
        if (swapRecipe) {
-         if (!original || images[0]?.ref !== original.id) throw Error('找不到帶入的參考原圖，請重新帶入圖片。')
+         if (!original || images[0]?.ref !== original.id) throw Error(extraText.value.store.referenceMissing)
          images.splice(1)
          const portrait = request.character && photo(request.character.art)
          if (portrait?.startsWith('/files/')) images.push({id:portrait.slice(7),label:'角色肖像'})
          if (options.swapOutfit === 'gallery') {
-           if (!libraryOutfit?.id) throw Error('請從服裝庫重新選擇服裝參考圖。')
+           if (!libraryOutfit?.id) throw Error(extraText.value.store.outfitMissing)
            images.push(libraryOutfit)
          }
          for (const attachment of request.attach) {
@@ -1553,10 +1554,10 @@ function send(w: Session, message: string, options: SendOptions = {}) {
          w.items.push({id:itemId++,kind:'ai',assistant:cfg.id,text:reply.note,version:null})
          return
        }
-       if (swapRecipe && (reply.builtin || (reply.workflowId && reply.workflowId!==workflowId))) throw Error('換角方案不可自行更換工作流，請另行指定。')
+       if (swapRecipe && (reply.builtin || (reply.workflowId && reply.workflowId!==workflowId))) throw Error(extraText.value.store.swapWorkflowLocked)
        if (reply.builtin) {
          const [model,mode]=String(reply.builtin).split(':') as [ModelId,GenMode]
-         if (!MODELS[model]?.modes.includes(mode)) throw Error('無法採用指定的內建模式')
+         if (!MODELS[model]?.modes.includes(mode)) throw Error(extraText.value.store.builtinModeUnavailable)
          recipe.workflow=''
          delete recipe.workflowId
          recipe.model=model
@@ -1567,7 +1568,7 @@ function send(w: Session, message: string, options: SendOptions = {}) {
        if (reply.reissued) notes.push({code:'reissued'})
        if (reply.workflowId && reply.workflowId !== workflowId) {
          const label = Object.keys(flowModes).find(name=>flowModes[name].id===reply.workflowId)
-         if (!label) throw Error('方案指定的工作流已無法使用')
+         if (!label) throw Error(extraText.value.store.planWorkflowUnavailable)
          setWorkflow(label,recipe)
          workflowId=reply.workflowId
          // 換工作流會連 LoRA 清單與採樣設定一起換成範本的值，讓使用者知道
@@ -2097,7 +2098,13 @@ export function useGenerateStore() {
     assistantOf,
 
     setModel: (id: ModelId) => setModel(id),
-    setMode: (mode: GenMode) => setMode(mode),
+    /** 使用者自己切換生成方式；新的方式和先前選的用途對不上時，用途就不再成立，拿掉它 */
+    setMode(mode: GenMode) {
+      const recipe = ws.value.recipe
+      setMode(mode)
+      const onImage = mode === 'img2img' || mode === 'inpaint'
+      if (recipe.intent === 'on-image' ? !onImage : recipe.intent && recipe.intent !== 'edit' && onImage) delete recipe.intent
+    },
     setWorkflow: (label: string) => setWorkflow(label),
     addLora: (name: string, weight: number, clip: number) => addLora(name, weight, clip),
     removeLora(uidToRemove: number) {

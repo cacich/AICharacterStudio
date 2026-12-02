@@ -108,7 +108,7 @@ Vue 啟動、共用樣式、根視圖與型別。
 
 ## `desktop/ui/src/i18n/sections/`
 
-[characters.ts](../../desktop/ui/src/i18n/sections/characters.ts)、[connection.ts](../../desktop/ui/src/i18n/sections/connection.ts)（斷線橫條與連線指示）、[empty.ts](../../desktop/ui/src/i18n/sections/empty.ts)（各清單的空狀態）、[gallery.ts](../../desktop/ui/src/i18n/sections/gallery.ts)（動作一覽與服飾一覽）、[generate.ts](../../desktop/ui/src/i18n/sections/generate.ts)、[nav.ts](../../desktop/ui/src/i18n/sections/nav.ts)（返回來源、切換工作區、任務捷徑、離開訓練工作台的確認）、[snapshot.ts](../../desktop/ui/src/i18n/sections/snapshot.ts)、[workflows.ts](../../desktop/ui/src/i18n/sections/workflows.ts)。
+[characters.ts](../../desktop/ui/src/i18n/sections/characters.ts)、[connection.ts](../../desktop/ui/src/i18n/sections/connection.ts)（斷線橫條與連線指示）、[empty.ts](../../desktop/ui/src/i18n/sections/empty.ts)（各清單的空狀態）、[gallery.ts](../../desktop/ui/src/i18n/sections/gallery.ts)（動作一覽與服飾一覽）、[generate.ts](../../desktop/ui/src/i18n/sections/generate.ts)、[generateExtra.ts](../../desktop/ui/src/i18n/sections/generateExtra.ts)（方案卡、LoRA 建議、輪次、附件、手動配方、助手登入與資料層的錯誤訊息）、[generationIssues.ts](../../desktop/ui/src/i18n/sections/generationIssues.ts)（生成前檢查的訊息、生成方式與圖片格名稱）、[generationRoles.ts](../../desktop/ui/src/i18n/sections/generationRoles.ts)（圖片用途標示與一鍵修正）、[generationIntents.ts](../../desktop/ui/src/i18n/sections/generationIntents.ts)（用途、保真度、預設提示詞、重現原圖）、[genManualChecks.ts](../../desktop/ui/src/i18n/sections/genManualChecks.ts)、[genSetupRoles.ts](../../desktop/ui/src/i18n/sections/genSetupRoles.ts)、[nav.ts](../../desktop/ui/src/i18n/sections/nav.ts)（返回來源、切換工作區、任務捷徑、離開訓練工作台的確認）、[snapshot.ts](../../desktop/ui/src/i18n/sections/snapshot.ts)、[workflows.ts](../../desktop/ui/src/i18n/sections/workflows.ts)。
 
 ## `desktop/ui/src/shared/`
 

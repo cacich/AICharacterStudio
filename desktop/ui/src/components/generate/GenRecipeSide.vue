@@ -3,6 +3,8 @@ import GenProgress from './GenProgress.vue'
 import { computed, ref, watch } from 'vue'
 import { diffTags, useGenerateStore, type PromptVersion } from '../../data/generateStore'
 import { text } from '../../i18n/sections/generate'
+import { text as extraText } from '../../i18n/sections/generateExtra'
+import { text as characterText } from '../../i18n/sections/characters'
 import { artwork } from '../refs/art'
 import { genUi, notify } from './genUi'
 import { errorText, showError } from '../../data/errorDetails'
@@ -101,9 +103,9 @@ const latestFailed = computed(() => rounds.value[0]?.images.filter(image =>
         </p>
 
         <div class="gside__prompt" :class="{ 'is-empty': !shown.positive }">
-          <p v-if="!viewed && gen.character.value?.bodyPromptPosition === 'front' && gen.character.value.appearance.body"><small>身材比例 · 提示詞前段</small>{{ gen.character.value.appearance.body }}</p>
+          <p v-if="!viewed && gen.character.value?.bodyPromptPosition === 'front' && gen.character.value.appearance.body"><small>{{ characterText.file.appearance.body }} · {{ extraText.recipe.bodyFront }}</small>{{ gen.character.value.appearance.body }}</p>
           <p>{{ shown.positive || t.side.empty }}</p>
-          <p v-if="!viewed && gen.character.value?.bodyPromptPosition !== 'front' && gen.character.value?.appearance.body"><small>身材比例</small>{{ gen.character.value.appearance.body }}</p>
+          <p v-if="!viewed && gen.character.value?.bodyPromptPosition !== 'front' && gen.character.value?.appearance.body"><small>{{ characterText.file.appearance.body }}</small>{{ gen.character.value.appearance.body }}</p>
           <p v-if="shown.usesNegative && shown.negative" class="is-neg"><small>Negative</small>{{ shown.negative }}</p>
         </div>
       </section>

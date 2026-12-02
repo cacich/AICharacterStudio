@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { motionMs } from '../../composables/motion'
 import { useGenerateStore } from '../../data/generateStore'
 import { text } from '../../i18n/sections/generate'
+import { text as extraText } from '../../i18n/sections/generateExtra'
 import { artwork } from '../refs/art'
 import { genUi } from './genUi'
 
@@ -51,7 +52,7 @@ const duration = computed(() => motionMs('base'))
 <template>
   <Teleport to="body">
     <OutputViewer v-if="hasOriginal && genUi.lightbox" dim-background :images="originals" :id="genUi.lightbox"
-      :save-annotation="props.saveAnnotation" :save-label="props.saveAnnotation ? '加入對話草稿' : undefined"
+      :save-annotation="props.saveAnnotation" :save-label="props.saveAnnotation ? extraText.attachments.saveToDraft : undefined"
       @close="genUi.lightbox = null" @select="genUi.lightbox = $event" />
   </Teleport>
   <Transition name="glight" :duration="duration">

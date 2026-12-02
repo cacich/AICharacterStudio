@@ -14,6 +14,8 @@ import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/generate'
 import { issueText, text as issueWords } from '../../i18n/sections/generationIssues'
 import { text as roleText } from '../../i18n/sections/generationRoles'
+import { text as extraText } from '../../i18n/sections/generateExtra'
+import { text as characterText } from '../../i18n/sections/characters'
 import { text as checkText } from '../../i18n/sections/genManualChecks'
 import { artwork } from '../refs/art'
 import { useCharactersStore } from '../../data/charactersStore'
@@ -57,7 +59,7 @@ function changeMember(index: number) {
     setCast(ids)
   })
 }
-const workflowOptions = computed(() => gen.workflows.value.map((label) => ({ value: label, label:label||'內建配方', hint: MODELS[modelOfWorkflow(label, recipe.value).model].name.split(' ')[0] })))
+const workflowOptions = computed(() => gen.workflows.value.map((label) => ({ value: label, label:label||extraText.value.manual.builtin, hint: MODELS[modelOfWorkflow(label, recipe.value).model].name.split(' ')[0] })))
 
 /* ---------- 提示詞 ---------- */
 const negativeOpen = ref(true)
@@ -330,7 +332,7 @@ const drawerMs = computed(() => motionMs('slide'))
           <span>Positive</span>
           <textarea v-model="recipe.positive" class="gen-area gman__positive" rows="6" spellcheck="false" />
         </label>
-        <p v-if="cast.length === 1 && gen.character.value?.appearance.body" class="gen-field"><span>{{ gen.character.value.bodyPromptPosition === 'front' ? '身材比例 · 生成時放在提示詞前段' : '身材比例 · 生成時套用' }}</span>{{ gen.character.value.appearance.body }}</p>
+        <p v-if="cast.length === 1 && gen.character.value?.appearance.body" class="gen-field"><span>{{ gen.character.value.bodyPromptPosition === 'front' ? characterText.file.appearance.body + ' · ' + extraText.manual.bodyFront : characterText.file.appearance.body + ' · ' + extraText.manual.bodyApplied }}</span>{{ gen.character.value.appearance.body }}</p>
 
         <div v-if="gen.usesNegative.value" class="gman__neg" :class="{ 'is-open': negativeOpen }">
           <button class="gman__fold" type="button" :aria-expanded="negativeOpen" @click="negativeOpen = !negativeOpen">
@@ -346,7 +348,7 @@ const drawerMs = computed(() => motionMs('slide'))
       <!-- 圖片素材：送進生成的圖片格依模型與模式出現；其他格裡的圖只給助手看 -->
       <section v-if="gen.slots.value.length || observed.length" class="gen-sec">
         <h3 class="gen-h">{{ t.manual.images }}</h3>
-        <button v-if="live && s.mode==='inpaint' && recipe.images.source?.url" type="button" class="btn" @click="maskOpen=true">繪製遮罩</button>
+        <button v-if="live && s.mode==='inpaint' && recipe.images.source?.url" type="button" class="btn" @click="maskOpen=true">{{ extraText.manual.drawMask }}</button>
         <Teleport to="body"><MaskEditor v-if="maskOpen && recipe.images.source" :image="recipe.images.source" @close="maskOpen=false" @save="image=>{recipe.images.source=image;maskOpen=false}" /></Teleport>
         <div v-if="gen.slots.value.length" class="gman__slots">
           <div v-for="key in gen.slots.value" :key="key" class="gman__slot" :class="{ 'is-missing': missingSlots.has(key) }">

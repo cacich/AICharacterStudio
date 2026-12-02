@@ -5,6 +5,7 @@ import type { ChatItem, Intent, SlotImage } from '../../data/generateStore'
 import { genPrefs, useGenerateStore } from '../../data/generateStore'
 import GenLightbox from './GenLightbox.vue'
 import { text } from '../../i18n/sections/generate'
+import { text as extraText } from '../../i18n/sections/generateExtra'
 import { live as workstation } from '../../data/workstation'
 import GenMessageAttachments from './GenMessageAttachments.vue'
 import GenAssistantPick from './GenAssistantPick.vue'
@@ -64,9 +65,9 @@ const remix = ref<InstanceType<typeof GenRemixTools>>()
 const attach = ref<SlotImage[]>([])
 const deepReview = ref(false)
 async function appendAnnotation(file: File) {
-  if (attach.value.length >= maxChatAttachments) throw Error('附件已滿，請先移除一張草稿圖片。')
+  if (attach.value.length >= maxChatAttachments) throw Error(extraText.value.attachments.full)
   const image = await uploadChatImage(file, file.name)
-  if (attach.value.length >= maxChatAttachments) throw Error('附件已滿，請先移除一張草稿圖片。')
+  if (attach.value.length >= maxChatAttachments) throw Error(extraText.value.attachments.full)
   attach.value.push({ ...image, annotated: true })
 }
 const scroller = ref<HTMLElement>()
@@ -178,7 +179,7 @@ onMounted(async () => {
     <div ref="scroller" class="gchat__scroll gen-scroll" :class="{ 'is-live': live }" role="log" aria-live="polite">
       <template v-for="item in ws.items" :key="item.id">
         <div v-if="item.kind === 'user'" class="gmsg gmsg--user">
-          <GenMessageAttachments v-if="item.attach?.length" :attachments="item.attach" :annotate="appendAnnotation" save-label="加入對話草稿" />
+          <GenMessageAttachments v-if="item.attach?.length" :attachments="item.attach" :annotate="appendAnnotation" :save-label="extraText.attachments.saveToDraft" />
           <div v-if="item.text || item.target || item.chips.length" class="gmsg__bubble">
             <p v-if="item.target" class="gmsg__target">{{ item.target }}</p>
             <p v-if="item.chips.length" class="gmsg__chips"><span v-for="chip in item.chips" :key="chip">{{ chip }}</span></p>

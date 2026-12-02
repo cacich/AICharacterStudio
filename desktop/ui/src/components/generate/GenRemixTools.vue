@@ -7,6 +7,7 @@ import { useCharactersStore } from '../../data/charactersStore'
 import { gallerySlot, type Recipe, type SlotImage, type SwapOutfit } from '../../data/generateStore'
 import { live as workstation } from '../../data/workstation'
 import { text, type ReferencePreset } from '../../i18n/sections/generate'
+import { text as extraText } from '../../i18n/sections/generateExtra'
 import GenCharacterPicker from './GenCharacterPicker.vue'
 
 /**
@@ -168,7 +169,7 @@ defineExpose({ take, replaced, openSwap, prepareDiscussion })
             <img v-if="selectedOutfit" :src="selectedOutfit.url" alt="" />
             {{ selectedOutfit?.label || t.swap.gallery }}
           </button>
-          <p v-if="swapOutfit === 'gallery' && outfitWouldOverflow" role="status">附件已滿，請先移除一張草稿圖片。</p>
+          <p v-if="swapOutfit === 'gallery' && outfitWouldOverflow" role="status">{{ extraText.attachments.full }}</p>
         </fieldset>
       </div>
       <footer>

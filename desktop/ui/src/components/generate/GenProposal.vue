@@ -4,6 +4,8 @@ import { useCharactersStore } from '../../data/charactersStore'
 import { diffTags, joinTags, MODELS, useGenerateStore, type FixId, type ParamChange, type PromptVersion, type SlotKey } from '../../data/generateStore'
 import { text } from '../../i18n/sections/generate'
 import { text as roleText } from '../../i18n/sections/generationRoles'
+import { text as extraText } from '../../i18n/sections/generateExtra'
+import { text as characterText } from '../../i18n/sections/characters'
 import { text as intentText } from '../../i18n/sections/generationIntents'
 import { issueText, text as issueLabels } from '../../i18n/sections/generationIssues'
 import type { Issue } from '../../shared/generationCheck'
@@ -119,14 +121,14 @@ function adopt() {
   <article class="gprop" :class="{ 'is-current': isCurrent }">
     <header class="gprop__head">
       <b class="gprop__v"><span>v{{ version.id }}</span></b>
-      <h4>{{ plan ? '生成方案' : t.proposal.title }}</h4>
+      <h4>{{ plan ? extraText.plan.title : t.proposal.title }}</h4>
       <small>{{ base ? t.proposal.versus(base.id) : t.proposal.first }}</small>
       <em v-if="isCurrent">{{ t.proposal.current }}</em>
     </header>
     <dl v-if="plan?.direction" class="gprop__direction">
-      <dt>沿用的風格</dt><dd><AssistantMarkdown :text="plan.direction.preserved" /></dd>
-      <dt>依你要求改動</dt><dd><AssistantMarkdown :text="plan.direction.changed" /></dd>
-      <dt>AI 自主補足</dt><dd><AssistantMarkdown :text="plan.direction.expanded" /></dd>
+      <dt>{{ extraText.plan.direction.preserved }}</dt><dd><AssistantMarkdown :text="plan.direction.preserved" /></dd>
+      <dt>{{ extraText.plan.direction.changed }}</dt><dd><AssistantMarkdown :text="plan.direction.changed" /></dd>
+      <dt>{{ extraText.plan.direction.expanded }}</dt><dd><AssistantMarkdown :text="plan.direction.expanded" /></dd>
     </dl>
     <div v-if="issues.length" :id="issuesId" class="gprop__issues" role="status">
       <section v-for="group in issueGroups" :key="group.kind" class="gprop__issue-group" :class="`is-${group.kind}`">
@@ -142,7 +144,7 @@ function adopt() {
       </section>
     </div>
     <p v-if="fixedNote" class="gprop__fixed">{{ fixedNote }}</p>
-    <div class="gprop__actions" aria-label="生成張數">
+    <div class="gprop__actions" :aria-label="extraText.plan.count">
       <button class="btn btn--solid" type="button" :disabled="cannotGenerate" :aria-describedby="blocks.length ? issuesId : undefined" @click="$event.detail < 2 && gen.generate(version.id, 1)">
         <span>{{ t.proposal.one }}</span>
       </button>
@@ -156,13 +158,13 @@ function adopt() {
 
     <section class="gprop__summary">
       <button v-if="plan?.recipe.images.style?.url" class="gprop__reference" type="button" data-image-zoom
-        :aria-label="`放大檢視參考圖 · ${plan.recipe.images.style.label}`">
-        <img :src="plan.recipe.images.style.url" :alt="plan.recipe.images.style.label || '本方案參考原圖'" />
+        :aria-label="extraText.plan.zoomReference(plan.recipe.images.style.label)">
+        <img :src="plan.recipe.images.style.url" :alt="plan.recipe.images.style.label || extraText.plan.referenceAlt" />
       </button>
       <div>
         <template v-if="plan">
           <b>{{ plan.recipe.workflow || plan.recipe.model }} · {{ version.params.width }} × {{ version.params.height }}</b>
-          <p>{{ version.params.steps }} 步 · CFG {{ version.params.cfg }} · {{ version.params.sampler }} / {{ version.params.scheduler }} · Seed {{ version.params.seed === -1 ? t.common.random : version.params.seed }}</p>
+          <p>{{ version.params.steps }} {{ extraText.plan.steps }} · CFG {{ version.params.cfg }} · {{ version.params.sampler }} / {{ version.params.scheduler }} · Seed {{ version.params.seed === -1 ? t.common.random : version.params.seed }}</p>
         </template>
         <div class="gprop__how">
           <h5>{{ roleText.how }}</h5>
@@ -211,17 +213,17 @@ function adopt() {
           </ul>
         </div>
         <template v-if="plan">
-        <p v-for="(input,index) in plan.graph?.inputs" :key="input.node">LoadImage #{{ input.node }} · {{ imageSlots[index] ? plan.recipe.images[imageSlots[index]]?.label : input.image || '工作流預設' }} · {{ input.toSamplers.length ? '連到採樣節點 ' + input.toSamplers.join('、') : '未追蹤到通往成品的採樣節點' }}</p>
+        <p v-for="(input,index) in plan.graph?.inputs" :key="input.node">LoadImage #{{ input.node }} · {{ imageSlots[index] ? plan.recipe.images[imageSlots[index]]?.label : input.image || extraText.plan.workflowDefault }} · {{ input.toSamplers.length ? extraText.plan.toSamplers(input.toSamplers) : extraText.plan.noSampler }}</p>
         <p v-if="plan.graph?.error">{{ plan.graph.error }}</p>
-        <p v-if="version.characterId">角色 · {{ characters.find(version.characterId)?.name || version.characterId }}</p>
-        <p v-if="plan.wardrobe">服裝 · {{ t.swap[plan.wardrobe] }}<template v-if="plan.wardrobe === 'gallery'"> · {{ plan.recipe.images.outfit?.label }}</template></p>
-        <p v-if="Object.keys(version.params.loras).length">LoRA · {{ Object.entries(version.params.loras).map(([key,value])=>key+' '+value).join('、') }}</p>
+        <p v-if="version.characterId">{{ t.brief.character }} · {{ characters.find(version.characterId)?.name || version.characterId }}</p>
+        <p v-if="plan.wardrobe">{{ t.swap.outfit }} · {{ t.swap[plan.wardrobe] }}<template v-if="plan.wardrobe === 'gallery'"> · {{ plan.recipe.images.outfit?.label }}</template></p>
+        <p v-if="Object.keys(version.params.loras).length">LoRA · {{ Object.entries(version.params.loras).map(([key,value])=>key+' '+value).join(issueLabels.separator) }}</p>
         </template>
       </div>
     </section>
     <component :is="plan?.direction ? 'details' : 'div'" class="gprop__block">
       <template v-if="plan?.direction">
-        <summary>查看完整提示詞</summary>
+        <summary>{{ extraText.plan.fullPrompt }}</summary>
         <h5>Positive</h5><p class="gprop__prompt">{{ plan.recipe.positive }}</p>
         <template v-if="version.usesNegative"><h5>Negative</h5><p class="gprop__prompt">{{ plan.recipe.negative }}</p></template>
       </template>
@@ -260,19 +262,19 @@ function adopt() {
       </ul>
     </section>
 
-    <section v-if="version.loraReview" class="gprop__block" aria-label="LoRA 調整建議">
-      <h5>LoRA 調整建議 · {{ {pending:'待確認', accepted:'已套用', dismissed:'已略過'}[version.loraReview.status] }}</h5>
+    <section v-if="version.loraReview" class="gprop__block" :aria-label="extraText.loraReview.title">
+      <h5>{{ extraText.loraReview.title }} · {{ extraText.loraReview.status[version.loraReview.status] }}</h5>
       <div v-for="item in version.loraReview.items" :key="item.file" class="gprop__lora">
         <strong>{{ item.file }}</strong>
-        <span>{{ item.previous ? (item.previous.on ? '調整' : '啟用') : '新增' }} · 模型強度
+        <span>{{ item.previous ? (item.previous.on ? extraText.loraReview.adjust : extraText.loraReview.enable) : extraText.loraReview.add }} · {{ characterText.file.lora.strength }}
           <template v-if="item.previous">{{ item.previous.strength }} → </template>{{ item.strength }}
           <template v-if="version.params.model === 'krea'"> · CLIP <template v-if="item.previous">{{ item.previous.clip }} → </template>{{ item.clip }}</template>
         </span>
         <p>{{ item.reason }}</p>
       </div>
       <div v-if="version.loraReview.status === 'pending'" class="gprop__actions">
-        <button class="btn btn--solid" type="button" :disabled="busy || (!plan && !isCurrent)" @click="gen.confirmLoras(version)"><span>確認套用 LoRA</span></button>
-        <button class="btn" type="button" @click="gen.dismissLoras(version)"><span>略過建議</span></button>
+        <button class="btn btn--solid" type="button" :disabled="busy || (!plan && !isCurrent)" @click="gen.confirmLoras(version)"><span>{{ extraText.loraReview.confirm }}</span></button>
+        <button class="btn" type="button" @click="gen.dismissLoras(version)"><span>{{ extraText.loraReview.dismiss }}</span></button>
       </div>
     </section>
     <AssistantMarkdown v-if="version.note" class="gprop__note" :text="version.note" />

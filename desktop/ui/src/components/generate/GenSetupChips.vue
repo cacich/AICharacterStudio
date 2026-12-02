@@ -142,7 +142,9 @@ const missing = (key: SlotKey) => key === 'source' && inputs.value.includes(key)
   background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
-.gchips__mode b {
+/* 生成方式是這顆標籤的重點，不截斷：英文、日文的名稱較長，放不下時整顆換到下一行 */
+.gchips .gchips__mode b {
+  max-width: none;
   font-weight: 700;
 }
 

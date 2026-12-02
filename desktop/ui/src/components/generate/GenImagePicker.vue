@@ -8,6 +8,7 @@ import { gallerySlot, SLOT_STRENGTH, splitTags, useGenerateStore, type PickSourc
 import { useRefsStore } from '../../data/refsStore'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/generate'
+import { text as galleryText } from '../../i18n/sections/gallery'
 import { artwork } from '../refs/art'
 import { flipEnter, flipLeave } from './flip'
 import { closePicker, genUi, pickerOriginRect, type PickTarget } from './genUi'
@@ -195,7 +196,7 @@ const onLeave = (el: Element, done: () => void) => flipLeave(el, done, FLIP, pic
           </header>
 
           <div class="gpick__tabs" role="tablist">
-            <button v-if="live && galleryKind" type="button" class="tchip" role="tab" :aria-selected="gallery" :class="{'is-on':gallery}" @click="gallery=true"><span>{{ galleryKind==='pose'?'動作一覽':'服飾一覽' }}</span></button>
+            <button v-if="live && galleryKind" type="button" class="tchip" role="tab" :aria-selected="gallery" :class="{'is-on':gallery}" @click="gallery=true"><span>{{ galleryKind==='pose'?galleryText.title.pose:galleryText.title.outfit }}</span></button>
             <button
               v-for="tab in TABS"
               :key="tab"

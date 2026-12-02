@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { motionMs } from '../../composables/motion'
 import { useGenerateStore } from '../../data/generateStore'
 import { text } from '../../i18n/sections/generate'
+import { text as extraText } from '../../i18n/sections/generateExtra'
 import { closeSetup, genUi, notify } from './genUi'
 import { effortChoices as listEfforts, modelChoices as listModels } from './assistantChoices'
 import UiSelect from '../../shared/components/UiSelect.vue'
@@ -128,7 +129,7 @@ const duration = computed(() => motionMs('slide'))
           <button class="btn" type="button" :disabled="!draft.target.trim() || test === 'testing'" @click="runTest">
             <span>{{ test === 'testing' ? t.setup.testing : t.setup.test }}</span>
           </button>
-          <button v-if="live && draft.via==='cli'" class="btn" type="button" @click="desk('assistantLogin',{assistant:{id:assistant?.id,via:draft.via,target:draft.target}})"><span>登入助手</span></button>
+          <button v-if="live && draft.via==='cli'" class="btn" type="button" @click="desk('assistantLogin',{assistant:{id:assistant?.id,via:draft.via,target:draft.target}})"><span>{{ extraText.assistantLogin }}</span></button>
           <span v-if="test === 'ok'" class="badge is-done" role="status"><i />{{ t.setup.ok }}</span>
           <span v-else-if="test === 'testing'" class="badge is-running"><i />{{ t.setup.testing }}</span>
           <button class="btn gsetup__cancel" type="button" @click="closeSetup()"><span>{{ t.common.cancel }}</span></button>
