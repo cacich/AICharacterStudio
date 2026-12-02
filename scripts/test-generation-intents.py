@@ -1,0 +1,268 @@
+"""Picking a purpose must set how the image is generated, and reproducing an artwork must not need the assistant.
+
+Drives the built desktop UI against the real backend modules in a disposable workspace:
+the new-chat preset list, the purpose each preset sets (mode, image roles, starting denoise),
+the purpose and fidelity shown on the plan card, the fallback on a text-only model,
+and "reproduce the original" with the carried recipe or a fresh seed.
+Set STUDIO_INTENTS_SCREENSHOTS to a folder to keep screenshots of each state.
+"""
+import argparse
+import json
+import mimetypes
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+from urllib.parse import parse_qs, urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+EDGE = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft/Edge/Application/msedge.exe"
+ORIGIN = "http://localhost:19493/"
+SHOTS = os.environ.get("STUDIO_INTENTS_SCREENSHOTS")
+ARTWORK = "fixture-reference.png"
+
+
+def reference_artwork(path):
+    from PIL import Image
+    from PIL.PngImagePlugin import PngInfo
+    graph = {
+        "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "fixture-model.safetensors"}},
+        "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "fixture subject, plain background", "clip": ["1", 1]}},
+        "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "low quality", "clip": ["1", 1]}},
+        "4": {"class_type": "EmptyLatentImage", "inputs": {"width": 832, "height": 1216, "batch_size": 1}},
+        "5": {"class_type": "KSampler", "inputs": {"seed": 7, "steps": 30, "cfg": 4.5, "sampler_name": "er_sde",
+              "scheduler": "simple", "denoise": 1, "model": ["1", 0], "positive": ["2", 0],
+              "negative": ["3", 0], "latent_image": ["4", 0]}},
+        "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
+        "7": {"class_type": "SaveImage", "inputs": {"images": ["6", 0], "filename_prefix": "fixture"}},
+    }
+    info = PngInfo()
+    info.add_text("prompt", json.dumps(graph))
+    image = Image.new("RGB", (192, 288), (70, 96, 150))
+    image.paste((210, 150, 90), (48, 72, 144, 216))
+    image.save(path, pnginfo=info)
+
+
+def check(root, desktop):
+    backend = root / "backend"
+    backend.mkdir()
+    for path in (ROOT / "backend").glob("*.py"):
+        shutil.copyfile(path, backend / path.name)
+    (root / "configs").mkdir()
+    for path in (ROOT / "configs").glob("*.json"):
+        shutil.copyfile(path, root / "configs" / path.name)
+    (root / "shared_models/loras").mkdir(parents=True)
+    (root / "external_artworks").mkdir()
+    reference_artwork(root / "external_artworks" / ARTWORK)
+    sys.path.insert(0, str(backend))
+    import studio
+    from desktop_api import dispatch
+
+    studio.initialize()
+    assert studio.WORK.parent == root
+    dispatch(dict(op="meta", kind="assistants", id="all", patch={"items": [
+        dict(id="codex", name="Codex", via="cli", target="codex", connected=True)]}), studio)
+    studio.db.commit()
+    jobs = lambda: studio.db.execute("select count(*) from records where kind='job'").fetchone()[0]
+    queued, errors = [], []
+
+    def handle(route):
+        url = urlsplit(route.request.url)
+        path = url.path
+        try:
+            if path.startswith("/api/artworks/"):
+                file = root / "external_artworks" / parse_qs(url.query).get("name", [""])[0]
+                if not file.is_file() or file.parent != root / "external_artworks":
+                    return route.fulfill(status=404)
+                if path.endswith("/metadata"):
+                    from PIL import Image
+                    from artwork_metadata import inspect
+                    with Image.open(file) as im:
+                        return route.fulfill(json=inspect(im))
+                return route.fulfill(path=file, content_type="image/png")
+            if path == "/api/records":
+                params = parse_qs(url.query)
+                records = [studio.get(r[0]) for r in studio.db.execute("select id from records order by created desc")]
+                if params.get("sync") == ["1"]:
+                    cursor = studio.db.execute("select coalesce(max(seq),0) from record_changes").fetchone()[0]
+                    since, deleted = params.get("since", [None])[0], []
+                    if since:
+                        changed = {r[0] for r in studio.db.execute("select id from record_changes where seq>?", (int(since),))}
+                        records = [r for r in records if r["id"] in changed]
+                        deleted = sorted(changed.difference(r["id"] for r in records))
+                    return route.fulfill(json=dict(cursor=str(cursor), reset=since is None, records=records, deleted=deleted))
+                if params.get("scope") == ["activeJobs"]:
+                    records = [r for r in records if r["kind"] == "job" and r["status"] in ("queued", "running")]
+                if params.get("kind"):
+                    records = [r for r in records if r["kind"] in params["kind"]]
+                return route.fulfill(json=records)
+            if path == "/api/desktop":
+                data = route.request.post_data_json
+                if data["op"] == "assistant":  # the plan keeps whatever mode and images the recipe already has
+                    return route.fulfill(json={"result": dict(kind="plan", positive="fixture plan prompt", negative="", note="fixture plan")})
+                if data["op"] == "queueRound":
+                    queued.append(data)
+                result = dispatch(data, studio)
+                studio.db.commit()
+                return route.fulfill(json={"result": result})
+            if path.startswith("/files/"):
+                return route.fulfill(status=204)
+            if not path.startswith("/desktop/"):
+                return route.fulfill(status=404)
+            file = desktop / (path.removeprefix("/desktop/") or "index.html")
+            if file.is_file():
+                return route.fulfill(path=file, content_type=mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+            return route.fulfill(status=404)
+        except Exception as exc:
+            studio.db.rollback()
+            errors.append((path, str(exc)))
+            return route.fulfill(status=400, body=str(exc))
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=EDGE, headless=True)
+        ctx = browser.new_context(viewport={"width": 1366, "height": 860}, reduced_motion="reduce")
+        ctx.set_default_timeout(9000)
+        ctx.route("**/*", handle)
+        ctx.route_web_socket("**/events", lambda ws: None)
+        script_errors = []
+
+        def page_at(path):
+            page = ctx.new_page()
+            page.on("pageerror", lambda err: script_errors.append(str(err)))
+            page.goto(ORIGIN + path)
+            return page
+
+        def shot(page, name):
+            if SHOTS:
+                Path(SHOTS).mkdir(parents=True, exist_ok=True)
+                page.wait_for_timeout(350)
+                page.screenshot(path=str(Path(SHOTS) / f"{name}.png"))
+
+        def no_overflow(page, selector):
+            over = page.evaluate("s => [...document.querySelectorAll(s)].map(e => e.scrollWidth - e.clientWidth)", selector)
+            assert over and max(over) <= 1, (selector, over)
+
+        way = lambda page, name: page.locator(".rseg").get_by_role("button", name=name).click()
+        mode = lambda page, label: page.locator(".gman__modes").get_by_role("radio", name=label)
+
+        def carry_in():
+            page = page_at("desktop/#/references")
+            page.locator(".rtile").first.click()
+            page.get_by_role("button", name="帶入圖片生成").click()
+            page.wait_for_url("**/#/generate")
+            return page
+
+        def plan_card(page, request="fixture request"):
+            page.locator(".gnew textarea").first.fill(page.locator(".gnew textarea").first.input_value() or request)
+            page.get_by_role("button", name="開始對話").click()
+            card = page.locator(".gprop").first
+            expect(card).to_be_visible()
+            return card.locator(".gprop__how")
+
+        # ---- carried artwork: the default purpose is to borrow the style, in text-to-image ----
+        chat = carry_in()
+        group = chat.locator(".gnew__group").first
+        expect(group.locator(".chip.is-default")).to_contain_text("用這個風格畫別的")
+        expect(chat.locator(".gchips__mode")).to_contain_text("文生圖")
+        repro = chat.locator(".gnew__repro")
+        expect(repro).to_contain_text("重現原圖")
+        expect(repro).to_contain_text("內建配方近似")
+        expect(chat.locator(".gnew__presets button")).to_have_count(4)
+        shot(chat, "1-new-chat-with-artwork")
+        chat.set_viewport_size({"width": 1024, "height": 760})
+        no_overflow(chat, ".gnew__inner, .gnew__group, .gnew__repro")
+        shot(chat, "1-new-chat-with-artwork-1024")
+        chat.set_viewport_size({"width": 1366, "height": 860})
+
+        # ---- keep the composition, relight: the artwork becomes the source at a low starting denoise ----
+        group.get_by_role("button", name="保留構圖，重設光影").click()
+        expect(chat.locator(".gnew textarea").first).to_have_value(__import__("re").compile("重設光影"))
+        chips = chat.locator(".gchips")
+        expect(chips.locator(".gchips__mode")).to_contain_text("圖生圖")
+        expect(chips).to_contain_text("送進生成")
+        expect(chips.locator(".is-missing")).to_have_count(0)
+        how = plan_card(chat)
+        expect(how).to_contain_text("以原圖為底修改")
+        expect(how).to_contain_text("重繪幅度 0.4")
+        expect(how).to_contain_text("逐像素")
+        expect(chat.locator(".gprop").first.locator(".gprop__issues .is-block")).to_have_count(0)
+        shot(chat, "2-plan-on-image")
+        print("PASS a carried artwork defaults to borrowing the style; relight turns it into the source at denoise 0.4")
+
+        # ---- borrow the pose: the artwork goes into the pose slot, still text-to-image ----
+        pose = carry_in()
+        pose.locator(".gnew__group").first.get_by_role("button", name="借這個姿勢").click()
+        expect(pose.locator(".gchips__mode")).to_contain_text("文生圖")
+        how = plan_card(pose)
+        expect(how).to_contain_text("借姿勢")
+        expect(how).to_contain_text("動作參考")
+        expect(how).to_contain_text("骨架")
+        print("PASS borrowing the pose feeds the artwork as the pose reference and reports skeleton fidelity")
+
+        # ---- a text-only model cannot take the image: stay in text-to-image and say it is approximate ----
+        krea = carry_in()
+        way(krea, "手動配方")
+        krea.locator(".gman__models").get_by_role("radio", name="Krea 2 Turbo").click()
+        way(krea, "AI 協作")
+        krea.locator(".gnew__group").first.get_by_role("button", name="保留構圖，重設光影").click()
+        expect(krea.locator(".gchips__mode")).to_contain_text("文生圖")
+        how = plan_card(krea)
+        expect(how).to_contain_text("以原圖為底修改")
+        expect(how).to_contain_text("近似")
+        expect(how).to_contain_text("只支援文生圖")
+        shot(krea, "3-plan-approximate")
+        print("PASS a text-only model keeps text-to-image for an on-image purpose and labels the result approximate")
+
+        # ---- reproduce the original: straight to the queue with the carried recipe, no assistant ----
+        before = jobs()
+        same = carry_in()
+        same.locator(".gnew__repro").get_by_role("button", name="照原配方生成").click()
+        expect(same.locator(".gnew")).to_have_count(0, timeout=8000)
+        same.wait_for_timeout(500)
+        item = queued[-1]["items"][0]
+        assert item["mode"] == "text" and item["seed"] == 7 and item["prompt"] == "fixture subject, plain background", item
+        assert item["steps"] == 30 and "reference" not in item, item
+        fresh = carry_in()
+        fresh.locator(".gnew__repro").get_by_role("button", name="同配方換種子").click()
+        expect(fresh.locator(".gnew")).to_have_count(0, timeout=8000)
+        fresh.wait_for_timeout(500)
+        assert queued[-1]["items"][0]["seed"] == -1 and queued[-1]["items"][0]["prompt"] == item["prompt"], queued[-1]["items"][0]
+        assert jobs() == before + 2
+        shot(fresh, "4-reproduced")
+        print("PASS reproducing queues the carried recipe with the original seed, or a fresh one, without the assistant")
+
+        # ---- no artwork: presets fill the prompt, ask only for what is missing, and inpaint goes to the manual recipe ----
+        plain = page_at("desktop/#/generate")
+        expect(plain.locator(".gnew__repro")).to_have_count(0)
+        expect(plain.locator(".gnew__presets button")).to_have_count(6)
+        plain.locator(".gnew__presets").get_by_role("button", name="只用文字描述").click()
+        first = plain.locator(".gnew textarea").first.input_value()
+        assert first.strip(), "the preset did not fill the prompt box"
+        plain.locator(".gnew__group").last.locator(".chip").first.click()
+        second = plain.locator(".gnew textarea").first.input_value()
+        assert second.strip() and first not in second, (first, second)
+        shot(plain, "5-new-chat-plain")
+        plain.locator(".gnew__presets").get_by_role("button", name="局部重繪").click()
+        expect(mode(plain, "局部重繪")).to_have_attribute("aria-checked", "true")
+        print("PASS without an artwork the presets fill the prompt box, replace each other, and inpaint opens the manual recipe")
+
+        assert not script_errors, script_errors
+        assert not errors, errors
+        browser.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--packaged", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            check(Path(tmp), ROOT / ("Windows版/web" if args.packaged else "desktop/ui/dist"))
+        finally:
+            # The workspace database lives in the temporary directory; Windows cannot remove it while open.
+            studio = sys.modules.get("studio")
+            if studio is not None and getattr(studio, "db", None) is not None:
+                studio.db.close()

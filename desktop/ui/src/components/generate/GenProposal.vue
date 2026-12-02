@@ -4,6 +4,7 @@ import { useCharactersStore } from '../../data/charactersStore'
 import { diffTags, joinTags, MODELS, useGenerateStore, type FixId, type ParamChange, type PromptVersion, type SlotKey } from '../../data/generateStore'
 import { text } from '../../i18n/sections/generate'
 import { text as roleText } from '../../i18n/sections/generationRoles'
+import { text as intentText } from '../../i18n/sections/generationIntents'
 import { issueText, text as issueLabels } from '../../i18n/sections/generationIssues'
 import type { Issue } from '../../shared/generationCheck'
 import { notify } from './genUi'
@@ -28,6 +29,12 @@ const isCurrent = computed(() => gen.ws.value.current === props.version.id)
 /* ---------- 這次怎麼生成、還不能生成的原因 ---------- */
 /** 這一版實際會用來生成的配方（複本；沒有方案的版本用目前的配方加上這一版的參數） */
 const recipe = computed(() => gen.planRecipe(props.version))
+/** 用途與對原圖的保真度；舊方案沒有記用途就不顯示 */
+const purpose = computed(() => {
+  const r = recipe.value
+  const fidelity = gen.fidelityOf(r)
+  return { intent: r.intent, fidelity, approxWhy: fidelity === 'approx' && MODELS[r.model].modes.length === 1 ? intentText.value.approxWhy(MODELS[r.model].name) : '' }
+})
 const SLOT_ORDER: SlotKey[] = ['source', 'character', 'outfit', 'pose', 'style']
 const how = computed(() => {
   const r = recipe.value
@@ -152,6 +159,10 @@ function adopt() {
         <div class="gprop__how">
           <h5>{{ roleText.how }}</h5>
           <dl>
+            <template v-if="purpose.intent">
+              <dt>{{ intentText.intent }}</dt>
+              <dd>{{ intentText.intents[purpose.intent] }}</dd>
+            </template>
             <dt>{{ roleText.mode }}</dt>
             <dd>
               {{ roleText.modelMode(how.model, issueLabels.modes[how.mode]) }}<template v-if="how.denoise !== null"> · {{ issueLabels.fields.denoise }} {{ how.denoise }}</template>
@@ -177,6 +188,13 @@ function adopt() {
                     <span>{{ item.image.label }}</span>
                   </li>
                 </ul>
+              </dd>
+            </template>
+          <template v-if="purpose.fidelity">
+              <dt>{{ intentText.fidelity }}</dt>
+              <dd class="gprop__fidelity" :class="`is-${purpose.fidelity}`">
+                <b>{{ intentText.fidelities[purpose.fidelity].label }}</b>
+                <span>{{ purpose.approxWhy || intentText.fidelities[purpose.fidelity].hint }}</span>
               </dd>
             </template>
           </dl>
@@ -298,6 +316,10 @@ function adopt() {
 .gprop__images.is-observe li { cursor:help }
 .gprop__images.is-observe img { opacity:0.7 }
 .gprop__images.is-observe b { color:var(--text-2) }
+.gprop__fidelity { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px }
+.gprop__fidelity b { font-weight:600 }
+.gprop__fidelity span { color:var(--text-2); overflow-wrap:anywhere }
+.gprop__fidelity.is-approx b { color:var(--warn) }
 
 /* 還不能生成／注意：細的左側色條，文字維持一般語氣 */
 .gprop__issues { display:flex; flex-direction:column; gap:8px }

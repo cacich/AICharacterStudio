@@ -44,6 +44,8 @@ keywords: [已知問題, 待確認, 限制, 量測]
 
 **淺色主題紅字的對比**：直接以 `color: var(--bad)` 顯示的小字（例如角色檔案的欄位錯誤、工作流選單的危險項目）在淺色主題約 4.0～4.4:1，未達 4.5:1。需要決定是否新增專給文字用的 `--bad-text`，並找出所有直接用 `--bad` 當字色的地方。
 
+**以原圖為底時來源圖不會縮放**：圖生圖與局部重繪直接以來源圖的原尺寸編碼（[workflow.py](../../scripts/workflow.py) 的 `VAEEncode`），配方的寬高不生效。選「以原圖為底修改」的預設時，參考作品會原樣放進來源圖；作品尺寸超過模型的尺寸上限時，生成會以那個尺寸進行，可能很慢、顯存不足或畫面崩壞。這條路徑沒有實際生成驗證過。需要決定是否在圖裡加上縮放到尺寸上限的節點，或在排入前擋下並提示。[圖片生成](../03-generation/generation.md)
+
 **設定視窗推算生成方式的邏輯是複本**：工作內容設定視窗為了在按下確認前標出每張圖是「送進生成」還是「給助手看」，在 [GenTaskDialog.vue](../../desktop/ui/src/components/generate/GenTaskDialog.vue) 的 `plannedRecipe` 自己推算確認後的模型與生成方式，內容比照 `generateStore.ts` 的 `applySetup()` 與 `setWorkflow()`，但沒有共用程式。已知一種不一致：正式介面選用一個文生圖的 Anima 工作流、而目前是圖生圖或局部重繪時，視窗推算會留在原生成方式，實際套用後是文生圖，確認前的標示會錯。需要決定是否把這段推算搬進資料層共用。[圖片生成](../03-generation/generation.md)
 
 **共用元件是否再合併**：生成頁的 `GenSelect` 與共用的 `UiSelect`、參考資源的 `refs/WorkflowMenu.vue` 與共用的 `FilterMenu.vue` 仍是兩套實作（`GenSelect` 掛在生成頁自己的浮層上）。需要決定是否合併，合併前要確認生成頁浮層與 Esc 的處理順序不受影響。[原始碼導覽](../01-architecture/source-map.md)

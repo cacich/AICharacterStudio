@@ -227,6 +227,7 @@ onMounted(async () => {
             :swap="!!(ws.recipe.images.style?.artworkId || ws.referenceArt)"
             :discuss="workstation && !!(ws.recipe.images.style?.artworkId || ws.referenceArt || ws.originalArtwork || ws.referencePreset)"
             @focus="composer?.focus()"
+            @intent="(intent, detail) => gen.setIntent(intent, detail)"
           />
           <template v-if="ws.current && !ws.referencePreset">
           <button v-for="intent in ['retry', 'keep', 'batch'] as const" :key="intent" class="chip" type="button" @click="quick(intent)">{{ t.chat.quick[intent] }}</button>

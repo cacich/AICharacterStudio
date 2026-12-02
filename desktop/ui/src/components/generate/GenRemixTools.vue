@@ -24,7 +24,12 @@ const props = defineProps<{
   /** 顯示三個討論方向 */
   discuss: boolean
 }>()
-const emit = defineEmits<{ 'update:draft': [value: string]; focus: [] }>()
+const emit = defineEmits<{
+  'update:draft': [value: string]
+  focus: []
+  /** 選了一個方向：保留構圖的（換角、重設光影）以原圖為底，其餘借風格 */
+  intent: [intent: 'on-image' | 'style', detail?: 'swap' | 'relight']
+}>()
 
 const t = text
 const characters = useCharactersStore()
@@ -48,6 +53,9 @@ function insertPreset(next: DraftPreset) {
   if (previous && remaining.startsWith(previous)) remaining = remaining.slice(previous.length).replace(/^\n/, '')
   emit('update:draft', remaining ? next.prompt + '\n' + remaining : next.prompt)
   draftPreset.value = next
+  if (next.kind === 'swap') emit('intent', 'on-image', 'swap')
+  else if (next.preset === 'light') emit('intent', 'on-image', 'relight')
+  else emit('intent', 'style')
   void nextTick(() => emit('focus'))
 }
 
@@ -129,7 +137,7 @@ function replaced(original: SlotImage, updated: SlotImage) {
   if (draftPreset.value?.kind === 'swap' && draftPreset.value.image === original) draftPreset.value.image = updated
 }
 
-defineExpose({ take, replaced })
+defineExpose({ take, replaced, openSwap, prepareDiscussion })
 </script>
 
 <template>

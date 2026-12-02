@@ -159,7 +159,18 @@ export interface Variant {
   count: number
 }
 
+/**
+ * 用途：使用者想拿這次生成做什麼。生成方式與圖片的用法由它推導（applyIntent），做不到時退到純提示詞。
+ * free 只用文字；character 指定角色；edit 修改既有的圖；reproduce 重現原圖；
+ * on-image 以原圖為底修改；style 借風格；pose 借姿勢
+ */
+export type IntentId = 'free' | 'character' | 'edit' | 'reproduce' | 'on-image' | 'style' | 'pose'
+/** 保真度：pixel 構圖由原圖的像素帶過去；skeleton 姿勢大致保留；approx 靠文字描述 */
+export type Fidelity = 'pixel' | 'skeleton' | 'approx'
+
 export interface Recipe {
+  /** 用途；沒有這個欄位的舊對話照常運作 */
+  intent?: IntentId
   model: ModelId
   settings: Record<ModelId, ModelSettings>
   characterId: string | null
@@ -1129,6 +1140,43 @@ function applyFix(r: Recipe, fix: FixId, issue: Issue) {
   }
 }
 
+/* ---------- 用途與手段 ---------- */
+/** 以原圖為底時的重繪幅度起始值：改光影動得少，換人物動得多。之後由使用者或助手再調 */
+export const INTENT_DENOISE = { relight: 0.4, swap: 0.6 } as const
+
+/**
+ * 依用途設定生成方式與圖片的用法。模型支援首選手段就用它，不支援就留在文生圖（靠提示詞，保真度是近似）。
+ * detail 只對 on-image 有意義：決定重繪幅度的起始值。
+ */
+function applyIntent(r: Recipe, intent: IntentId, detail?: keyof typeof INTENT_DENOISE) {
+  r.intent = intent
+  const s = r.settings[r.model]
+  const model = backendModel[r.model]
+  const copy = (image: SlotImage, key: SlotKey): SlotImage => ({ ...JSON.parse(JSON.stringify(image)), strength: SLOT_STRENGTH[key] })
+  if (intent === 'on-image') {
+    const base = r.images.source ?? r.images.style
+    if (base && inputSlots(model, 'img2img').includes('source')) {
+      if (!r.images.source) r.images.source = copy(base, 'source')
+      setMode('img2img', r)
+      if (detail) s.denoise = INTENT_DENOISE[detail]
+    } else if (s.mode !== 'text') setMode('text', r)
+  } else if (intent === 'pose') {
+    if (s.mode === 'img2img' || s.mode === 'inpaint') setMode('text', r)
+    if (r.images.style && !r.images.pose && inputSlots(model, r.settings[r.model].mode).includes('pose')) r.images.pose = copy(r.images.style, 'pose')
+  } else if (intent === 'style' || intent === 'free' || intent === 'character' || intent === 'reproduce') {
+    // 這幾種用途不拿圖當底：原本是圖生圖或局部重繪就回到文生圖，放著的來源圖變成只給助手看
+    if (s.mode === 'img2img' || s.mode === 'inpaint') setMode('text', r)
+  }
+}
+
+/** 這份配方對原圖的保真度；和原圖無關的用途（只用文字、借風格等）回傳 null */
+function fidelityOf(r: Recipe): Fidelity | null {
+  const slots = generationSlots(r)
+  if (slots.includes('source') && r.images.source) return 'pixel'
+  if (slots.includes('pose') && r.images.pose) return 'skeleton'
+  return r.intent === 'on-image' || r.intent === 'pose' ? 'approx' : null
+}
+
 /** 某一版實際會用來生成的配方：方案保存的配方，加上這一版的參數（和 adopt 寫進配方的結果相同，但不動對話） */
 function versionRecipe(w: Session, version: PromptVersion): Recipe {
   const recipe: Recipe = JSON.parse(JSON.stringify(version.plan?.recipe ?? w.recipe))
@@ -1725,6 +1773,8 @@ function consumeHandoff() {
       // 參考資源的原圖：放進風格參考，原稿記在草稿上，開始對話時帶進那一場
       recipe.images.style = artworkImage(art)
       w.originalArtwork = { id: art.id, file: art.file, positive: handoff.generate.positive, negative: handoff.generate.negative }
+      // 沒選用途時的預設：用這張圖的風格產圖（文生圖，原圖只給助手看）
+      w.recipe.intent = 'style'
       w.title = art.file
     }
   }
@@ -1913,6 +1963,32 @@ export function useGenerateStore() {
     fixesFor: (issue: Issue, version?: PromptVersion) => fixesFor(issue, version ? versionRecipe(ws.value, version) : ws.value.recipe),
     /** 在目前的配方上套用修正 */
     applyFix: (fix: FixId, issue: Issue) => applyFix(ws.value.recipe, fix, issue),
+    /** 在目前的配方（進行中的對話或新對話草稿）上設定用途，並推導生成方式與圖片的用法 */
+    setIntent: (intent: IntentId, detail?: keyof typeof INTENT_DENOISE) => applyIntent(ws.value.recipe, intent, detail),
+    fidelityOf,
+    /**
+     * 重現原圖：用帶入的原配方直接排入一張，不經過助手。reseed 為 true 時換一個隨機種子。
+     * 會開一場以原圖檔名為標題的對話來放這一輪的成品。
+     */
+    async reproduce(reseed: boolean) {
+      const setup = setupOf(state.draft)
+      const session = createSession(setup, '')
+      applyIntent(session.recipe, 'reproduce')
+      if (reseed) session.recipe.seed = -1
+      state.activeId = session.id
+      resetDraft()
+      if (live) await queueImages(session, 1, 'manual')
+      else submitRound(session, 1, 'manual')
+      return session
+    },
+    /** 帶入的原配方能不能照樣重現：工作流庫裡有同結構的工作流才算；否則只能用內建配方近似 */
+    reproduction: computed(() => {
+      const recipe = state.draft.recipe
+      const carried = state.carried?.target === DRAFT_ID && state.carried.parts.some((part) => part.kind === 'params')
+      if (!carried || !state.draft.originalArtwork) return null
+      const saved = live ? !!recipe.workflowId : !!flowModes[recipe.workflow]
+      return { exact: saved, issue: blocking(recipeIssues(recipe)) ?? null }
+    }),
     /** 在方案卡上套用修正 */
     fixPlan: (version: PromptVersion, fix: FixId, issue: Issue) => fixPlan(ws.value, version, fix, issue),
     reviewRound: (w: Session, r: Round, note: string) => send(w,note,{reviewOnly:true,feedback:{round:r,reasons:[],note}}),
