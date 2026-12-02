@@ -29,6 +29,14 @@ const isCurrent = computed(() => gen.ws.value.current === props.version.id)
 /* ---------- 這次怎麼生成、還不能生成的原因 ---------- */
 /** 這一版實際會用來生成的配方（複本；沒有方案的版本用目前的配方加上這一版的參數） */
 const recipe = computed(() => gen.planRecipe(props.version))
+/** 套用助手回覆時工作站調整或略過的事 */
+const planNotes = computed(() => (props.version.plan?.notes ?? []).map((note) => {
+  const t = intentText.value.planNotes
+  if (note.code === 'workflow-switched') return t.workflowSwitched
+  if (note.code === 'reissued') return t.reissued
+  if (note.code === 'loras-dropped') return t.lorasDropped(Number(note.value))
+  return t.modeFallback(issueLabels.value.modes[note.value as 'text'] ?? String(note.value))
+}))
 /** 用途與對原圖的保真度；舊方案沒有記用途就不顯示 */
 const purpose = computed(() => {
   const r = recipe.value
@@ -198,6 +206,9 @@ function adopt() {
               </dd>
             </template>
           </dl>
+          <ul v-if="planNotes.length" class="gprop__notes">
+            <li v-for="line in planNotes" :key="line">{{ line }}</li>
+          </ul>
         </div>
         <template v-if="plan">
         <p v-for="(input,index) in plan.graph?.inputs" :key="input.node">LoadImage #{{ input.node }} · {{ imageSlots[index] ? plan.recipe.images[imageSlots[index]]?.label : input.image || '工作流預設' }} · {{ input.toSamplers.length ? '連到採樣節點 ' + input.toSamplers.join('、') : '未追蹤到通往成品的採樣節點' }}</p>
@@ -316,6 +327,9 @@ function adopt() {
 .gprop__images.is-observe li { cursor:help }
 .gprop__images.is-observe img { opacity:0.7 }
 .gprop__images.is-observe b { color:var(--text-2) }
+.gprop__notes { margin:6px 0 0; padding:0; list-style:none; font-size:12.5px; color:var(--text-2) }
+.gprop__notes li { padding-left:10px; border-left:2px solid var(--line-strong) }
+.gprop__notes li + li { margin-top:3px }
 .gprop__fidelity { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px }
 .gprop__fidelity b { font-weight:600 }
 .gprop__fidelity span { color:var(--text-2); overflow-wrap:anywhere }

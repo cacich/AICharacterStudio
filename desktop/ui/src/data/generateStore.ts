@@ -261,8 +261,8 @@ interface WorkflowEvidence {
 }
 
 export interface PromptVersion {
-  /** fixes：在方案卡上按過的一鍵修正，依套用順序 */
-  plan?: {recipe: Recipe; fixes?: FixId[]; baseSignature?: string; workflowId?: string; graph?: WorkflowEvidence; wardrobe?: SwapOutfit; review?: string; direction?: {preserved:string; changed:string; expanded:string}}
+  /** fixes：在方案卡上按過的一鍵修正，依套用順序；notes：套用助手回覆時工作站自己調整了什麼 */
+  plan?: {recipe: Recipe; fixes?: FixId[]; notes?: PlanNote[]; baseSignature?: string; workflowId?: string; graph?: WorkflowEvidence; wardrobe?: SwapOutfit; review?: string; direction?: {preserved:string; changed:string; expanded:string}}
   loraReview?: { items: LoraSuggestion[]; status: 'pending' | 'accepted' | 'dismissed' }
   id: number
   /** 以哪一版為基礎；差異就是和它比 */
@@ -965,19 +965,21 @@ function sameLora(a: string, b: string) {
   return !!match && match.id === recipeLoraInfo(b)?.id
 }
 
-function validatedSuggestions(raw: unknown, model: ModelId): LoraSuggestion[] {
-  if (!Array.isArray(raw)) throw Error('助手回傳的 LoRA 提案格式無效，請重新要求調整。')
+/** 助手的 LoRA 建議：不在相容清單、重複、強度超出範圍或沒寫原因的只略過那一項，其餘照常；dropped 是略過的數量 */
+function validatedSuggestions(raw: unknown, model: ModelId): { items: LoraSuggestion[]; dropped: number } {
+  if (!Array.isArray(raw)) return { items: [], dropped: raw == null ? 0 : 1 }
   const catalog = availableLoras(MODELS[model].loraBase)
   const seen = new Set<string>()
-  return raw.map(item => {
+  const items: LoraSuggestion[] = []
+  for (const item of raw) {
     const match = catalog.find(f => f.file === item?.file)
-    if (!match || seen.has(match.file)) throw Error('LoRA 提案包含重複或不相容的檔案：' + String(item?.file))
-    if (!Number.isFinite(item.strength) || item.strength < match.range[0] || item.strength > match.range[1] ||
-        !Number.isFinite(item.clip) || item.clip < -3 || item.clip > 3 || typeof item.reason !== 'string' || !item.reason.trim())
-      throw Error('LoRA 提案缺少有效強度或加入原因：' + match.file)
+    const valid = match && !seen.has(match.file) && Number.isFinite(item.strength) && item.strength >= match.range[0] && item.strength <= match.range[1]
+      && Number.isFinite(item.clip) && item.clip >= -3 && item.clip <= 3 && typeof item.reason === 'string' && item.reason.trim()
+    if (!match || !valid) continue
     seen.add(match.file)
-    return {file: match.file, strength: item.strength, clip: item.clip, reason: item.reason.trim()}
-  })
+    items.push({file: match.file, strength: item.strength, clip: item.clip, reason: item.reason.trim()})
+  }
+  return { items, dropped: raw.length - items.length }
 }
 
 function proposalFile(lora: RecipeLora) {
@@ -991,7 +993,9 @@ function confirmLoras(w: Session, version: PromptVersion) {
   if (!review || review.status !== 'pending' || (!version.plan && (w.current !== version.id || w.recipe.model !== version.params.model))) return
   try {
     const recipe = version.plan?.recipe ?? w.recipe
-    const items = validatedSuggestions(review.items, recipe.model)
+    // 確認時再驗一次：提出建議之後檔案可能被移除或改了範圍，這時不能只套用一部分
+    const { items, dropped } = validatedSuggestions(review.items, recipe.model)
+    if (dropped) throw Error('LoRA 建議裡有檔案已不相容或被移除，請重新要求調整。')
     const settings = recipe.settings[recipe.model]
     for (const item of items) {
       const prior = version.params.loraStack?.find(l => proposalFile(l) === item.file)
@@ -1088,6 +1092,12 @@ function draftItem(r: Recipe) {
 
 /** 這份配方現在的問題：level 是 block 的會擋下生成，warn 只是提醒 */
 const recipeIssues = (r: Recipe): Issue[] => checkItem(draftItem(r))
+
+/** 套用助手回覆時，工作站調整或略過的事，顯示在方案卡上 */
+export interface PlanNote {
+  code: 'workflow-switched' | 'mode-fallback' | 'loras-dropped' | 'reissued'
+  value?: string | number
+}
 
 /** 可以一鍵套用的修正 */
 export type FixId = 'to-text' | 'style-as-source' | 'clamp' | 'disable-loras' | 'remove-input'
@@ -1504,6 +1514,10 @@ function send(w: Session, message: string, options: SendOptions = {}) {
          }
        }
        const uniqueImages = images.filter((v,i) => images.findIndex(other => other.ref===v.ref && other.id===v.id)===i)
+       // 助手可以用標籤指定哪一張圖當來源圖：記下每個標籤對應的圖
+       const labelled = new Map<string, SlotImage>()
+       for (const [im, label] of [[request.styleRef,'風格／參考原圖'],[request.poseRef,'姿勢參考'],[recipe.images.outfit,'服裝參考'],[recipe.images.character,'角色參考'],
+         ...request.attach.map(im => [im, im.label] as const)] as [SlotImage | null | undefined, string][]) if (im && !labelled.has(label)) labelled.set(label, im)
        let workflowId = recipe.workflowId || flowModes[recipe.workflow]?.id
        const brief = w.brief
        const reply=await desk('assistant',{assistant:cfg,context:{...request,protocol:'studio-chat-v1',assistant:cfg.name,
@@ -1513,6 +1527,9 @@ function send(w: Session, message: string, options: SendOptions = {}) {
          turnAttachments:request.attach.flatMap(im => { const input = imageInput(im, im.label); return input ? [input] : [] }),
          initialRecipe:w.versions[0]?.author==='manual' ? {positive:w.versions[0].positive,negative:w.versions[0].negative} : undefined,
          current:{...paramsOf(recipe),positive:recipe.positive,negative:recipe.negative,usesNegative:usesNegative(recipe),mode:recipe.settings[recipe.model].mode},
+         // 後端依模型附上能力摘要（生成方式、需要的圖、數值範圍、提示詞寫法）；purpose 是使用者選的用途與配方目前的手段
+         baseModel:backendModel[recipe.model],
+         purpose:{intent:recipe.intent,mode:recipe.settings[recipe.model].mode,fidelity:fidelityOf(recipe)??undefined,denoise:recipe.settings[recipe.model].denoise,referenceStrength:recipe.settings[recipe.model].referenceStrength},
          referenceArtwork, builtinCatalog:Object.values(MODELS).flatMap(model=>model.modes.map(mode=>model.id+':'+mode)), selectedWorkflow:workflowId, workflowCatalog:Object.fromEntries(Object.entries(flowModes).map(([label,flow])=>[label,flow.id])),
          attachmentIndex:w.items.flatMap(item=>item.kind==='user' ? item.attach.flatMap((im,index)=>{
            const input=imageInput(im,im.label);return input ? [{...input,key:item.id+'-'+index}]:[]
@@ -1539,22 +1556,45 @@ function send(w: Session, message: string, options: SendOptions = {}) {
          recipe.settings[model].mode=mode
          workflowId=undefined
        }
+       const notes: PlanNote[] = []
+       if (reply.reissued) notes.push({code:'reissued'})
        if (reply.workflowId && reply.workflowId !== workflowId) {
          const label = Object.keys(flowModes).find(name=>flowModes[name].id===reply.workflowId)
          if (!label) throw Error('方案指定的工作流已無法使用')
          setWorkflow(label,recipe)
          workflowId=reply.workflowId
+         // 換工作流會連 LoRA 清單與採樣設定一起換成範本的值，讓使用者知道
+         notes.push({code:'workflow-switched'})
        }
        if (reply.workflowId || reply.builtin) syncCharacterLora(recipe)
-       if (reply.useStyleAsSource) {
-         if (!recipe.images.style || recipe.model !== 'anima' || recipe.settings.anima.mode !== 'img2img')
-           throw Error('此配方無法將風格參考圖用作圖生圖來源。請選擇可接受來源圖的工作流。')
-         recipe.images.source=recipe.images.style
+       const cloneImage = (im: SlotImage, key: SlotKey): SlotImage => ({...JSON.parse(JSON.stringify(im)), strength: SLOT_STRENGTH[key]})
+       const canSource = () => generationSlots(recipe).includes('source')
+       // 舊欄位：等同指定風格參考圖當來源圖。模型支援圖生圖才套用，不支援就照文生圖
+       if (reply.useStyleAsSource && recipe.images.style && inputSlots(backendModel[recipe.model], 'img2img').includes('source')) {
+         if (!canSource()) setMode('img2img', recipe)
+         recipe.images.source = cloneImage(recipe.images.style, 'source')
        }
-       const suggestions = swapRecipe ? [] : validatedSuggestions(reply.loraSuggestions ?? [], recipe.model)
+       // 助手用圖片標籤指定來源圖：生成方式真的會用到來源圖才放進去
+       const picked = !swapRecipe && typeof reply.inputs?.source === 'string' ? labelled.get(reply.inputs.source) : undefined
+       if (picked && canSource()) recipe.images.source = cloneImage(picked, 'source')
+       // 助手自己選了需要圖的生成方式卻沒給圖：退回文生圖，不留一份不能生成的方案
+       if (reply.builtin && recipeIssues(recipe).some(issue => issue.code === 'input-missing')) {
+         notes.push({code:'mode-fallback', value: recipe.settings[recipe.model].mode})
+         setMode('text', recipe)
+       }
+       if (!recipe.intent && reply.intent) recipe.intent = reply.intent
+       const proposed = swapRecipe ? {items: [], dropped: 0} : validatedSuggestions(reply.loraSuggestions ?? [], recipe.model)
+       const suggestions = proposed.items
+       if (proposed.dropped) notes.push({code:'loras-dropped', value: proposed.dropped})
        if (!swapRecipe && Number.isSafeInteger(reply.params?.seed) && reply.params.seed >= -1) recipe.seed=reply.params.seed
        const params=paramsOf(recipe)
        if (!swapRecipe) for(const k of ['steps','cfg','width','height'] as const){const n=reply.params?.[k];if(Number.isFinite(n))params[k]=n}
+       // 重繪幅度與參考強度：使用者要求更像或更不像原圖時由助手調整
+       if (!swapRecipe) {
+         const tune = recipe.settings[recipe.model]
+         if (Number.isFinite(reply.params?.denoise)) tune.denoise = reply.params.denoise
+         if (Number.isFinite(reply.params?.referenceStrength)) tune.referenceStrength = reply.params.referenceStrength
+       }
        const v=addVersion(w,cfg.id,splitTags(reply.positive),splitTags(reply.negative),params,reply.note)
        recipe.positive=reply.positive
        recipe.negative=reply.negative
@@ -1563,7 +1603,7 @@ function send(w: Session, message: string, options: SendOptions = {}) {
          if (slot && !slot.url) slot.url=slot.artworkId ? externalUrl(slot.artworkId) : photo(slot.seed)
        }
        const graph = reply.graph && {inputs:reply.graph.inputs,sha256:reply.graph.sha256,error:reply.graph.error}
-       v.plan={recipe,baseSignature,workflowId,graph,direction:reply.direction,wardrobe:options.swapOutfit ?? (prior?.plan?.baseSignature===baseSignature ? prior?.plan?.wardrobe : undefined),review:reply.reviewRequested ? message : undefined}
+       v.plan={recipe,notes:notes.length ? notes : undefined,baseSignature,workflowId,graph,direction:reply.direction ?? undefined,wardrobe:options.swapOutfit ?? (prior?.plan?.baseSignature===baseSignature ? prior?.plan?.wardrobe : undefined),review:reply.reviewRequested ? message : undefined}
        w.awaitingChoice=false
        w.focusPlan=v.id
        if (referenceDiscussion || swapRecipe) delete w.referencePreset

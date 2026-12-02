@@ -67,7 +67,8 @@ def check(root, desktop):
         dict(id="codex", name="Codex", via="cli", target="codex", connected=True)]}), studio)
     studio.db.commit()
     jobs = lambda: studio.db.execute("select count(*) from records where kind='job'").fetchone()[0]
-    queued, errors = [], []
+    queued, errors, asked = [], [], []
+    plan_reply = dict(kind="plan", positive="fixture plan prompt", negative="", note="fixture plan")
 
     def handle(route):
         url = urlsplit(route.request.url)
@@ -101,8 +102,9 @@ def check(root, desktop):
                 return route.fulfill(json=records)
             if path == "/api/desktop":
                 data = route.request.post_data_json
-                if data["op"] == "assistant":  # the plan keeps whatever mode and images the recipe already has
-                    return route.fulfill(json={"result": dict(kind="plan", positive="fixture plan prompt", negative="", note="fixture plan")})
+                if data["op"] == "assistant":  # by default the plan keeps whatever mode and images the recipe already has
+                    asked.append(data["context"])
+                    return route.fulfill(json={"result": dict(plan_reply)})
                 if data["op"] == "queueRound":
                     queued.append(data)
                 result = dispatch(data, studio)
@@ -233,6 +235,41 @@ def check(root, desktop):
         assert jobs() == before + 2
         shot(fresh, "4-reproduced")
         print("PASS reproducing queues the carried recipe with the original seed, or a fresh one, without the assistant")
+
+        # ---- the assistant's reply: what it is told, and how its new fields are applied ----
+        told = asked[0]
+        assert told["baseModel"] == "anima" and told["purpose"]["intent"] == "on-image" and told["purpose"]["mode"] == "img2img", told["purpose"]
+        assert told["purpose"]["denoise"] == 0.4 and told["purpose"]["fidelity"] == "pixel", told["purpose"]
+
+        def reply_with(**fields):
+            plan_reply.clear()
+            plan_reply.update(dict(kind="plan", positive="fixture plan prompt", negative="", note="fixture plan"), **fields)
+
+        # it names an attached image as the source, lowers denoise, and reports the purpose it inferred
+        reply_with(builtin="anima:img2img", inputs={"source": "風格／參考原圖"}, params={"denoise": 0.3}, intent="on-image",
+                   loraSuggestions=[dict(file="not-installed.safetensors", strength=1, clip=1, reason="fixture")], reissued=True)
+        named = carry_in()
+        named.locator(".gnew textarea").first.fill("只換光線，其他不要動")
+        how = plan_card(named)
+        expect(how).to_contain_text("圖生圖")
+        expect(how).to_contain_text("重繪幅度 0.3")
+        expect(how).to_contain_text("來源圖")
+        expect(how).to_contain_text("逐像素")
+        notes = named.locator(".gprop").first.locator(".gprop__notes")
+        expect(notes).to_contain_text("LoRA 建議有 1 項")
+        expect(notes).to_contain_text("已請它重出")
+        expect(named.locator(".gprop").first.locator(".gprop__issues .is-block")).to_have_count(0)
+        shot(named, "6-assistant-inputs")
+        # it picks a mode that needs an image without naming one: back to text to image, and the card says so
+        reply_with(builtin="anima:img2img")
+        lost = carry_in()
+        lost.locator(".gnew textarea").first.fill("換個場景")
+        how = plan_card(lost)
+        expect(how).to_contain_text("文生圖")
+        expect(lost.locator(".gprop").first.locator(".gprop__notes")).to_contain_text("已改回文生圖")
+        expect(lost.locator(".gprop").first.locator(".gprop__issues .is-block")).to_have_count(0)
+        reply_with()
+        print("PASS the assistant is told the model and purpose; its source image, denoise, fallback and dropped LoRA suggestions are applied and shown")
 
         # ---- no artwork: presets fill the prompt, ask only for what is missing, and inpaint goes to the manual recipe ----
         plain = page_at("desktop/#/generate")

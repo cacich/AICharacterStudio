@@ -28,6 +28,13 @@ export interface GenerationIntentText {
     /** 沒有選用途時的預設 */
     defaultTag: string
   }
+  /** 套用助手回覆時工作站調整或略過的事 */
+  planNotes: {
+    workflowSwitched: string
+    modeFallback: (mode: string) => string
+    lorasDropped: (count: number) => string
+    reissued: string
+  }
   reproduce: {
     title: string
     exact: string
@@ -60,6 +67,12 @@ export const text = defineSection<GenerationIntentText>({
       hint: '選一筆會把提示詞填進輸入框並設定生成方式，可以再改；按「開始對話」才送出。',
       defaultTag: '預設',
     },
+    planNotes: {
+      workflowSwitched: '切換工作流後，LoRA 與採樣設定改用該工作流範本的值。',
+      modeFallback: (mode) => `助手選了「${mode}」但沒有指定需要的圖，已改回文生圖。`,
+      lorasDropped: (count) => `助手的 LoRA 建議有 ${count} 項不相容或資料不完整，已略過。`,
+      reissued: '助手第一次給的數值超出模型範圍，已請它重出。',
+    },
     reproduce: {
       title: '重現原圖',
       exact: '工作流庫裡有同結構的工作流，會照原配方生成，不經過助手。',
@@ -89,6 +102,12 @@ export const text = defineSection<GenerationIntentText>({
       inpaint: '局部重绘',
       hint: '选一条会把提示词填进输入框并设置生成方式，可以再改；按“开始对话”才发送。',
       defaultTag: '默认',
+    },
+    planNotes: {
+      workflowSwitched: '切换工作流后，LoRA 与采样设置改用该工作流模板的值。',
+      modeFallback: (mode) => `助手选了“${mode}”但没有指定需要的图，已改回文生图。`,
+      lorasDropped: (count) => `助手的 LoRA 建议有 ${count} 项不兼容或资料不完整，已略过。`,
+      reissued: '助手第一次给的数值超出模型范围，已请它重出。',
     },
     reproduce: {
       title: '重现原图',
@@ -120,6 +139,12 @@ export const text = defineSection<GenerationIntentText>({
       hint: 'Picking one fills the prompt box and sets the mode. Edit it freely; nothing is sent until you start the chat.',
       defaultTag: 'Default',
     },
+    planNotes: {
+      workflowSwitched: 'Switching the workflow replaced the LoRAs and sampler settings with that workflow\'s template values.',
+      modeFallback: (mode) => `The assistant chose “${mode}” without the image it needs, so this went back to text to image.`,
+      lorasDropped: (count) => `${count} of the assistant\'s LoRA suggestions were incompatible or incomplete and were skipped.`,
+      reissued: 'The assistant\'s first values were outside the model\'s range, so it was asked to redo them.',
+    },
     reproduce: {
       title: 'Reproduce the original',
       exact: 'A workflow with the same structure is saved, so this runs the original recipe without the assistant.',
@@ -149,6 +174,12 @@ export const text = defineSection<GenerationIntentText>({
       inpaint: '部分描き直し',
       hint: '選ぶとプロンプトが入力欄に入り、生成方式が設定されます。自由に編集でき、「対話を始める」を押すまで送信されません。',
       defaultTag: '既定',
+    },
+    planNotes: {
+      workflowSwitched: 'ワークフローを切り替えたため、LoRA とサンプラー設定はそのワークフローのテンプレート値になりました。',
+      modeFallback: (mode) => `アシスタントは「${mode}」を選びましたが必要な画像を指定しなかったため、テキストから生成に戻しました。`,
+      lorasDropped: (count) => `アシスタントの LoRA 提案のうち ${count} 件は互換性がないか情報が不足していたため、スキップしました。`,
+      reissued: 'アシスタントの最初の数値がモデルの範囲を超えていたため、出し直してもらいました。',
     },
     reproduce: {
       title: '元画像を再現',

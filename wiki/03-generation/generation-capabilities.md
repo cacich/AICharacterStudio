@@ -24,6 +24,7 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 | `models.<id>.lora` | LoRA 強度與 CLIP 強度的範圍；`null` 表示不支援 LoRA |
 | `models.<id>.negative` | `always` 表示負向提示詞一律生效；`refinement` 表示只有開啟第二階段時才生效 |
 | `models.<id>.refinement` | 有沒有第二階段精修 |
+| `models.<id>.promptStyle` | 這個模型的提示詞寫法：形式、語言、順序、固定前綴、官方建議的負向字串與其他規則，附來源網址。字串已對官方原頁核對。只給[助手](assistant-context.md)讀，生成前的檢查不使用 |
 
 `controls`、`ignores` 與 `mask` 目前只是記錄，檢查還沒有用到。
 

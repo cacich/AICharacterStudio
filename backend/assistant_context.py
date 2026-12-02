@@ -73,7 +73,7 @@ def material(ctx, section):
 
 def compact_context(ctx, topics):
     out = pick(ctx, "message", "brief", "workflow", "selectedWorkflow", "characterSwap",
-               "referenceDiscussion", "generationInputs", "intent", "reviewRound", "delegatePlan")
+               "referenceDiscussion", "generationInputs", "intent", "reviewRound", "delegatePlan", "purpose")
     current = ctx.get("current") or {}
     inventory = topics["inventory"] and topics["loras"] and not ctx.get("delegatePlan") and not ctx.get("characterSwap")
     out["current"] = pick(current, "model", "mode", "positive", "negative", "usesNegative", "width", "height",

@@ -21,6 +21,20 @@
       "negative": "always",
       "refinement": false,
       "lora": { "strength": [-3, 3] },
+      "promptStyle": {
+        "form": "tags, natural language, or both mixed in any order",
+        "language": "English",
+        "order": "[quality/meta/year/safety tags] [1girl/1boy/1other etc] [character] [series] [artist] [general tags]",
+        "prefix": "masterpiece, best quality, score_7, safe, ",
+        "negativeDefault": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration",
+        "rules": [
+          "Use lowercase tags with spaces instead of underscores; score tags such as score_7 are the only tags that keep underscores.",
+          "Prefix every artist with @ (for example @artist name); without it the effect is very weak.",
+          "Pure natural language should be descriptive, at least two sentences.",
+          "Safety tags are safe, sensitive, nsfw, explicit."
+        ],
+        "source": "https://huggingface.co/circlestone-labs/Anima"
+      },
       "modes": {
         "text": {
           "inputs": { "pose": "optional" }
@@ -49,6 +63,18 @@
       "negative": "always",
       "refinement": false,
       "lora": null,
+      "promptStyle": {
+        "form": "natural language, tag sequences, or JSON layouts",
+        "language": "English is recommended (most training data)",
+        "order": "for a tag sequence: Quality -> Score -> Meta -> Year -> Character -> Series -> Artist -> General, e.g. best quality, highres, hatsune miku, vocaloid, @foo bar, 1girl, blue hair",
+        "prefix": "",
+        "negativeDefault": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact",
+        "rules": [
+          "To control line breaks in rendered text, insert \\n or real line breaks in the prompt.",
+          "The default negative prompt contains nsfw; leave that word out when the user asks for adult content."
+        ],
+        "source": "https://github.com/OpenMOSS/MOSS-Image/blob/main/USERGUIDE.md"
+      },
       "modes": {
         "text": { "inputs": {} }
       }
@@ -56,6 +82,19 @@
     "krea2-turbo": {
       "negative": "refinement",
       "refinement": true,
+      "promptStyle": {
+        "form": "natural language",
+        "language": "English",
+        "order": "subject and medium first, then details, colours, lighting, composition or camera framing, and style (the order used by the official examples)",
+        "prefix": "",
+        "negativeDefault": "",
+        "rules": [
+          "Long detailed natural-language prompts give the best results.",
+          "Put quotes around words that should be rendered as text in the image.",
+          "Without the second stage the negative prompt is not used: describe what should be in the picture instead of what to avoid."
+        ],
+        "source": "https://github.com/krea-ai/krea-2/blob/main/docs/prompting.md"
+      },
       "lora": { "strength": [-3, 3], "clipStrength": [-3, 3] },
       "modes": {
         "text": { "inputs": {} }

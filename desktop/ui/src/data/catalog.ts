@@ -67,9 +67,13 @@ export function loadFlows(flows:any[]){
 let artItems:any[]=[],files:any[]=[],prefs:any={},ready=false
 export const loraMetadata = (file:string) => prefs.lora?.[file] || {}
 export function availableLoras(base: string | null) {
- const registered = new Set(rows.value.filter(r => r.kind === 'lora' || r.kind === 'model').map(r => r.data.registered))
+ const owned = rows.value.filter(r => r.kind === 'lora' || r.kind === 'model')
+ const registered = new Set(owned.map(r => r.data.registered))
+ // 觸發詞跟著清單一起給助手：留著的 LoRA 要原樣保留它的觸發詞
+ const triggers = new Map(owned.filter(r => r.data.trigger).map(r => [r.data.registered, String(r.data.trigger)]))
  return files.filter(f => (f.official || registered.has(f.id)) && loraBaseLabel(f.base) === base)
-   .map(f => ({file: String(f.id), strength: Number(f.strength), clip: Number(f.clip), range: f.strengthRange as [number, number]}))
+   .map(f => ({file: String(f.id), strength: Number(f.strength), clip: Number(f.clip), range: f.strengthRange as [number, number],
+     ...(triggers.has(f.id) ? {trigger: triggers.get(f.id)} : {})}))
 }
 const assetWatches = new Map<string,{record:RecordRow; asset:TrainAsset; stop:()=>void}>()
 const dirty=new Map<string,{timer:number; flush:()=>void}>()

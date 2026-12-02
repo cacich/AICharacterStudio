@@ -202,6 +202,72 @@ class CollaborationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "未依委託提供方案卡"):
                 invoke(payload, self.studio)
 
+    def collaborate(self, replies, **context):
+        payload = {"op":"assistant","assistant":{"id":"claude","via":"cli"},
+                   "context":{"protocol":"studio-chat-v1","message":"畫一張海邊","baseModel":"anima", **context},
+                   "images":context.pop("images", [])}
+        payload["context"].pop("images", None)
+        with patch("desktop_assistant.run_provider", side_effect=[json.dumps(r) for r in replies]) as cli:
+            result = invoke(payload, self.studio)
+        return result, [call.args[3] for call in cli.call_args_list]
+
+    def test_model_capability_and_purpose_reach_the_assistant(self):
+        purpose = {"intent":"on-image","mode":"img2img","fidelity":"pixel","denoise":0.4}
+        result, sent = self.collaborate([{"kind":"plan","positive":"a quiet shore"}], purpose=purpose)
+        body = json.loads(sent[0].splitlines()[-1])
+        self.assertEqual(body["purpose"], purpose)
+        capability = body["capability"]
+        self.assertEqual(capability["modes"]["img2img"]["requires"], ["source image"])
+        self.assertEqual(capability["modes"]["reference"]["requires"], ["character image"])
+        self.assertEqual(capability["ranges"]["width"], [128, 1536])
+        self.assertFalse(capability["textOnly"])
+        self.assertEqual(capability["promptStyle"]["prefix"], "masterpiece, best quality, score_7, safe, ")
+        self.assertIn("Krea 2 Turbo", capability["otherModels"])
+        self.assertIn("A text-only model cannot take any image input", sent[0])
+        # a plan without the three card rows is still a plan when deep review is off
+        self.assertEqual((result["kind"], result["direction"], result["reissued"]), ("plan", None, False))
+        text_only, _ = self.collaborate([{"kind":"plan","positive":"a quiet shore"}], baseModel="krea2-turbo")
+        only = json.loads(_[0].splitlines()[-1])["capability"]
+        self.assertTrue(only["textOnly"])
+        self.assertEqual(only["negativePrompt"], "used only when the second stage is on")
+        # without a model the request is unchanged: no capability, no extra rules
+        _, plain = self.collaborate([{"kind":"answer","note":"ok"}], baseModel=None)
+        self.assertNotIn("capability", json.loads(plain[0].splitlines()[-1]))
+        self.assertNotIn("text-only model", plain[0])
+
+    def test_out_of_range_params_are_requested_again_once(self):
+        wild = {"kind":"plan","positive":"a quiet shore","params":{"steps":999,"width":4096,"denoise":0.3}}
+        fixed = {"kind":"plan","positive":"a quiet shore, low sun","params":{"steps":40,"width":1024,"denoise":0.3}}
+        result, sent = self.collaborate([wild, fixed])
+        self.assertEqual(len(sent), 2)
+        self.assertIn("steps=999 (allowed 1 to 150, whole numbers)", sent[1])
+        self.assertIn("width=4096 (allowed 128 to 1536, whole numbers)", sent[1])
+        self.assertNotIn("denoise=", sent[1].split("These params are outside")[1].splitlines()[0])
+        self.assertEqual((result["params"], result["positive"], result["reissued"]), (fixed["params"], fixed["positive"], True))
+        # still out of range after one retry: no third call, the plan card will flag it
+        result, sent = self.collaborate([wild, wild])
+        self.assertEqual((len(sent), result["params"]["steps"], result["reissued"]), (2, 999, True))
+        # valid params are not questioned
+        _, sent = self.collaborate([fixed])
+        self.assertEqual(len(sent), 1)
+
+    def test_second_lookup_is_answered_from_available_evidence(self):
+        lookup = {"kind":"lookup","queries":[{"type":"context","id":"loras"}]}
+        result, sent = self.collaborate([lookup, lookup, {"kind":"answer","note":"用現有資料回答"}], availableLoras=[])
+        self.assertEqual((result["kind"], len(sent)), ("answer", 3))
+        self.assertIn("Evidence lookup is finished for this turn", sent[2])
+        with self.assertRaisesRegex(ValueError, "未回傳討論或生成方案"):
+            self.collaborate([lookup, lookup, lookup], availableLoras=[])
+
+    def test_plan_inputs_and_intent_are_validated(self):
+        self.studio.rows["main"] = {"kind":"reference", "data":{"path":"missing.png"}}
+        images = [{"id":"main","label":"風格／參考原圖"}]
+        plan = {"kind":"plan","positive":"a quiet shore","inputs":{"source":"風格／參考原圖"},"intent":"on-image"}
+        result, _ = self.collaborate([plan], images=images)
+        self.assertEqual((result["inputs"], result["intent"]), ({"source":"風格／參考原圖"}, "on-image"))
+        result, _ = self.collaborate([dict(plan, inputs={"source":"不存在的圖"}, intent="whatever")], images=images)
+        self.assertEqual((result["inputs"], result["intent"]), ({}, None))
+
     def test_search_and_reopen_indexed_reference(self):
         from assistant_evidence import lookup
         studio = self.studio

@@ -20,7 +20,7 @@ keywords: [LoRA, 方案卡, 建議強度, 權重]
 
 ## 資料與其他功能的關聯
 
-`POST /api/desktop` 的 `assistant` 接收 `context.availableLoras`，在討論 LoRA 或助手查詢時提供相容檔案清單，回傳 `loraSuggestions`。前端比對已安裝且有設定或登錄的檔案及允許的強度，將提案與確認狀態存在 `desktop_meta` 的 `sessions`。確認後，同名檔更新現有設定，新增檔會進入該模型的配方清單及下一次生成請求。來源見 [LoRA 一覽](../05-training/loras.md)。
+`POST /api/desktop` 的 `assistant` 接收 `context.availableLoras`，在討論 LoRA 或助手查詢時提供相容檔案清單，回傳 `loraSuggestions`。清單中登錄了觸發詞的項目會帶上 `trigger`。建議裡不在相容清單、重複、強度超出範圍或沒寫原因的項目只會被略過，方案卡會註明略過了幾項，其餘照常提出；按下確認時若清單裡的檔案已被移除或不再相容，整組建議不套用並請重新要求。前端比對已安裝且有設定或登錄的檔案及允許的強度，將提案與確認狀態存在 `desktop_meta` 的 `sessions`。確認後，同名檔更新現有設定，新增檔會進入該模型的配方清單及下一次生成請求。來源見 [LoRA 一覽](../05-training/loras.md)。
 
 ## 限制與已知問題
 
