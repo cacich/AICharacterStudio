@@ -268,6 +268,13 @@ def lora_files(s):
         v["path"][6:]: v
         for v in model_config(s.ROOT, "official-loras.json")
     }
+    # 排程時 Anima 收得下的 LoRA（和 studio.anima_weights 同一份清單），讓前端的判斷和後端一致
+    # 設定檔不齊（例如只裝了部分模型的環境）時不提供這個欄位，前端退回官方清單與登錄紀錄
+    try:
+        anima_ready = {name for name, item in s.anima_weights()[1].items()
+                       if item.get("architecture") == "Anima" and item["path"].startswith("loras/")}
+    except (OSError, KeyError, ValueError):
+        anima_ready = None
     for f in root.rglob("*.safetensors"):
         if not f.resolve().is_relative_to(root.resolve()):
             continue
@@ -293,6 +300,7 @@ def lora_files(s):
         out.append(
             dict(
                 official=bool(profile),
+                **({} if anima_ready is None else {"animaReady": name in anima_ready}),
                 id=name,
                 size=st.st_size,
                 created=st.st_mtime,
@@ -435,21 +443,29 @@ def dispatch(p, s):
         from civitai_lora import find
 
         return find(p, s)
-    if op == "installReferenceModel" and not p.get("civitaiVersion"):
+    if op in ("installReferenceModel", "installReferenceLora"):
+        # 下載期間的進度寫在 records（kind='download'），見 download_tasks；使用者取消時回傳 cancelled，和失敗分開
         managed(s.ROOT / "external_artworks", p["art"])
-        from reference_download import install_catalog_model
-
-        return install_catalog_model(p, s)
-    if op in ("installReferenceModel", "installReferenceLora") and p.get("civitaiVersion"):
-        managed(s.ROOT / "external_artworks", p["art"])
+        from download_tasks import DownloadCancelled
+        from reference_download import install, install_catalog_model
         from civitai_lora import install as install_civitai
 
-        return install_civitai(p, s)
-    if op == "installReferenceLora":
-        managed(s.ROOT / "external_artworks", p["art"])
-        from reference_download import install
+        try:
+            if p.get("civitaiVersion"):
+                return install_civitai(p, s)
+            if op == "installReferenceModel":
+                return install_catalog_model(p, s)
+            return install(p, s)
+        except DownloadCancelled:
+            return {"cancelled": True}
+    if op in ("cancelDownload", "clearDownloads", "downloadsSweep"):
+        import download_tasks
 
-        return install(p, s)
+        if op == "cancelDownload":
+            return download_tasks.cancel(s, str(p.get("id") or ""))
+        if op == "clearDownloads":
+            return download_tasks.clear(s)
+        return download_tasks.sweep(s)
     if op == "references":
         return ref_index(s)
     if op in ("previewArtwork", "saveArtwork"):
@@ -728,6 +744,9 @@ def dispatch(p, s):
                 if slot in ("outfit", "pose"):
                     return s.save_reference(path, slot, p.get("name", path.name))
                 if slot in ("source", "character"):
+                    # 沒指定角色時，沿用這張圖原本所屬的角色（縮小的複本和原圖放在同一位角色名下）
+                    if not char and op == "slot" and not p.get("ref"):
+                        char = rec.get("character") or ""
                     if not char:
                         raise ValueError("使用來源圖時請先選角色")
                     return s.image_record(

@@ -337,6 +337,21 @@ watch(
   { immediate: true },
 )
 
+// 從任務監控的下載列跳過來：清掉條件，直接開那張參考圖的詳情
+watch(
+  () => handoff.referencesArt,
+  (id) => {
+    if (!id) return
+    handoff.referencesArt = null
+    if (!state.arts.some((art) => art.id === id)) return
+    clearFilters()
+    filters.scope = []
+    full.value = false
+    selectedId.value = id
+  },
+  { immediate: true },
+)
+
 /** 帶入圖片生成：把這張圖的參數交給圖片生成頁，然後跳過去 */
 function sendToGenerate(art: RefArt) {
   const x = art.meta

@@ -7,6 +7,8 @@ import { FEATURES, type Feature, type FeatureId } from '../data/features'
 import { useJobsStore } from '../data/jobsStore'
 import { messages } from '../i18n'
 import { text as navText } from '../i18n/sections/nav'
+import { text as downloadText } from '../i18n/sections/downloads'
+import { activeDownloads } from '../data/downloadTasks'
 const AssetsView = defineAsyncComponent(() => import('../views/AssetsView.vue'))
 const CharactersView = defineAsyncComponent(() => import('../views/CharactersView.vue'))
 const GenerateView = defineAsyncComponent(() => import('../views/GenerateView.vue'))
@@ -94,10 +96,15 @@ function onMenuKey(e: KeyboardEvent) {
   items[(to + items.length) % items.length]?.focus()
 }
 
-/* ---------- 有任務在跑或排隊時，頂列放一個到任務監控的捷徑 ---------- */
+/* ---------- 有任務在跑或排隊、或參考資源正在下載時，頂列放一個到任務監控的捷徑 ---------- */
 const jobs = useJobsStore()
-const jobsLabel = computed(() => navText.value.jobsChip(jobs.counts.value.running, jobs.counts.value.queued))
-const jobsShort = computed(() => [jobs.counts.value.running, jobs.counts.value.queued].join(' · '))
+const jobsLabel = computed(() => [navText.value.jobsChip(jobs.counts.value.running, jobs.counts.value.queued),
+  activeDownloads.value ? downloadText.value.chip(activeDownloads.value) : ''].filter(Boolean).join(' · '))
+const jobsShort = computed(() => [
+  jobs.counts.value.running || jobs.counts.value.queued ? [jobs.counts.value.running, jobs.counts.value.queued].join(' · ') : '',
+  activeDownloads.value ? `↓${activeDownloads.value}` : '',
+].filter(Boolean).join(' · '))
+const chipRunning = computed(() => jobs.counts.value.running > 0 || activeDownloads.value > 0)
 function openJobs() {
   leave(() => travel(['jobs'], title.value))
 }
@@ -132,7 +139,7 @@ function openJobs() {
         </div>
 
         <!-- 有任務在跑或排隊：隨時看得到，點了去任務監控，返回鈕會回到這一頁 -->
-        <button v-if="feature.id !== 'jobs' && jobsLabel" class="sub__jobs" type="button" :class="{ 'is-running': jobs.counts.value.running > 0 }" :title="`${m.features.jobs.title}：${jobsLabel}`" :aria-label="`${m.features.jobs.title}：${jobsLabel}`" @click="openJobs">
+        <button v-if="feature.id !== 'jobs' && jobsLabel" class="sub__jobs" type="button" :class="{ 'is-running': chipRunning }" :title="`${m.features.jobs.title}：${jobsLabel}`" :aria-label="`${m.features.jobs.title}：${jobsLabel}`" @click="openJobs">
           <span>
             <i aria-hidden="true" />
             <b class="sub__jobs-long">{{ jobsLabel }}</b>

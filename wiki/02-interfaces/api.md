@@ -66,6 +66,8 @@ Studio 的網址是 `http://127.0.0.1:8190`。Go 檢查 Host；帶 Origin 的請
 | `civitaiCredential` | `action` 為 `get`、`set` 或 `clear`，僅 `set` 需 `apiKey` | 管理 Windows 本機加密金鑰。只回傳 `source`（`saved`、`environment` 或 `none`）。 |
 | `findCivitaiModel` | `art,name` | 依雜湊、內嵌版本、名稱找 checkpoint，回傳候選及 `installable`。可另行下載的不同發布檔附 `hashMismatch,alternateSha256`，已安裝時附 `installedPath`。需授權時回 `{authRequired:true}`。 |
 | `installReferenceModel` | `art,name`，Civitai 附 `civitaiVersion`，明確選擇不同發布檔時另附 `alternateSha256` | 重新核對版本與所選檔案的 SHA-256。發布檔有變動時需重新查詢。驗證後存放權重，回傳 `path,sha256`。省略版本時核對工作站模型清單。[模型下載](../04-assets-and-refs/reference-model-install.md) |
+| `cancelDownload` | `id` | 把下載紀錄標成取消中；下載的行程在下一次寫進度時停止、刪除暫存檔並標成已取消。被取消的安裝操作回傳 `{cancelled:true}`。[下載進度與下載紀錄](../04-assets-and-refs/download-tasks.md) |
+| `clearDownloads`、`downloadsSweep` | 無 | 前者先整理過期紀錄，再刪除所有不在進行中的下載紀錄；後者只把超過 60 秒沒更新的進行中紀錄改記為失敗（取消中的改記為已取消），並刪除它們留下的暫存檔。 |
 | `findCivitaiLora` | `art,name`，可附舊版單次 `apiKey` | 依作品雜湊、內嵌版本、名稱順序找 Civitai 來源，最多五個候選。結果含 `modelName,versionId,versionName,baseModel,file,page,matchedBy,installable`，其中 `matchedBy` 為 `hash`、`version` 或 `name`。查詢與安裝預設由後端讀取本機金鑰，其次為服務環境變數。需要授權時回 `{authRequired:true}`。 |
 | `loras` | 無 | 掃權重檔，回檔名、大小、雜湊、基底和強度資料。 |
 | `loraFile` | `id`，可附 `reveal` | 回權重 SHA-256，或開檔案總管定位。 |

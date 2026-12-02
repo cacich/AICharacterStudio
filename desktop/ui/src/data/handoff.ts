@@ -52,6 +52,8 @@ export const handoff = reactive({
   referencesLora: null as string | null,
   /** 等待參考資源套用的篩選：只看某個工作流結構（結構指紋）的作品 */
   referencesWorkflow: null as string | null,
+  /** 等待參考資源開啟詳情的參考圖 ID（例如從任務監控的下載列） */
+  referencesArt: null as string | null,
   /** 等待圖片生成頁選用的角色（charactersStore 的 id） */
   generateCharacter: null as string | null,
   /** 等待圖片生成頁選用的工作流（名稱加版本，例如「Anima 文生圖 v3」） */

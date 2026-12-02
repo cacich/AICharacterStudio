@@ -43,7 +43,13 @@ export interface RefLora {
 export interface ResourceAvailability {
   hash?: string | null
   installable?: boolean
+  /** 完全相符（模型比對雜湊）的本機檔案；空的就是未安裝 */
   paths: string[]
+  /**
+   * 只有模型會有：雜湊和參考圖記錄不同、但替這個模型名稱下載的 Civitai 發布檔。
+   * 參考資源把它顯示成「已安裝發布檔」，不再提供下載；其他功能判斷是否安裝時仍只看 paths。
+   */
+  alternates?: string[]
   url: string
   action: 'download' | 'candidate' | 'search'
 }

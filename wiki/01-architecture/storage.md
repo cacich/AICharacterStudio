@@ -43,6 +43,7 @@ Civitai 安裝使用 `desktop_meta(kind=lora)` 保存來源資料、`sourceVersi
 | `reference` | 全域的服裝、姿勢或對話附件；以自身 ID 引用，服裝／姿勢用來源類別及 SHA-256 去重。與外部作品索引分開。 |
 | `snapshot` | 指向 manifest／ZIP；保存 trigger、權重、圖片／驗證 ID 和摘要。 |
 | `job` | `task` 為 generate/train/tag；`result` 的內容依工作而異，分別對應圖片清單、訓練結果或被標註圖片。失敗原因在 `error`。 |
+| `download` | 參考資源的模型或 LoRA 下載，`character` 為空。`resource`（model 或 lora）、`art`、`name`、`file`、`target`、`partial`（暫存檔，相對於 `shared_models`）、`source`（來源網頁或主機，不含下載網址與金鑰）、`received`、`total`、`speed`、`started`、`updated`，失敗時有 `error`。狀態為 `running`、`cancelling`、`done`、`failed`、`cancelled`。[下載進度與下載紀錄](../04-assets-and-refs/download-tasks.md) |
 | `model`、`lora` | 訓練版本有 `job,snapshot,parent,registered,state`；登錄的外部 Anima LoRA 有 `registered,architecture,version,source,license,sha256`。 |
 | `workflow` | 名稱、版本、格式、路徑、SHA-256；桌面版本另記結構、來源與備註。 |
 | `template`、`evaluation` | 角色提示詞模板（`studio-character-shot` 技能經 `POST /api/template` 寫入）、版本評估（`POST /api/evaluation`，目前沒有介面呼叫）。桌面模板放在 `desktop_meta`。 |

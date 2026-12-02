@@ -7,6 +7,11 @@ export interface RefCivitaiText {
   compareHashes: (original: string, published: string) => string
   downloadAlternate: string
   alternateInstalled: string
+  /** 模型列收合時的狀態：只裝了雜湊不同的發布檔 */
+  alternateStatus: string
+  alternateHint: string
+  /** 展開後列出發布檔的本機路徑 */
+  alternatePath: (path: string) => string
   modelAdded: string
   sourcePage: string
   hashMismatch: string
@@ -35,6 +40,9 @@ export const text = defineSection<RefCivitaiText>({
     compareHashes: (original, published) => `原圖記錄 ${original}，發布檔 SHA-256 為 ${published}…。可能是不同版本或重新打包，無法只靠雜湊判定原因。`,
     downloadAlternate: '下載此發布檔',
     alternateInstalled: '此發布檔已安裝',
+    alternateStatus: '已安裝發布檔',
+    alternateHint: '已下載的是 Civitai 上的發布版本，它的雜湊和參考圖記錄的模型雜湊不同。生成結果可能和原圖有差異。',
+    alternatePath: (path) => `發布檔：${path}`,
     sourcePage: '來源頁',
     modelAdded: '已下載到本機模型資料夾',
     hashMismatch: '與原圖的模型雜湊不符',
@@ -61,6 +69,9 @@ export const text = defineSection<RefCivitaiText>({
     compareHashes: (original, published) => `原图记录 ${original}，发布文件的 SHA-256 为 ${published}…。可能是不同版本或重新打包，仅凭哈希无法确定原因。`,
     downloadAlternate: '下载此发布文件',
     alternateInstalled: '此发布文件已安装',
+    alternateStatus: '已安装发布文件',
+    alternateHint: '已下载的是 Civitai 上的发布版本，它的哈希与参考图记录的模型哈希不同。生成结果可能与原图有差异。',
+    alternatePath: (path) => `发布文件：${path}`,
     sourcePage: '来源页',
     modelAdded: '已下载到本机模型文件夹',
     hashMismatch: '与原图的模型哈希不符',
@@ -87,6 +98,9 @@ export const text = defineSection<RefCivitaiText>({
     compareHashes: (original, published) => `The image records ${original}. The published SHA-256 is ${published}…. A different version or a repack could explain this. The hashes alone cannot establish the cause.`,
     downloadAlternate: 'Download this published file',
     alternateInstalled: 'This published file is installed',
+    alternateStatus: 'Published file installed',
+    alternateHint: 'The downloaded file is the version published on Civitai. Its hash differs from the model hash recorded in the image, so results may differ from the original.',
+    alternatePath: (path) => `Published file: ${path}`,
     sourcePage: 'Source page',
     modelAdded: 'Downloaded to the local model folder',
     hashMismatch: 'Hash differs from the reference image',
@@ -113,6 +127,9 @@ export const text = defineSection<RefCivitaiText>({
     compareHashes: (original, published) => `元画像の記録は ${original}、公開ファイルの SHA-256 は ${published}… です。別バージョンや再パッケージの可能性がありますが、ハッシュだけでは判断できません。`,
     downloadAlternate: 'この公開ファイルをダウンロード',
     alternateInstalled: 'この公開ファイルはインストール済み',
+    alternateStatus: '公開ファイルをインストール済み',
+    alternateHint: 'ダウンロードしたのは Civitai の公開版で、参照画像に記録されたモデルハッシュとは異なります。生成結果が元画像と違う場合があります。',
+    alternatePath: (path) => `公開ファイル：${path}`,
     sourcePage: '配布元ページ',
     modelAdded: 'モデルフォルダーに保存しました',
     hashMismatch: '参照画像のモデルハッシュと一致しません',

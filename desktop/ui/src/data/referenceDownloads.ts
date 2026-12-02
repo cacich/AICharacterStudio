@@ -18,7 +18,9 @@ export async function installSelected(art: RefArt, selected: string[]) {
     for (const name of names) {
       downloads.current = name
       try {
+        // 每個檔案的進度顯示在各自的列上（下載紀錄）；這裡只記整批完成幾個
         const result = await desk('installReferenceLora', { art: art.id, name, acceptCandidate: available[name].action === 'candidate' })
+        if (result?.cancelled) continue
         const current = useRefsStore().state.arts.find(a => a.id === art.id)?.meta?.availability?.lora[name]
         if (current) current.paths = [result.path]
         downloads.done++

@@ -14,6 +14,10 @@ import { escapeOwnedByOverlay } from '../composables/escape'
 import { genPrefs, useGenerateStore } from '../data/generateStore'
 import { text as generateText } from '../i18n/sections/generate'
 import { useJobsStore } from '../data/jobsStore'
+import { clearDownloads, downloadTasks, downloadView, formatBytes, isActive, type DownloadTask } from '../data/downloadTasks'
+import { handoff } from '../data/handoff'
+import DownloadProgress from '../shared/components/DownloadProgress.vue'
+import { text as dt } from '../i18n/sections/downloads'
 import { messages } from '../i18n'
 
 const m = messages
@@ -52,6 +56,31 @@ async function saveCheckpoint() {
   if(live&&run.value)await jobAction("checkpoint",run.value.id)
   ckptSent.value = true
   setTimeout(() => (ckptSent.value = false), 2200)
+}
+
+/* ---------- 參考資源的下載：有紀錄才出現 ---------- */
+const finishedDownloads = computed(() => downloadTasks.value.some((task) => !isActive(task)))
+const clearing = ref(false)
+async function clearFinished() {
+  clearing.value = true
+  try { await clearDownloads() } finally { clearing.value = false }
+}
+const badge = (task: DownloadTask) => task.status === 'done' ? 'is-done' : task.status === 'failed' || task.status === 'interrupted' ? 'is-failed' : 'is-queued'
+/** 沒下載完的：停在多少 */
+function amount(task: DownloadTask) {
+  const view = downloadView(task)
+  return view.total ? dt.value.of(view.received, view.total) : view.received
+}
+/** 來源只顯示主機名稱，完整的來源頁放在提示裡 */
+function sourceLabel(task: DownloadTask) {
+  try { return new URL(task.source).host } catch { return task.source || task.file }
+}
+const sourceTitle = (task: DownloadTask) => [task.target, task.source].filter(Boolean).join(String.fromCharCode(10))
+/** 參考圖 ID 是相對路徑；列上只顯示檔名 */
+const artLabel = (task: DownloadTask) => task.art.split('/').pop() || task.art
+function openReference(task: DownloadTask) {
+  handoff.referencesArt = task.art
+  travel(['references'], m.value.features.jobs.title)
 }
 
 /* ---------- 歷史紀錄側邊欄：開關與寬度 ---------- */
@@ -203,8 +232,41 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
+      <!-- 參考資源的模型與 LoRA 下載：不經任務佇列，和生成同時進行 -->
+      <section v-if="downloadTasks.length" class="dlbar reveal" style="--i: 3" :aria-label="dt.title">
+        <header class="dlbar__head">
+          <span>{{ dt.title }}</span>
+          <b>{{ downloadTasks.length }}</b>
+          <button v-if="finishedDownloads" class="btn dlbar__clear" type="button" :disabled="clearing" @click="clearFinished"><span>{{ dt.clear }}</span></button>
+        </header>
+        <ol class="dlbar__list">
+          <li v-for="task in downloadTasks" :key="task.id" class="dlitem" :class="'is-' + task.status">
+            <span class="chip dlitem__kind">{{ dt.resource[task.resource] }}</span>
+            <div class="dlitem__text">
+              <b :title="task.name">{{ task.name }}</b>
+              <small :title="sourceTitle(task)">{{ sourceLabel(task) }}</small>
+            </div>
+            <div class="dlitem__state">
+              <DownloadProgress v-if="isActive(task)" :task="task" />
+              <template v-else>
+                <p class="dlitem__result">
+                  <span class="badge" :class="badge(task)"><i />{{ dt.status[task.status] }}</span>
+                  <span v-if="task.status === 'done'">{{ dt.size(formatBytes(task.received)) }}</span>
+                  <span v-else-if="task.received">{{ amount(task) }}</span>
+                </p>
+                <small v-if="task.status === 'failed' && task.error" class="dlitem__error">{{ task.error }}</small>
+                <small v-else-if="task.status === 'interrupted'" class="dlitem__error">{{ dt.interruptedNote }}</small>
+              </template>
+            </div>
+            <button class="dlitem__link" type="button" :title="task.art" @click="openReference(task)">
+              <span>{{ dt.openReference }}</span><small>{{ artLabel(task) }}</small>
+            </button>
+          </li>
+        </ol>
+      </section>
+
       <!-- 節點圖 -->
-      <div class="jobs__canvas reveal" style="--i: 3">
+      <div class="jobs__canvas reveal" style="--i: 4">
         <NodeGraph v-if="run && (!live||run.nodes.length)" :preview-url="previewUrl" :nodes="run.nodes" :links="run.links" :hue="run.hue" :loss="run.train?.loss" />
         <div v-else-if="run" class="jobs__idle"><h2>{{ run.workflow }}</h2><progress :max="run.total || 1" :value="run.step"></progress><p v-if="run.train?.loss.length">Loss {{ run.train.loss.at(-1) }}</p></div><div v-else class="jobs__idle">
           <p class="eyebrow"><i />{{ m.jobs.now }}</p>
@@ -222,7 +284,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- 等待中 -->
-      <section class="queuebar reveal" style="--i: 4">
+      <section class="queuebar reveal" style="--i: 5">
         <header class="queuebar__head">
           <span>{{ m.jobs.queueTitle }}</span>
           <b>{{ state.queue.length }}</b>
@@ -484,6 +546,151 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 7px;
   padding: 0 4px;
+}
+
+/* ---------- 下載 ---------- */
+.dlbar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  max-height: 42%;
+  min-height: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+
+.dlbar__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 20px 8px var(--gutter);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dlbar__head b {
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: var(--accent);
+}
+
+.dlbar__clear {
+  height: 28px;
+  margin-left: auto;
+  font-weight: 400;
+}
+
+.dlbar__list {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.dlitem {
+  display: grid;
+  grid-template-columns: auto minmax(140px, 1fr) minmax(220px, 1.6fr) minmax(0, auto);
+  align-items: center;
+  gap: 8px 16px;
+  padding: 9px 20px 9px var(--gutter);
+  border-bottom: 1px solid var(--line);
+}
+
+.dlitem:last-child {
+  border-bottom: 0;
+}
+
+.dlitem__kind {
+  transform: skewX(-10deg);
+}
+
+.dlitem__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dlitem__text b,
+.dlitem__text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dlitem__text b {
+  font-size: 13px;
+}
+
+.dlitem__text small {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.dlitem__state {
+  min-width: 0;
+}
+
+.dlitem__result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.dlitem__error {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--bad);
+  overflow-wrap: anywhere;
+}
+
+.dlitem__link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  max-width: 220px;
+  font-size: 12px;
+  color: var(--accent);
+  text-align: right;
+}
+
+.dlitem__link small {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dlitem__link:hover span {
+  text-decoration: underline;
+}
+
+@media (max-width: 900px) {
+  .dlitem {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .dlitem__state,
+  .dlitem__link {
+    grid-column: 1 / -1;
+  }
+
+  .dlitem__link {
+    align-items: flex-start;
+    max-width: none;
+    text-align: left;
+  }
 }
 
 /* ---------- 節點圖 ---------- */

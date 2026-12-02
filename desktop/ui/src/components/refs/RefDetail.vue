@@ -4,6 +4,7 @@ import { splitTags } from '../../data/tags'
 import { endReference } from '../../data/referenceRemix'
 import {live} from '../../data/workstation'
 import { downloads, installSelected } from '../../data/referenceDownloads'
+import { findDownload, isActive } from '../../data/downloadTasks'
 import {loadDetail,externalUrl} from '../../data/production'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { graphOf, rawOf, type LibraryWorkflow, type RefArt, type RefWorkflow } from '../../data/refsStore'
@@ -54,8 +55,10 @@ const m = messages
 const meta = computed(() => props.art.meta)
 
 const checkedLoras = ref<string[]>([])
+// 已經在下載的（例如另一個分頁開始的）不再列入可勾選項目，進度顯示在那一列上
 const installableLoras = computed(() => Object.entries(meta.value?.availability?.lora ?? {})
-  .filter(([, value]) => value.installable && !value.paths.length).map(([name]) => name))
+  .filter(([name, value]) => value.installable && !value.paths.length && !isActive(findDownload('lora', props.art.id, name)))
+  .map(([name]) => name))
 const selection = computed(() => checkedLoras.value.filter(name => installableLoras.value.includes(name)))
 const thisBatch = computed(() => downloads.art === props.art.id)
 watch(() => props.art.id, () => { checkedLoras.value = [] })

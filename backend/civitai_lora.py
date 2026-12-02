@@ -105,9 +105,31 @@ def find(p, studio):
                     "select 1 from desktop_meta where kind='civitaiCheckpoint' and id=?", (key,)
                 ).fetchone():
                     candidate["installedPath"] = str(root / key)
+                    _link_alternate(studio, key, p.get("name") or "")
         return candidates
     except PermissionError:
         return {"authRequired": True}
+
+
+def _link_alternate(studio, key, name):
+    """補上發布檔和參考圖模型名稱的關聯。
+
+    較早下載的發布檔登錄裡沒有 alternateFor，參考資源會一直顯示未安裝；展開模型列查詢來源時
+    認出已安裝的發布檔，就在這裡補記一次，不必重新下載。查詢操作本身不開交易，這裡自己開短交易。
+    """
+    if not name:
+        return
+    with studio.db:
+        studio.db.execute("begin immediate")
+        row = studio.db.execute("select data from desktop_meta where kind='civitaiCheckpoint' and id=?", (key,)).fetchone()
+        if not row:
+            return
+        record = json.loads(row[0])
+        linked = set(record.get("alternateFor") or [])
+        if name in linked:
+            return
+        record["alternateFor"] = sorted(linked | {name})
+        studio.db.execute("update desktop_meta set data=? where kind='civitaiCheckpoint' and id=?", (json.dumps(record), key))
 
 
 def _find(p, studio, headers):
@@ -241,10 +263,13 @@ def install(p, studio):
     location = urlsplit(link)
     if location.scheme != "https" or location.netloc != "civitai.com" or location.path != f"/api/download/models/{version_id}":
         raise ValueError("Civitai 回傳的下載網址無效")
+    from reference_download import task_info
+    task = task_info(p, "model" if checkpoint else "lora")
     if checkpoint:
         from reference_download import install_checkpoint
         try:
-            return install_checkpoint(studio, filename, link, expected, headers, None if alternate else name, page, file["hashes"])
+            return install_checkpoint(studio, filename, link, expected, headers, None if alternate else name, page, file["hashes"],
+                                      alternate_for=name if alternate else None, task=task)
         except CivitaiAuthorizationRequired:
             return {"authRequired": True}
     from lora_source import civitai_info
@@ -260,7 +285,7 @@ def install(p, studio):
     info["licenseText"] = " · ".join(terms) or page
     info["alias"] = name
     try:
-        result = install_verified(studio, filename, link, expected, headers=headers, page=page, info=info)
+        result = install_verified(studio, filename, link, expected, headers=headers, page=page, info=info, task=task)
     except CivitaiAuthorizationRequired:
         return {"authRequired": True}
     from civitai_cover import install as install_cover

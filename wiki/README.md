@@ -58,6 +58,7 @@ keywords: [索引, 導覽, 關鍵字]
 - [參考資源與外部作品](04-assets-and-refs/references.md) — 從參考作品讀取配方並帶入對話。
 - [從參考圖下載 Civitai LoRA](04-assets-and-refs/civitai-install.md) — 從安裝狀態下載權重、自動整理資料卡。
 - [從參考圖下載模型](04-assets-and-refs/reference-model-install.md) — 從安裝狀態核對版本並下載 checkpoint。
+- [下載進度與下載紀錄](04-assets-and-refs/download-tasks.md) — 查看、取消模型與 LoRA 的下載進度。
 - [生成用角色、服裝與姿勢參考](04-assets-and-refs/visual-references.md) — 指定生成用的角色、服裝與姿勢參考。
 - [動作一覽與服飾一覽](04-assets-and-refs/reference-galleries.md) — 離線搜尋與匯入動作及服飾素材。
 - [參考圖改編預設](04-assets-and-refs/reference-discussion.md) — 選擇改編預設並與助手討論新畫面。

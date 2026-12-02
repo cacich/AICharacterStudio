@@ -16,6 +16,8 @@ keywords: [參考資源, 安裝狀態, Civitai, API Key, LoRA 一覽]
 
 ## 下載後
 
+下載期間的進度、取消與完成後的自動更新見[下載進度與下載紀錄](download-tasks.md)。
+
 安裝完成後，工作站從模型首頁預設版本的展示圖依序取第一張靜態圖片。首頁版本缺少預覽清單時，改用此次下載版本的清單。原圖放在 `workspace/references/lora-covers/<imageId>.<ext>`，縮圖在 `workspace/references/thumbs/<imageId>.jpg`。相同內容共用圖片紀錄，已指定封面或明確選擇自動封面的 LoRA 保留原設定。取得圖片失敗時仍完成權重安裝並提示可自行指定封面。
 
 - 工作站核對所選版本、檔案身分、完整 SHA-256 及 safetensors 內容；同名同內容的檔案可以沿用，同名異檔會提示衝突。

@@ -16,6 +16,7 @@ import { useWorkflowsStore } from './workflowsStore'
 import { useJobsStore,HARDWARE,type Job } from './jobsStore'
 import type { JobGraph } from './jobGraph'
 import { useGenerateStore, type Session } from './generateStore'
+import { watchDownloads } from './downloadTasks'
 export const graphs=reactive<Record<string,any>>({})
 export const flowModes=reactive<Record<string,any>>({})
 export const scoreKeys=['五官辨識度','髮型髮色','眼睛瞳孔','服裝','配件','比例','圖片品質']
@@ -71,9 +72,21 @@ export function availableLoras(base: string | null) {
  const registered = new Set(owned.map(r => r.data.registered))
  // 觸發詞跟著清單一起給助手：留著的 LoRA 要原樣保留它的觸發詞
  const triggers = new Map(owned.filter(r => r.data.trigger).map(r => [r.data.registered, String(r.data.trigger)]))
- return files.filter(f => (f.official || registered.has(f.id)) && loraBaseLabel(f.base) === base)
+ // Anima 以後端的清單為準（animaReady）；舊服務沒有這個欄位時退回官方清單與登錄紀錄
+ const ready = (f:any) => base === 'Anima' && typeof f.animaReady === 'boolean' ? f.animaReady && f.base !== 'krea2-turbo' : (f.official || registered.has(f.id)) && loraBaseLabel(f.base) === base
+ return files.filter(ready)
    .map(f => ({file: String(f.id), strength: Number(f.strength), clip: Number(f.clip), range: f.strengthRange as [number, number],
      ...(triggers.has(f.id) ? {trigger: triggers.get(f.id)} : {})}))
+}
+/**
+ * 這個檔案是不是後端會接受的 Anima LoRA：官方清單裡的，或登錄在資料庫的，而且檔案在本機。
+ * 和後端 studio.py 的 anima_weights() 同一個條件，不看目錄上記的基底（那個欄位可以被改，也可能記錯）。
+ * 目錄還沒載入時回傳 null，由後端決定。
+ */
+export function animaLoraRegistered(file: string): boolean | null {
+ if (!files.length) return null
+ const registered = new Set(rows.value.filter(r => r.kind === 'lora' || r.kind === 'model').map(r => r.data.registered))
+ return files.some(f => f.id === file && f.base !== 'krea2-turbo' && (typeof f.animaReady === 'boolean' ? f.animaReady : f.official || registered.has(f.id)))
 }
 const assetWatches = new Map<string,{record:RecordRow; asset:TrainAsset; stop:()=>void}>()
 const dirty=new Map<string,{timer:number; flush:()=>void}>()
@@ -642,4 +655,6 @@ export async function initialize(report?: BootReport){
  onRetryConnection(monitor.retry)
  window.setInterval(()=>void tick(false),8000)
  window.addEventListener('studio-refresh',()=>refreshCatalog().catch(fail))
+ // 參考資源的下載完成時，不論停在哪個畫面都重新整理一次安裝狀態
+ watchDownloads(() => refreshCatalog())
 }

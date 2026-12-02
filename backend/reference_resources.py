@@ -177,6 +177,8 @@ def attach_resources(root, items, aliases=None, checkpoints=()):
     def resolve(kind, name, embedded, digest):
         key = basename(name).casefold()
         paths = sorted(installed[kind].get(key, ()) or installed[kind].get(plain(name), ()))
+        # 雜湊和參考圖記錄不同、但替這個模型名稱下載的發布檔；paths 仍只放完全相符的檔案
+        alternates = []
         if kind == "model":
             for record in checkpoints:
                 path = root / "shared_models/checkpoints" / record["file"]
@@ -190,6 +192,8 @@ def attach_resources(root, items, aliases=None, checkpoints=()):
                     paths.remove(str(path))
                 if matches and path.is_file() and str(path) not in paths:
                     paths.append(str(path))
+                elif not matches and name in record.get("alternateFor", ()) and path.is_file():
+                    alternates.append(str(path))
         url = embedded.get(name) or links[kind].get(key)
         if not url and Path(key).suffix not in EXTENSIONS:
             url = links[kind].get(key + ".safetensors")
@@ -208,7 +212,8 @@ def attach_resources(root, items, aliases=None, checkpoints=()):
             # 使用者常在檔名前加中文分類（例如「电影质感m87_lora_v1」），Civitai 搜不到；有英數主體時只搜主體
             query = re.sub(r"^[^\x00-\x7f]+(?=[A-Za-z0-9])", "", query) or query
             url, action = "https://civitai.com/search/models?query=" + quote(query, safe=""), "search"
-        return dict(paths=paths, url=url, action=action, installable=bool(entry or indexed_model), hash=digest)
+        return dict(paths=paths, alternates=sorted(set(alternates) - set(paths)), url=url, action=action,
+                    installable=bool(entry or indexed_model), hash=digest)
 
     for item in items:
         versions = item.get("resourceSources", {})
