@@ -312,7 +312,9 @@ def generation_references(p, char):
     from generation_check import blocking, check, message
     profiles = model_config(ROOT, "generation-models.json")
     # 看參數就能判斷的規則在 generation_check，前端有同一套；查資料庫與檔案的檢查接在後面
-    issues = check(p, model_config(ROOT, "generation-capabilities.json"), profiles)
+    # 舊請求的 outfitGuide="description" 表示服裝只用文字描述、不送服裝圖，檢查時不把它算成要送的圖
+    described = p.get("outfitGuide") == "description"
+    issues = check(dict(p, outfit=None) if described else p, model_config(ROOT, "generation-capabilities.json"), profiles)
     found = blocking(issues)
     if found:
         raise ValueError(message(found, profiles))
@@ -357,6 +359,16 @@ def generation_references(p, char):
             if not (ROOT / "shared_models" / profile["path"]).is_file():
                 problems.append(f"{key}：已登錄，但缺少檔案 shared_models/{profile['path']}，請重新安裝。")
                 continue
+            # 強度的範圍每個 Krea 2 LoRA 自己訂（有些是 -4 到 5），和 worker 用同一個範圍
+            low, high = profile.get("strengthRange", (-3, 3))
+            if "strength" in lora:
+                try:
+                    strength = float(lora["strength"])
+                except (TypeError, ValueError):
+                    strength = None
+                if strength is None or not low <= strength <= high:
+                    problems.append(f"{key}：強度超出這個 LoRA 的範圍 {low}–{high}。")
+                    continue
             lora["name"] = key
         if problems:
             raise ValueError(f"{model_label} 配方的 LoRA 無法載入：\n" + "\n".join(problems))
@@ -371,6 +383,9 @@ def generation_references(p, char):
         if mode == "inpaint":
             # 遮罩就是來源圖的透明區域；沒有透明像素代表還沒畫要重繪的範圍
             with Image.open(inside(refs["reference"]["data"]["path"])) as source:
+                # 調色盤格式的 PNG 把透明度記在 tRNS，轉成 RGBA 才看得到
+                if source.mode == "P" and "transparency" in source.info:
+                    source = source.convert("RGBA")
                 if "A" not in source.getbands() or source.getchannel("A").getextrema()[0] == 255:
                     raise ValueError("局部重繪的來源圖還沒有畫遮罩。請在手動配方按「繪製遮罩」標出要重繪的範圍。")
     for slot in ("outfit", "pose"):
@@ -380,6 +395,8 @@ def generation_references(p, char):
         row = need(p[slot], "reference", f"找不到指定的{what}，可能已被刪除。請重新選擇。")
         if row["data"]["source"] != slot:
             raise ValueError(f"指定的{what}類型不符，請重新選擇。")
+        if slot == "outfit" and described:
+            continue
         refs[slot] = row
     return refs
 

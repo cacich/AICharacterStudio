@@ -50,6 +50,10 @@ keywords: [已知問題, 待確認, 限制, 量測]
 
 **生成流程的修改沒有實際跑過任務**：圖片生成重構期間，worker 查 Anima LoRA 的段落改成與排程共用同一個函式，圖生圖的來源圖在超過尺寸上限時會先縮小。這些有隔離環境的測試涵蓋排程端與圖片處理，但沒有實際送生成任務到 ComfyUI 執行。重繪幅度的兩個起始值（重設光影 0.4、替換角色 0.6）也沒有實測。需要在有足夠顯存的機器上各跑一張文生圖（帶一個 LoRA）與一張以原圖為底的圖生圖來確認。[圖片生成](../03-generation/generation.md)
 
+**下載紀錄的整理方式**：畫面發現有超過 60 秒沒更新的下載時，會自動請後端把它改記為失敗；「清除已結束」會連失敗與取消的紀錄一起刪掉。需要確認這兩個行為是否符合使用習慣，或失敗的紀錄應該保留到使用者自己處理。另外下載沒有在真正的服務、WebView2 外殼與實際的大檔案上測過，只用模擬的來源驗證。[下載進度與下載紀錄](../04-assets-and-refs/download-tasks.md)
+
+**排程前的檢查仍比 worker 寬的地方**：重構前後的比對發現，少數格式錯誤的請求（例如第二階段的 `seed` 給 -1、`refinement` 給 `true`、`seed` 給非數字字串、`mode` 或 `baseModel` 給空字串）排程時會被接受，到 worker 才失敗。這些在重構前也一樣會失敗，不是回歸；需要決定是否在排程時就擋下。[模型能力表與生成前檢查](../03-generation/generation-capabilities.md)
+
 **共用元件是否再合併**：生成頁的 `GenSelect` 與共用的 `UiSelect`、參考資源的 `refs/WorkflowMenu.vue` 與共用的 `FilterMenu.vue` 仍是兩套實作（`GenSelect` 掛在生成頁自己的浮層上）。需要決定是否合併，合併前要確認生成頁浮層與 Esc 的處理順序不受影響。[原始碼導覽](../01-architecture/source-map.md)
 
 **仍寫死在元件裡的介面文字**：`GenComposer`、`MaskEditor`、`GeminiHandoff`、`ImageAnnotationEditor`、動作／服飾一覽，以及圖片生成的方案卡、輪次、對話串、手動配方、配方側欄、改編工具、選圖器、燈箱、助手設定與資料層的錯誤訊息都已搬進 i18n。下列元件仍有寫死的中文，切換語言時不會跟著換：`OutputViewer.vue`（符合視窗、原始大小、放大、上一張、下一張、標記、交給 Gemini）、`AnnotationColorPicker.vue`、`JobRow.vue`、`LoraDetail.vue`、`SnapshotRecovery.vue`、`OutputsView.vue`、`WflDetail.vue`；`ImageContextMenu.vue` 與 `SettingsPanel.vue` 各自帶一份四語對照表。需要決定是否全部搬進 `i18n/sections`。刻意維持中文的有：`GeminiHandoff` 送給 Gemini 的提示詞範本、送給助手的圖片標籤，以及 `GenThread.vue` 辨識「批量」「再試一次」的多語比對字樣。[介面用語](../02-interfaces/glossary.md)

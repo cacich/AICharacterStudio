@@ -18,7 +18,8 @@ export type InputSlot = 'character' | 'source' | 'outfit' | 'pose'
 export function inputSlots(model: ModelKey, mode: string): InputSlot[] {
   const cap = capabilities.models[model]?.modes[mode]
   if (!cap) return []
-  return Object.keys(cap.inputs).map((name) => (name === 'reference' ? (cap.source ?? 'source') : (name as InputSlot)))
+  // accepted、ignored 的輸入只是後端收得下，桌面不會送
+  return (Object.keys(cap.inputs) as (keyof typeof cap.inputs)[]).filter((name) => cap.inputs[name] === 'required' || cap.inputs[name] === 'optional').map((name) => (name === 'reference' ? (cap.source ?? 'source') : (name as InputSlot)))
 }
 
 /** 圖片格對應到任務參數的哪個欄位 */

@@ -79,6 +79,9 @@ def check(root, desktop):
                                   source="fixture", license="", sha256=studio.digest(loras / "fixture-anima.safetensors")))
     studio.db.execute("insert or replace into desktop_meta values('lora',?,?)", (foreign, json.dumps(dict(
         name="other-base", base="SD 1.5", organized=True, sourceVersion="v1", hash="0" * 64))))
+    # The catalogue's base label can be edited or wrong. A LoRA the scheduler accepts must stay usable whatever the label says.
+    studio.db.execute("insert or replace into desktop_meta values('lora',?,?)", ("fixture-anima.safetensors", json.dumps(dict(
+        name="fixture-anima", base="Illustrious-XL", organized=True, sourceVersion="v1"))))
     studio.db.commit()
     jobs = lambda: studio.db.execute("select count(*) from records where kind='job'").fetchone()[0]
     queued, errors, asked = [], [], []

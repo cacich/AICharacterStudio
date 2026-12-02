@@ -4,7 +4,7 @@ import { blocking, capabilities, checkItem, inputParam, inputSlots, modesOf, typ
 import { issueText } from '../i18n/sections/generationIssues'
 import { splitTags, joinTags } from './tags'
 import {generationCommand} from './chatGeneration'
-import {availableLoras, flowModes, flushStudioChanges} from './catalog'
+import {animaLoraRegistered, availableLoras, flowModes, flushStudioChanges} from './catalog'
 import { externalUrl, imageUrl, thumb } from './production'
 import type { GallerySelection } from '../shared/components/ReferenceGallery.vue'
 import { live, StudioRequestError } from './workstation'
@@ -1101,22 +1101,31 @@ const loraLabel = (name: string) => name.replace(/\\/g, '/').split('/').pop()!.r
 
 /**
  * 這個 LoRA 為什麼不能用在這個模型；可以用時回傳 null。
+ * 原則：只擋後端一定會拒絕的，後端收得下的一律不擋。目錄上記的基底只用來說明原因，不拿來當擋下的依據，
+ * 因為那個欄位可能記錯。
  * wrong：基礎模型不同（例如把 SD 1.5 的 LoRA 帶進 Anima），檔案在也載不進去。
- * missing：Anima 排程時只接受已登錄的 LoRA，這個不在清單裡。清單還沒載入時不判斷，交給後端。
+ * missing：不在這個模型已登錄的清單裡。
  */
 function loraProblem(model: ModelId, lora: RecipeLora): { kind: 'wrong'; base: string } | { kind: 'missing' } | null {
   const base = MODELS[model].loraBase
   if (!base) return null
   const info = recipeLoraInfo(lora.name)
-  if (info?.base && info.base !== base) return { kind: 'wrong', base: info.base }
-  if (!live || model !== 'anima') return null
-  const installed = availableLoras(base)
-  return installed.length && !installed.some((file) => file.file === proposalFile(lora)) ? { kind: 'missing' } : null
+  const wrong = info?.base && info.base !== base ? ({ kind: 'wrong', base: info.base } as const) : null
+  if (live && model === 'anima') {
+    // Anima 排程時只接受已登錄的 LoRA；已登錄就能用，清單還沒載入時交給後端決定
+    const registered = animaLoraRegistered(proposalFile(lora))
+    if (registered !== false) return null
+    return wrong ?? { kind: 'missing' }
+  }
+  // Krea 2 的基底標示來自後端的登錄表，和排程時的判斷一致
+  return wrong
 }
 
 /** 這份配方現在的問題：level 是 block 的會擋下生成，warn 只是提醒 */
 function recipeIssues(r: Recipe): Issue[] {
   const issues = checkItem(draftItem(r))
+  // 後端不擋空白的提示詞（別的工具可能這樣送），桌面要求先寫提示詞
+  if (!r.positive.trim() && !issues.some((found) => found.code === 'prompt-empty')) issues.unshift({ code: 'prompt-empty', level: 'block', params: {} })
   // LoRA 屬不屬於這個模型要查已安裝的目錄，共用的純檢查做不到，在這裡補上
   const wrong: string[] = []
   const bases = new Set<string>()
@@ -1849,6 +1858,8 @@ function applyDraft(recipe: Recipe, draft: GenerateDraft): CarriedPart {
   // 帶入的只有參數，沒有來源圖：一律從文生圖開始。原圖的 denoise 小於 1 多半是兩段採樣的精修段，
   // 不代表它是圖生圖；要以某張圖為底時，由使用者選來源圖或由方案指定。
   if (model === 'anima') s.mode = 'text'
+  // 原圖的重繪幅度小於 1 時照樣帶進來（不切換生成方式），之後使用者自己切到圖生圖時沿用
+  if (model === 'anima' && draft.denoise > 0 && draft.denoise < 1) s.denoise = draft.denoise
   if (model === 'krea') s.stage2 = flowModes[draft.workflow]?.stage2 ?? (/雙階段|双阶段/.test(draft.workflow) || s.stage2)
   recipe.workflow = draft.workflow
   if (live) recipe.workflowId = flowModes[draft.workflow]?.id

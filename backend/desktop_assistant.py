@@ -235,7 +235,7 @@ def generation_facts(context, s):
     for name, mode in cap["modes"].items():
         names = {key: image[key] or (mode.get("source", "source") + " image") for key in mode["inputs"]}
         modes[name] = {"requires": [names[k] for k, need in mode["inputs"].items() if need == "required"],
-                       "mayUse": [names[k] for k, need in mode["inputs"].items() if need != "required"]}
+                       "mayUse": [names[k] for k, need in mode["inputs"].items() if need == "optional"]}
     limits = capabilities["limits"]
     size = [limits["width"]["range"][0], profile["maxSize"]]
     return {

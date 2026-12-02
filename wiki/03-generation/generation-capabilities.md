@@ -20,8 +20,8 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 | --- | --- |
 | `limits` | 步數、CFG、寬高、每批張數、參考引導強度、參考強度、重繪幅度、動作重繪幅度的範圍。寬高上限寫 `"maxSize"`，取該模型在 `generation-models.json` 的值 |
 | `refinementLimits` | 第二階段精修的寬高、步數與重繪幅度範圍 |
-| `models.<id>.modes` | 支援的生成方式。每種方式的 `inputs` 列出會用到的圖，值是 `required` 或 `optional`；`source` 說明 `reference` 參數在這個方式裡是角色參考圖（`character`）還是來源圖（`source`） |
-| `models.<id>.lora` | LoRA 強度與 CLIP 強度的範圍；`null` 表示不支援 LoRA |
+| `models.<id>.modes` | 支援的生成方式。每種方式的 `inputs` 列出會用到的圖，值是 `required`、`optional`、`accepted` 或 `ignored`（後兩者見下方「不擋住原本能跑的請求」）；`source` 說明 `reference` 參數在這個方式裡是角色參考圖（`character`）還是來源圖（`source`） |
+| `models.<id>.lora` | LoRA 強度與 CLIP 強度的範圍；`null` 表示不支援 LoRA。Krea 2 只列 CLIP 強度，模型強度的範圍每個 LoRA 自己訂（記在 Krea 2 的 LoRA 登錄表），由 `studio.py` 排程時檢查 |
 | `models.<id>.negative` | `always` 表示負向提示詞一律生效；`refinement` 表示只有開啟第二階段時才生效 |
 | `models.<id>.refinement` | 有沒有第二階段精修 |
 | `models.<id>.promptStyle` | 這個模型的提示詞寫法：形式、語言、順序、固定前綴、官方建議的負向字串與其他規則，附來源網址。字串已對官方原頁核對。只給[助手](assistant-context.md)讀，生成前的檢查不使用 |
@@ -49,6 +49,21 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 
 不會擋下的項目記在任務紀錄的 `warnings`，方案卡與手動配方把它們列在「注意」底下。
 
+### 不擋住原本能跑的請求
+
+排程前的檢查只擋 worker 一定會失敗的請求；worker 收得下的，這裡也要收得下。別的工具直接呼叫後端時會送出桌面不會送的組合，這些都維持可用：
+
+- **數值的轉換和 worker 相同**：整數欄位（步數、寬高、每批張數）用 `int()`，其餘用 `float()`。所以整數欄位給小數會無條件捨去，布林當成 0／1；整數欄位給帶小數點的字串、任何欄位給 `null` 則是超出範圍。沒有這個欄位時用預設值。
+- **`accepted` 的輸入**：後端收得下也會使用，但桌面不會主動送，也不在畫面上標成「送進生成」。Anima 的文生圖、圖生圖、局部重繪附帶服裝圖屬於這一類（worker 會把服裝圖當外觀參考）。
+- **`ignored` 的輸入**：後端收得下但不使用，也不佔自訂工作流的圖片節點。Anima 文生圖附帶的參考圖屬於這一類。
+- **提示詞**：共用檢查只擋沒有 `prompt` 欄位的請求。空白的提示詞後端照樣執行；桌面在資料層另外要求先寫提示詞。
+- **LoRA 的啟用**：`enabled` 沒寫算啟用，其餘照真假值，`null`、`0` 都算停用。
+- **舊欄位 `outfitGuide: "description"`**：表示服裝只用文字描述，服裝圖不送進生成，檢查時也不把它算成要送的圖。
+
+例外是局部重繪的來源圖沒有任何透明像素：舊版會執行，但遮罩是空的，成品等於原圖，現在在排程時擋下並說明要先畫遮罩。調色盤格式的 PNG 以 tRNS 記錄的透明度也算遮罩。
+
+這條原則用重構前後兩個版本的後端跑同一批請求來驗證，比對程式在 `workspace/validation/regression-audit/`（不進版控）。
+
 另有兩項要查已安裝的 LoRA 目錄才能判斷，不在這兩份純檢查裡。前端由 [generateStore.ts](../../desktop/ui/src/data/generateStore.ts) 的 `recipeIssues()` 補上，和上表的問題一起顯示、一起擋下；後端在排程時由 [studio.py](../../backend/studio.py) 的 `anima_lora()` 回報。
 
 | 代碼 | 會不會擋下 | 情況 |
@@ -56,7 +71,7 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 | `lora-incompatible` | 會 | 啟用的 LoRA 屬於別的基礎模型（例如把 SD 1.5 的 LoRA 用在 Anima）。檔案已下載也載不進去 |
 | `lora-missing` | 會 | 啟用的 LoRA 不在 Anima 已登錄的清單裡（沒有安裝）。只在接上後端、清單已載入時判斷 |
 
-判斷寫在 `loraProblem()`：先看 LoRA 目錄記錄的基礎模型和目前模型的是否相同，再看 Anima 的可用清單（`availableLoras()`）裡有沒有這個檔案。
+判斷寫在 `loraProblem()`，同樣只擋後端一定會拒絕的：Anima 以後端的可用清單為準（`loras` 操作在每個檔案上回報 `animaReady`，和排程用的 `anima_weights()` 是同一份，包含模型清單、官方 LoRA 與資料庫登錄的 LoRA），清單裡有就放行，不管目錄上記的基底是什麼；不在清單裡時，才用目錄記錄的基礎模型說明原因。清單還沒載入時不判斷，交給後端。
 
 ### 一鍵修正
 

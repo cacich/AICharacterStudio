@@ -108,7 +108,12 @@ def check(root, desktop):
     studio.db.execute("insert or replace into desktop_meta values('lora',?,?)", (foreign, json.dumps(dict(base="SD 1.5", organized=True))))
     studio.db.commit()
     rejected("「other-base」是 SD 1.5 的 LoRA，Anima 無法載入", mode="text", loras=[dict(name=foreign)])
-    rejected("請填寫正向提示詞", dict(baseModel="anima", mode="text", prompt="still fine"), mode="text", prompt=" ")
+    # a blank prompt is the caller's business: the backend has always run it, only the desktop UI refuses it before queueing
+    queued = jobs()
+    queue(mode="text", prompt=" ")
+    assert jobs() == queued + 1, "a blank prompt must still be queued by the backend"
+    before = jobs()  # queueRound commits on its own, so the round above stays
+    rejected("請填寫正向提示詞", mode="text", prompt=None)
     rejected("第 2 張：圖生圖需要來源圖", dict(baseModel="anima", mode="img2img", prompt="second"), mode="text")
     rejected("找不到指定的服裝圖", mode="reference", reference=unmasked, outfit="0" * 32, owner=char)
     rejected("工作流版本已被移除", mode="text", workflowId="0" * 32)

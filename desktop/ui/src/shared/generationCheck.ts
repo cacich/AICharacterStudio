@@ -8,7 +8,11 @@
  * 這個檔案不引入其他模組：比對測試會把它單獨轉成 JavaScript 執行。
  */
 
-export type InputNeed = 'required' | 'optional'
+/**
+ * accepted：後端收得下也會用（舊請求會帶），但桌面不會主動送，也不在畫面上標成「送進生成」。
+ * ignored：後端收得下但不會用（例如文生圖附帶的參考圖）。
+ */
+export type InputNeed = 'required' | 'optional' | 'accepted' | 'ignored'
 export interface Limit {
   range: [number, number | 'maxSize']
   integer?: boolean
@@ -58,25 +62,46 @@ export interface Issue {
 export type GenerationItem = Record<string, unknown>
 
 const IMAGE_INPUTS: ImageInput[] = ['reference', 'outfit', 'pose']
-const NUMERIC = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/
+// Python 的 int()、float() 接受的字串寫法：前後可有空白，數字之間可用單一底線分隔
+const INT_TEXT = /^[+-]?\d+(_\d+)*$/
+const FLOAT_TEXT = /^[+-]?((\d+(_\d+)*)(\.(\d+(_\d+)*)?)?|\.\d+(_\d+)*)([eE][+-]?\d+(_\d+)*)?$/
 
 const issue = (code: Issue['code'], params: Record<string, unknown> = {}, level: IssueLevel = 'block'): Issue => ({ code, level, params })
 
-/** 轉成數字；不是有限數字時回傳 null。只接受數字，或寫成一般十進位的字串（後端用同一條規則） */
-function numberOf(value: unknown): number | null {
-  if (typeof value === 'string') value = NUMERIC.test(value.trim()) ? Number(value.trim()) : null
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
+/**
+ * 轉成數字；轉不了或不是有限數字時回傳 null。
+ * 和後端一樣比照 worker 的轉換：整數欄位用 Python 的 int()（小數無條件捨去、字串不能有小數點），其餘用 float()；布林當成 0／1。
+ */
+function numberOf(value: unknown, integer = false): number | null {
+  if (typeof value === 'boolean') value = value ? 1 : 0
+  if (typeof value === 'string') {
+    const text = value.trim()
+    if (!(integer ? INT_TEXT : FLOAT_TEXT).test(text)) return null
+    value = Number(text.replace(/_/g, ''))
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null
+  return integer ? Math.trunc(value) : value
+}
+
+/** 比照 Python 的真假值：沒寫算啟用，null、false、0、空字串、空陣列、空物件算停用 */
+function enabledOf(lora: Record<string, unknown>) {
+  const value = lora.enabled
+  if (value === undefined) return true
+  if (value === null || value === false || value === 0 || value === '') return false
+  if (Array.isArray(value)) return value.length > 0
+  if (typeof value === 'object') return Object.keys(value as object).length > 0
+  return !(typeof value === 'number' && Number.isNaN(value))
 }
 
 /** 有沒有給這一項：null、undefined、false、0、空字串算沒有 */
 const present = (value: unknown) => value !== undefined && value !== null && value !== false && value !== 0 && value !== ''
 
 function range(issues: Issue[], source: Record<string, unknown>, field: string, limit: Limit, maxSize: number, label = field) {
-  if (source[field] === undefined || source[field] === null) return // 沒給就用預設值
+  if (source[field] === undefined) return // 沒給就用預設值
   const low = limit.range[0]
   const high = limit.range[1] === 'maxSize' ? maxSize : limit.range[1]
-  const value = numberOf(source[field])
-  if (value === null || value < low || value > high || (limit.integer && !Number.isInteger(value)))
+  const value = numberOf(source[field], !!limit.integer)
+  if (value === null || value < low || value > high)
     issues.push(issue('out-of-range', { field: label, min: low, max: high }))
 }
 
@@ -89,7 +114,8 @@ export function checkGeneration(item: GenerationItem, capabilities: Capabilities
   const mode = (item.mode as string) || 'text'
   const modeCap = cap.modes[mode]
   if (!modeCap) return [issue('mode-unsupported', { model, mode, modes: Object.keys(cap.modes) })]
-  if (!String(item.prompt || '').trim()) issues.push(issue('prompt-empty'))
+  // 只擋沒有提示詞欄位的情況；空白的提示詞後端照樣能跑，桌面在資料層另外擋
+  if (item.prompt === undefined || item.prompt === null) issues.push(issue('prompt-empty'))
 
   const inputs = modeCap.inputs
   for (const name of IMAGE_INPUTS)
@@ -101,18 +127,19 @@ export function checkGeneration(item: GenerationItem, capabilities: Capabilities
   // 自訂工作流：這次要送的圖依序填進它的 LoadImage 節點，節點不夠就排不進去
   const slots = numberOf(item.workflowImageSlots)
   if (slots !== null) {
-    const needed = IMAGE_INPUTS.filter((name) => present(item[name])).length
+    // ignored 的輸入不會送進工作流，不佔圖片節點
+    const needed = IMAGE_INPUTS.filter((name) => present(item[name]) && inputs[name] !== 'ignored').length
     if (needed > slots) issues.push(issue('workflow-inputs-short', { need: needed, have: Math.trunc(slots) }))
   }
 
   const loras = (Array.isArray(item.loras) ? item.loras : []) as Record<string, unknown>[]
-  const enabled = loras.filter((lora) => lora.enabled !== false)
+  const enabled = loras.filter(enabledOf)
   if (enabled.length && !cap.lora) issues.push(issue('lora-unsupported', { model }))
   else if (cap.lora)
     for (const lora of enabled)
       for (const field of ['strength', 'clipStrength'] as const) {
         const bounds = cap.lora[field]
-        if (!bounds || lora[field] === undefined || lora[field] === null) continue
+        if (!bounds || lora[field] === undefined) continue
         const value = numberOf(lora[field])
         if (value === null || value < bounds[0] || value > bounds[1])
           issues.push(issue('out-of-range', { field: 'lora.' + field, min: bounds[0], max: bounds[1], name: lora.name || '' }))

@@ -37,7 +37,7 @@
       },
       "modes": {
         "text": {
-          "inputs": { "pose": "optional" }
+          "inputs": { "pose": "optional", "reference": "ignored", "outfit": "accepted" }
         },
         "reference": {
           "source": "character",
@@ -46,14 +46,14 @@
         },
         "img2img": {
           "source": "source",
-          "inputs": { "reference": "required" },
+          "inputs": { "reference": "required", "outfit": "accepted" },
           "controls": ["denoise"],
           "ignores": ["width", "height", "batch"]
         },
         "inpaint": {
           "source": "source",
           "mask": "alpha",
-          "inputs": { "reference": "required" },
+          "inputs": { "reference": "required", "outfit": "accepted" },
           "controls": ["denoise"],
           "ignores": ["width", "height", "batch"]
         }
@@ -95,7 +95,7 @@
         ],
         "source": "https://github.com/krea-ai/krea-2/blob/main/docs/prompting.md"
       },
-      "lora": { "strength": [-3, 3], "clipStrength": [-3, 3] },
+      "lora": { "clipStrength": [-3, 3] },
       "modes": {
         "text": { "inputs": {} }
       }

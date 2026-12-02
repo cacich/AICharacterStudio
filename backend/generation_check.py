@@ -9,7 +9,6 @@ configs/generation-models.json（尺寸上限）。桌面前端有一份逐條�
 LoRA 是否已登錄、模型檔是否安裝）留在 studio.py。
 """
 import math
-import re
 
 IMAGE_INPUTS = ("reference", "outfit", "pose")
 BLOCK, WARN = "block", "warn"
@@ -19,18 +18,23 @@ def _issue(code, level=BLOCK, **params):
     return {"code": code, "level": level, "params": params}
 
 
-NUMERIC = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
+def _number(value, integer=False):
+    """轉成數字；轉不了或不是有限數字時回傳 None。
+    和 worker 的 check_num 用同一種轉換（整數欄位用 int()，其餘用 float()），所以 worker 收得下的這裡也收得下：
+    整數欄位給小數會無條件捨去，布林當成 0／1。前端的實作用同一條規則。"""
+    try:
+        number = (int if integer else float)(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    try:
+        return number if math.isfinite(number) else None
+    except OverflowError:  # 大到轉不成浮點數的整數：留給範圍檢查擋下
+        return number
 
 
-def _number(value):
-    """轉成數字；不是有限數字時回傳 None。只接受數字，或寫成一般十進位的字串（前端的實作用同一條規則）。"""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, str):
-        value = float(value.strip()) if NUMERIC.fullmatch(value.strip()) else None
-    if not isinstance(value, (int, float)):
-        return None
-    return float(value) if math.isfinite(value) else None
+def _on(lora):
+    """這個 LoRA 有沒有啟用：沒寫算啟用，其餘照真假值（worker 也是這樣判斷）。"""
+    return bool(lora.get("enabled", True))
 
 
 def _present(value):
@@ -39,13 +43,13 @@ def _present(value):
 
 
 def _range(issues, source, field, limit, max_size, label=None):
-    if source.get(field) is None:
+    if field not in source:
         return  # 沒給就用預設值
     low, high = limit["range"]
     if high == "maxSize":
         high = max_size
-    number = _number(source[field])
-    if number is None or not low <= number <= high or (limit.get("integer") and number != int(number)):
+    number = _number(source[field], bool(limit.get("integer")))
+    if number is None or not low <= number <= high:
         issues.append(_issue("out-of-range", field=label or field, min=low, max=high))
 
 
@@ -60,7 +64,8 @@ def check(item, capabilities, models):
     mode_cap = cap["modes"].get(mode)
     if mode_cap is None:
         return [_issue("mode-unsupported", model=model, mode=mode, modes=list(cap["modes"]))]
-    if not str(item.get("prompt") or "").strip():
+    # 只擋沒有提示詞欄位的情況。空白的提示詞後端照樣能跑，要不要擋由各個介面自己決定（桌面在排入前擋）
+    if item.get("prompt") is None:
         issues.append(_issue("prompt-empty"))
 
     inputs = mode_cap["inputs"]
@@ -75,18 +80,19 @@ def check(item, capabilities, models):
     # 自訂工作流：這次要送的圖依序填進它的 LoadImage 節點，節點不夠就排不進去
     slots = _number(item.get("workflowImageSlots"))
     if slots is not None:
-        needed = sum(1 for name in IMAGE_INPUTS if _present(item.get(name)))
+        # ignored 的輸入（文生圖附帶的參考圖）不會送進工作流，不佔圖片節點
+        needed = sum(1 for name in IMAGE_INPUTS if _present(item.get(name)) and inputs.get(name) != "ignored")
         if needed > slots:
             issues.append(_issue("workflow-inputs-short", need=needed, have=int(slots)))
 
-    enabled = [lora for lora in item.get("loras") or [] if lora.get("enabled") is not False]
+    enabled = [lora for lora in item.get("loras") or [] if _on(lora)]
     if enabled and not cap["lora"]:
         issues.append(_issue("lora-unsupported", model=model))
     elif cap["lora"]:
         for lora in enabled:
             for field in ("strength", "clipStrength"):
                 bounds = cap["lora"].get(field)
-                if bounds and lora.get(field) is not None:
+                if bounds and field in lora:
                     number = _number(lora[field])
                     if number is None or not bounds[0] <= number <= bounds[1]:
                         issues.append(_issue("out-of-range", field="lora." + field, min=bounds[0], max=bounds[1],

@@ -28,20 +28,30 @@ def expected_cases():
         ("reference without a character image", dict(ok, mode="reference"), ["input-missing"]),
         ("reference with everything", dict(ok, mode="reference", reference="a", outfit="b", pose="c", poseDenoise=0.5), []),
         ("pose is not an img2img input", dict(ok, mode="img2img", reference="a", pose="c"), ["input-unsupported"]),
-        ("outfit is only for reference mode", dict(ok, outfit="b"), ["input-unsupported"]),
+        # the worker has always used an outfit image outside reference mode and ignored a stray reference in text mode
+        ("an outfit in text mode is accepted as before", dict(ok, outfit="b"), []),
+        ("an outfit in img2img is accepted as before", dict(ok, mode="img2img", reference="a", outfit="b"), []),
+        ("a reference in text mode is ignored as before", dict(ok, reference="a"), []),
         ("unknown mode", dict(ok, mode="bogus"), ["mode-unsupported"]),
         ("unknown model", dict(ok, baseModel="nope"), ["model-unknown"]),
         ("text-only model in another mode", dict(ok, baseModel="moss-heal", mode="img2img"), ["mode-unsupported"]),
         ("text-only model with an image", dict(ok, baseModel="krea2-turbo", pose="c"), ["input-unsupported"]),
         ("model without LoRA support", dict(ok, baseModel="moss-heal", loras=[dict(name="x")]), ["lora-unsupported"]),
         ("disabled LoRAs do not count", dict(ok, baseModel="moss-heal", loras=[dict(name="x", enabled=False)]), []),
-        ("empty prompt", dict(prompt="  "), ["prompt-empty"]),
+        ("a blank prompt still runs; only the desktop UI refuses it", dict(prompt="  "), []),
+        ("missing prompt", dict(mode="text"), ["prompt-empty"]),
         ("size above the model limit", dict(ok, width=1537), ["out-of-range"]),
         ("the larger model allows it", dict(ok, baseModel="krea2-turbo", width=2304), []),
-        ("steps must be whole", dict(ok, steps=20.5), ["out-of-range"]),
+        # same conversion as the worker: int() for whole-number fields, float() for the rest
+        ("a decimal in a whole-number field is truncated", dict(ok, steps=20.5, width=1000.5, batch=2.5), []),
+        ("booleans and underscores convert like Python does", dict(ok, steps=True, width="1_024"), []),
+        ("a decimal string is not a whole number", dict(ok, steps="20.5"), ["out-of-range"]),
+        ("null is not a number", dict(ok, cfg=None), ["out-of-range"]),
         ("numeric strings are numbers", dict(ok, steps="30", cfg="4.5"), []),
         ("non-numeric values are out of range", dict(ok, cfg="high"), ["out-of-range"]),
         ("LoRA strength", dict(ok, loras=[dict(name="x", strength=4)]), ["out-of-range"]),
+        ("each Krea 2 LoRA has its own strength range, checked against the registry", dict(ok, baseModel="krea2-turbo", loras=[dict(name="x", strength=4)]), []),
+        ("a LoRA switched off with null or 0 does not count", dict(ok, baseModel="moss-heal", loras=[dict(name="x", enabled=None), dict(name="y", enabled=0)]), []),
         ("refinement on a model without it", dict(ok, refinement=dict(steps=8)), ["refinement-ignored"]),
         ("refinement limits", dict(ok, baseModel="krea2-turbo", refinement=dict(width=4000)), ["out-of-range"]),
         ("negative without refinement is ignored", dict(ok, baseModel="krea2-turbo", negative="blurry"), ["negative-ignored"]),
@@ -55,8 +65,10 @@ def expected_cases():
 
 def combinations(models):
     variants = [dict(), dict(steps=0), dict(width=4096), dict(cfg=31), dict(batch=9), dict(denoise=1.5),
-                dict(guidance=-1), dict(reference_strength=3.5), dict(prompt=""), dict(height="abc"), dict(steps=None)]
-    loras = [None, [dict(name="x", strength=1, clipStrength=1)], [dict(name="x", enabled=False)], [dict(name="x", strength=-4)]]
+                dict(guidance=-1), dict(reference_strength=3.5), dict(prompt=""), dict(prompt="  "), dict(prompt=None), dict(height="abc"), dict(steps=None),
+                dict(steps=20.9), dict(steps=True), dict(width="1_024"), dict(width="1024.5"), dict(cfg="1e0"), dict(batch=2.5), dict(denoise=None)]
+    loras = [None, [dict(name="x", strength=1, clipStrength=1)], [dict(name="x", enabled=False)], [dict(name="x", strength=-4)],
+             [dict(name="x", enabled=None)], [dict(name="x", strength=None)]]
     for model, mode, reference, outfit, pose, lora, refinement, negative in itertools.product(
             models, MODES, (False, True), (False, True), (False, True), loras,
             (None, dict(steps=8), dict(steps=500)), ("", "blurry")):
@@ -124,7 +136,7 @@ def enqueue_parity(root, cases, check, message, blocking):
     checked = 0
     try:
         for item in cases:
-            loras = [lora for lora in item.get("loras") or [] if lora.get("enabled") is not False]
+            loras = [lora for lora in item.get("loras") or [] if lora.get("enabled", True)]
             if loras and item.get("baseModel") != "moss-heal":
                 continue  # LoRA registration needs installed weights; covered by the catalog tests
             if "workflowImageSlots" in item:
