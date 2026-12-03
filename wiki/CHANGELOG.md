@@ -8,6 +8,12 @@ keywords: [歷史, 變更紀錄, 更新]
 
 最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
 
+## 2026-12-03｜帶入的種子不再被接成另一個數字，已下載的模型實際跑過一張
+
+從參考資源帶入、中繼資料把種子記成文字的作品（A1111 一類的格式）時，配方裡的種子是字串，排入時加上張數序號會變成字串相接：原圖的種子 7 會送成 70，所以「照原配方生成」其實不是用原本的種子。這個問題在圖片生成重構之前就存在。現在帶入時轉成數字，先前存下的草稿與對話在排入時也會轉換。
+
+另外在實際的服務與 ComfyUI 上，從手動配方選一個 SDXL 系的已下載模型，不帶 LoRA 跑完一張文生圖，確認這條路徑可以出圖；SDXL 系搭配 LoRA 與局部重繪仍待實測。[圖片生成](03-generation/generation.md) · [已下載的模型與模型家族](03-generation/checkpoint-models.md) · [已知問題與待確認事項](06-operations/issues.md)
+
 ## 2026-12-03｜修改原圖沿用原任務的模型和工作流
 
 修正選來源圖時切回 Anima 的問題。「修改既有的圖」現在依原任務辨認工作流，保留手動選擇。內建 Krea 2 支援圖生圖，可辨認採樣入口的工作流也能使用原 VAE 編碼來源圖。[圖片生成](03-generation/generation.md) · [模型能力與檢查](03-generation/generation-capabilities.md) · [工作流庫](03-generation/workflows.md) · [我的產出](04-assets-and-refs/outputs.md) · [跨功能資料流](01-architecture/flows.md) · [入門指南](06-operations/getting-started.md)

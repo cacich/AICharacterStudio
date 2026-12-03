@@ -1023,7 +1023,7 @@ function submitRound(w: Session, count: number, source: 'ai' | 'manual', instant
   const recipe = w.recipe
   const s = recipe.settings[recipe.model]
   const hue = characterOf(w)?.hue ?? 210
-  const base = recipe.seed === -1 ? null : recipe.seed
+  const base = seedOf(recipe) === -1 ? null : seedOf(recipe)
   w.rounds.push({
     id: nextUid(),
     no: w.rounds.length + 1,
@@ -1207,6 +1207,12 @@ function draftItem(r: Recipe) {
   const flow = r.workflowId ? Object.values(flowModes).find((f) => f.id === r.workflowId) : flowModes[r.workflow]
   if (flow && Number.isFinite(flow.imageSlots)) item.workflowImageSlots = s.mode === 'img2img' && flow.canEncodeSource ? 1 : flow.imageSlots
   return item
+}
+
+/** 配方的種子，一律當數字用。舊的草稿與對話可能存成字串；不是整數時當成隨機（-1） */
+function seedOf(r: { seed: unknown }): number {
+  const seed = typeof r.seed === 'string' && r.seed.trim() !== '' ? Number(r.seed) : r.seed
+  return typeof seed === 'number' && Number.isSafeInteger(seed) && seed >= -1 ? seed : -1
 }
 
 /** 畫面上稱呼一個 LoRA 的名字：去掉資料夾與副檔名 */
@@ -1464,7 +1470,7 @@ async function queueImages(w:Session,count:number,source:'ai'|'manual',r=w.recip
  if(key==='pose')base.poseDenoise=im.strength
  }
  const variants=source==='manual'&&r.variants.length?r.variants.flatMap(v=>Array(Math.max(1,v.count)*r.batch).fill(v.text)):Array(count).fill('')
- const items=variants.map((text,i)=>({...base,prompt:[r.positive,text].filter(Boolean).join(', '),seed:r.seed<0?-1:r.seed+i}))
+ const items=variants.map((text,i)=>({...base,prompt:[r.positive,text].filter(Boolean).join(', '),seed:seedOf(r)<0?-1:seedOf(r)+i}))
  const round:Round={id:nextUid(),no:w.rounds.length+1,version,source,model:modelDefOf(r).name,width:s.width,height:s.height,feedback:{open:false,reasons:[],note:'',sent:false},images:[],reviewRequest:review}
  const pending: PendingRound = {token:crypto.randomUUID(), character:char, items, round}
  if(source==='ai') {
@@ -2046,7 +2052,8 @@ function applyDraft(recipe: Recipe, draft: GenerateDraft): CarriedPart {
     recipe.workflowId = draft.workflowId === undefined ? flowModes[draft.workflow]?.id : draft.workflowId ?? undefined
     if (recipe.workflowId) recipe.workflow = Object.keys(flowModes).find(label => flowModes[label].id === recipe.workflowId) ?? draft.workflow
   }
-  recipe.seed = draft.seed
+  // 參考作品的中繼資料常把種子記成字串；不轉成數字的話，排入時加上張數序號會變成字串相接
+  recipe.seed = seedOf({ seed: draft.seed })
   recipe.positive = draft.positive
   recipe.negative = draft.negative
   if (installed) return { kind: 'params', label: draft.source, checkpoint: def.name, lorasOff: lorasOff || undefined }

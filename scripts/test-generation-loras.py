@@ -36,7 +36,7 @@ def reference_artwork(path):
         "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "fixture subject, plain background", "clip": ["1", 1]}},
         "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "low quality", "clip": ["1", 1]}},
         "4": {"class_type": "EmptyLatentImage", "inputs": {"width": 832, "height": 1216, "batch_size": 1}},
-        "5": {"class_type": "KSampler", "inputs": {"seed": 7, "steps": 30, "cfg": 4.5, "sampler_name": "er_sde",
+        "5": {"class_type": "KSampler", "inputs": {"seed": "7", "steps": 30, "cfg": 4.5, "sampler_name": "er_sde",
               "scheduler": "simple", "denoise": 1, "model": ["10", 0], "positive": ["2", 0],
               "negative": ["3", 0], "latent_image": ["4", 0]}},
         "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
@@ -232,6 +232,8 @@ def check(root, desktop):
         item = queued[-1]["items"][0]
         enabled = [lora["name"] for lora in item["loras"] if lora.get("enabled") is not False]
         assert enabled == ["fixture-anima.safetensors"], item["loras"]
+        # the artwork recorded its seed as text; it must be queued as that number, not joined with the image index
+        assert item["seed"] == 7, item["seed"]
         assert jobs() == before + 1
         print("PASS reproducing the artwork queues with only the LoRA registered for the model")
 
