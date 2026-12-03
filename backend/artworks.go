@@ -102,7 +102,14 @@ func registerArtworks(mux *http.ServeMux) {
 			return
 		}
 		etag := fmt.Sprintf("\"%s-%x-%x\"", part, stat.ModTime().UnixNano(), stat.Size())
-		w.Header().Set("Cache-Control", "private, no-cache")
+		// 網址帶的版本（…-<修改時間>-<大小>）和檔案相符時，原圖與縮圖內容不會再變，瀏覽器可直接沿用不必再問；
+		// 生成資訊會隨解析規則更新，照舊每次確認
+		version := r.URL.Query().Get("v")
+		if part != "metadata" && version != "" && strings.HasSuffix(version, fmt.Sprintf("-%d-%d", stat.ModTime().UnixNano(), stat.Size())) {
+			w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "private, no-cache")
+		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("ETag", etag)
 		if r.Header.Get("If-None-Match") == etag {
@@ -114,6 +121,15 @@ func registerArtworks(mux *http.ServeMux) {
 			http.ServeContent(w, r, name, stat.ModTime(), f)
 			return
 		}
+		var cached string
+		if part == "thumb" {
+			cached = artworkThumbPath(name, stat)
+			if out, err := os.ReadFile(cached); err == nil && len(out) > 0 {
+				w.Header().Set("Content-Type", "image/jpeg")
+				w.Write(out)
+				return
+			}
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 		defer cancel()
 		select {
@@ -123,6 +139,16 @@ func registerArtworks(mux *http.ServeMux) {
 			http.Error(w, "圖片讀取逾時", 503)
 			return
 		}
+		if part == "thumb" {
+			out, err := renderArtworkThumb(ctx, f, cached)
+			if err != nil {
+				http.Error(w, "無法讀取圖片，檔案可能不完整或尺寸過大", 422)
+				return
+			}
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.Write(out)
+			return
+		}
 		cmd := exec.CommandContext(ctx, python, filepath.Join(root, "backend", "artwork_metadata.py"), part)
 		cmd.Stdin = f
 		out, err := cmd.Output()
@@ -130,15 +156,11 @@ func registerArtworks(mux *http.ServeMux) {
 			http.Error(w, "無法讀取圖片，檔案可能不完整或尺寸過大", 422)
 			return
 		}
-		if part == "metadata" {
-			if !json.Valid(out) {
-				http.Error(w, "無法解析生成資訊", 422)
-				return
-			}
-			w.Header().Set("Content-Type", "application/json")
-		} else {
-			w.Header().Set("Content-Type", "image/jpeg")
+		if !json.Valid(out) {
+			http.Error(w, "無法解析生成資訊", 422)
+			return
 		}
+		w.Header().Set("Content-Type", "application/json")
 		w.Write(out)
 	})
 }

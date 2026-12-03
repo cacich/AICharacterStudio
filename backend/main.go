@@ -171,6 +171,9 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if desktopOp == "references" {
+		go warmArtworkThumbs()
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(output)
 }
@@ -212,12 +215,14 @@ func work(ctx context.Context) {
 			time.Sleep(time.Second)
 			continue
 		}
+		markJobActivity()
 		cmd := exec.Command(python, "-u", filepath.Join(root, "backend", "worker.py"), id)
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		if err := cmd.Run(); err != nil {
 			_, _ = db.Exec("UPDATE records SET status='failed',data=json_set(data,'$.error',?) WHERE id=? AND status='running'", err.Error(), id)
 		}
+		markJobActivity()
 	}
 }
 func retryImageCleanup() {
@@ -264,6 +269,7 @@ func main() {
 	}
 	go work(context.Background())
 	go retryImageCleanup()
+	go releaseIdleModels()
 	mux := http.NewServeMux()
 	registerArtworks(mux)
 	mux.HandleFunc("GET /api/desktop-lora", func(w http.ResponseWriter, r *http.Request) {

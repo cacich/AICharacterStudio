@@ -414,7 +414,9 @@ def check(root, desktop, native=False):
             tile=gen.get_by_role("button",name=art.name,exact=True)
             expect(tile).to_be_visible(timeout=25000)
             preview=tile.locator(".rtile__img")
-            style=preview.get_attribute("style")
+            # 正式介面的縮圖是 <img src>，示意圖才是 background
+            attr="src" if preview.get_attribute("src") else "style"
+            style=preview.get_attribute(attr)
             assert "catalog-fixture.png" in style
             gen.evaluate("Object.defineProperty(navigator, 'clipboard', {value: {writeText: async text => {window.testExport=text}}})")
             tile.click()
@@ -424,7 +426,7 @@ def check(root, desktop, native=False):
                 gen.wait_for_function("text => window.testExport?.includes(text)",arg=expected)
             check_export("initial export")
             replace_art("replacement export",(48,32))
-            expect(preview).not_to_have_attribute("style",style,timeout=25000)
+            expect(preview).not_to_have_attribute(attr,style,timeout=25000)
             check_export("replacement export")
             assert not errors, errors
             print("PASS open workflow, LoRA and artwork catalogs follow external edits and same-path replacement")

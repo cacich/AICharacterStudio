@@ -21,8 +21,8 @@ keywords: [SQLite, 資料表, 儲存路徑, 檔名]
 | 表 | 鍵及資料 | 寫入者／讀者 |
 | --- | --- | --- |
 | `records` | ID、角色擁有者、種類、資料、建立時間、狀態 | Studio 操作及 worker 寫；桌面介面由 `/api/records` 讀。 |
-| `desktop_meta` | `(kind,id)` 複合主鍵、`data` | 桌面 API 合併對話、模板、助手清單、作品收藏、指紋群名與 LoRA 覆寫；`kind=characterTest` 存各角色的試產原作圖與各輪比對紀錄（見[試產對照](../04-assets-and-refs/character-test.md)）。 |
-| `desktop_art` | 相對檔名 `id`、`stamp,payload` | 外部作品掃描寫，全文搜尋、Civitai 來源查詢及 K2 安裝讀。作品有記錄 LoRA 雜湊時，解析結果存於 `payload.loras[].hash`。stamp 含解析版本、mtime 與大小。重新掃描及關鍵字搜尋時會清除已失效路徑的索引列。 |
+| `desktop_meta` | `(kind,id)` 複合主鍵、`data` | 桌面 API 合併對話、模板、助手清單、作品收藏、指紋群名與 LoRA 覆寫；`kind=studio, id=modelMemory` 存[模型記憶體](../06-operations/model-memory.md)的閒置自動釋放設定，Studio（Go）直接讀；`kind=characterTest` 存各角色的試產原作圖與各輪比對紀錄（見[試產對照](../04-assets-and-refs/character-test.md)）。 |
+| `desktop_art` | 相對檔名 `id`、`stamp,payload` | 外部作品掃描寫，全文搜尋、Civitai 來源查詢及 K2 安裝讀。作品有記錄 LoRA 雜湊時，解析結果存於 `payload.loras[].hash`。縮圖做好後，下次掃描把縮圖平均色存進 `payload.color`。stamp 含解析版本、mtime 與大小。重新掃描及關鍵字搜尋時會清除已失效路徑的索引列。 |
 | `record_changes`、`catalog_identity` | 異動序號、紀錄 ID、種類、角色；資料庫識別值 | 每次新增、更新或刪除紀錄都在同一交易寫入，保留最近 4,096 項。所屬角色或種類改變時同時記錄原歸屬及新歸屬。識別值及序號共同組成同步游標。 |
 | `catalog_revision` | `domain,version` | 由 SQLite 觸發器在紀錄或桌面文件寫入交易中累加，供桌面介面發現異動。圖片的挑片版本另存於 `data.cullVersion`。 |
 | `desktop_hash` | `path` 主鍵、`size,mtime,digest` | 桌面枚舉無已知雜湊的 LoRA 時快取檔案摘要。 |
@@ -64,6 +64,7 @@ Civitai 安裝使用 `desktop_meta(kind=lora)` 保存來源資料、`sourceVersi
 | `external_artworks/` | 外部作品原檔和子目錄；桌面新增依 `<整理後的原檔名>-<SHA256前16碼>.<ext>` 命名。索引使用相對路徑。 |
 | `shared_models/` | `diffusion_models/`、`text_encoders/`、`vae/`、`loras/`、`taggers/`、`upscale_models/`（[只放大](../03-generation/upscale.md)用的放大模型，登記在 `configs/upscale-models.json`）。K2 權重使用 `loras/K2/`；訓練註冊名 `character-<jobId>.safetensors`，checkpoint 註冊名 `ckpt-<sha256>.safetensors`。 |
 | `runtime/` | ComfyUI、trainer、個別 Python 環境、Go 執行檔、服務程序紀錄、鎖與日誌。 |
+| `runtime/cache/artwork-thumbs/<key>.jpg` | 參考作品縮圖快取，最大 384 × 384。`key` 是「相對檔名、修改時間（ns）、大小」以換行串起的 SHA-256 前 40 碼，原圖換檔就是新的 key。可隨時整個刪掉，用到時會重做。 |
 | WebView2 與 localStorage | Windows profile 位於 `%LOCALAPPDATA%/AICharacterStudio/DesktopWebView`；外觀鍵為 `character-studio-ui:settings`。助手金鑰僅記設定方式，見[助手頁](../03-generation/assistants.md)。 |
 | Civitai 個人 API Key | `%LOCALAPPDATA%/AICharacterStudio/Credentials/civitai.bin`，由 Windows DPAPI 以目前使用者身分加密。金鑰檔位於 Git 專案外，由[桌面設定](../02-interfaces/settings.md)管理。 |
 | Civitai checkpoint | 權重存於 `shared_models/checkpoints/Civitai/<sha256>/<filename>`，相對路徑、雜湊、來源版本頁與相符的原圖別名存於 `desktop_meta(civitaiCheckpoint)`。使用者選擇不同發布檔時，以發布檔本身登錄，保留原圖別名給相符的安裝。[模型下載](../04-assets-and-refs/reference-model-install.md) |
@@ -72,5 +73,7 @@ Civitai 安裝使用 `desktop_meta(kind=lora)` 保存來源資料、`sourceVersi
 ## 刪除後的生命週期
 
 `cull=trash` 仍保留實體檔。`deleteImages` 只接受目前角色的圖片，檢查進行中的引用，刪除目錄列並從其生成任務的 `result` 移除 ID。原圖、縮圖及符合命名條件的 ComfyUI 輸出進清理表。檔案被鎖時會留待重試。清理工作區原圖或縮圖前會再次核對現用路徑，已搬回該處的檔案保留。刪角色另檢查其他專案引用，清除所屬資料與相關對話片段。工作流刪除也會將版本專屬 JSON 排入同一清理表。版本快照含獨立實體副本，建立期間在版本目錄用 `.build.json` 記錄進度或錯誤，成功時移除。未登錄的快照目錄可在資料集畫面逐筆清理。[刪除處理](../../backend/image_deletion.py)
+
+參考作品沒有刪除操作，原圖由使用者在 `external_artworks/` 自行刪除、搬移或換檔。每次參考資源掃描（`references`）會刪掉不再對應任何現有作品（相對檔名、修改時間、大小）的縮圖快取，以及寫到一半、超過一小時的暫存檔；關鍵字搜尋只清索引列，縮圖留到下次掃描。
 
 生成對話保存在 `desktop_meta(kind=sessions)`，包含方案快照、需求摘要、輪次與待提交的內容。帶提交識別碼的成功排程在同一筆交易寫入 `desktop_meta(kind=roundReceipt)`，保存來源對話、請求摘要與任務 ID。刪除對話會移除對應的提交紀錄。見[對話方案、生成與成品檢視](../03-generation/collaborative-generation.md)。

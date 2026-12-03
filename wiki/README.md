@@ -79,5 +79,6 @@ keywords: [索引, 導覽, 關鍵字]
 - [安裝、建置、啟停與診斷](06-operations/operations.md) — 查安裝、建置、啟停與驗證腳本。
 - [在另一台電腦重建工作站](06-operations/migration.md) — 在另一台電腦重建工作站與搬移資料。
 - [任務監控、即時預覽與歷史](06-operations/jobs.md) — 查看任務進度、預覽與歷史重現。
+- [模型記憶體](06-operations/model-memory.md) — 查看與釋放 ComfyUI 佔用的模型記憶體。
 - [跨頁資料同步與驗收](06-operations/catalog-sync.md) — 查保留與刪除保護、各入口的同步時機與驗收方式。
 - [已知問題與待確認事項](06-operations/issues.md) — 查已知限制與仍待確認的行為。

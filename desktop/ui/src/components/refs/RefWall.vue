@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, reactive } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, reactive, type ObjectDirective } from 'vue'
 import type { RefArt, RefWorkflow } from '../../data/refsStore'
 import { messages } from '../../i18n'
 import { artwork } from './art'
@@ -113,6 +113,15 @@ const shown = computed(() =>
 // 分組、篩選或寬度改變後，各組的起點跟著移動
 watch(sections, () => nextTick(measure), { flush: 'post' })
 
+/** 圖片載入完成才淡入；已在快取裡的（捲回來重新掛上）直接顯示，不再閃一下底色 */
+const vLoaded: ObjectDirective<HTMLImageElement> = {
+  mounted(el) {
+    const done = () => el.classList.add('is-loaded')
+    if (el.complete && el.naturalWidth) done()
+    else el.addEventListener('load', done, { once: true })
+  },
+}
+
 const workflowMap = computed(() => new Map(props.workflows.map((w) => [w.id, w])))
 
 function tagsOf(art: RefArt) {
@@ -192,11 +201,13 @@ onBeforeUnmount(() => {
             :key="art.id"
             class="rtile"
             :class="{ 'is-selected': art.id === selected, 'is-fav': art.favorite, 'is-bare': !art.meta }"
-            :style="{ width: `${w}px`, height: `${h}px`, transform: `translate(${x}px, ${y}px)` }"
+            :style="{ width: `${w}px`, height: `${h}px`, transform: `translate(${x}px, ${y}px)`, '--ph': art.color }"
             :data-art="art.id"
           >
             <button class="rtile__open" type="button" :aria-label="art.file" :aria-pressed="art.id === selected" @click="emit('select', art)">
-              <i class="rtile__img" :style="{ background: artwork(art.hue, art.seed) }" />
+              <!-- 實際縮圖：載入前顯示平均色，載入後淡入 -->
+              <img v-if="art.thumb" v-loaded class="rtile__img" :src="art.thumb" alt="" decoding="async" draggable="false" />
+              <i v-else class="rtile__img" :style="{ background: artwork(art.hue, art.seed) }" />
             </button>
 
             <!-- 滑鼠移上來才出現：做法與模型 -->
@@ -336,7 +347,8 @@ button.rwall__title:hover {
   justify-self: start;
   min-width: 0;
   overflow: hidden;
-  background: var(--card);
+  /* 縮圖載入前的底色：有平均色用平均色，沒有就用和文字同色調的淡灰，不會是一整塊白 */
+  background: var(--ph, color-mix(in srgb, var(--text) 12%, var(--card)));
   outline: 0 solid var(--accent);
   transition: outline-width 0.12s;
 }
@@ -356,6 +368,20 @@ button.rwall__title:hover {
   position: absolute;
   inset: 0;
   transition: scale 0.5s var(--ease-out);
+}
+
+img.rtile__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition:
+    scale 0.5s var(--ease-out),
+    opacity var(--dur-base);
+}
+
+img.rtile__img.is-loaded {
+  opacity: 1;
 }
 
 .rtile:hover .rtile__img {

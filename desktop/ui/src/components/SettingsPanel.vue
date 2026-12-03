@@ -14,6 +14,8 @@ import {
 import AccentPicker from './AccentPicker.vue'
 import LobbyBackgroundSettings from './LobbyBackgroundSettings.vue'
 import CivitaiSettings from './CivitaiSettings.vue'
+import MemorySettings from './MemorySettings.vue'
+import { text as memoryText } from '../i18n/sections/memorySettings'
 import { live } from '../data/workstation'
 import { album, currentImage, resetBackground, trial } from '../composables/lobbyBackground'
 import BackgroundPhoto from './BackgroundPhoto.vue'
@@ -22,9 +24,9 @@ import { defineSection } from '../i18n/section'
 import { text as notifyText } from '../i18n/sections/notify'
 
 const props = defineProps<{ open: boolean }>()
-type Tab = 'appearance' | 'background' | 'notifications' | 'civitai'
+type Tab = 'appearance' | 'background' | 'notifications' | 'memory' | 'civitai'
 const tabs: Tab[] = ['appearance', 'background', 'notifications']
-if (live) tabs.push('civitai')
+if (live) tabs.push('memory', 'civitai')
 const tab = ref<Tab>('appearance')
 defineExpose({ selectCivitai: () => { tab.value = 'civitai' } })
 const captions = defineSection({
@@ -123,7 +125,7 @@ watch(
         <div class="settings__tabs" role="tablist" :aria-label="m.settings.title" @keydown="navigateTabs">
           <button v-for="item in tabs" :id="'settings-tab-' + item" :key="item" type="button" role="tab"
             :aria-selected="tab === item" :tabindex="tab === item ? 0 : -1" :aria-controls="'settings-page-' + item"
-            @click="tab = item"><span>{{ item === 'background' ? bg.title : item === 'civitai' ? 'Civitai' : captions[item] }}</span></button>
+            @click="tab = item"><span>{{ item === 'background' ? bg.title : item === 'civitai' ? 'Civitai' : item === 'memory' ? memoryText.tab : captions[item] }}</span></button>
         </div>
         <div v-if="tab === 'appearance'" id="settings-page-appearance" class="settings__body" role="tabpanel" aria-labelledby="settings-tab-appearance">
           <section class="set" style="--i: 0">
@@ -263,6 +265,9 @@ watch(
         </div>
         <div v-else-if="tab === 'background'" id="settings-page-background" class="settings__body" role="tabpanel" aria-labelledby="settings-tab-background">
           <LobbyBackgroundSettings />
+        </div>
+        <div v-else-if="tab === 'memory'" id="settings-page-memory" class="settings__body" role="tabpanel" aria-labelledby="settings-tab-memory">
+          <MemorySettings />
         </div>
         <div v-else-if="tab === 'civitai'" id="settings-page-civitai" class="settings__body" role="tabpanel" aria-labelledby="settings-tab-civitai">
           <CivitaiSettings />

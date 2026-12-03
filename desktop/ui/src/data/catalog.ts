@@ -323,7 +323,7 @@ function references(){
    seen.add(fp)
    workflows.push({id:fp,name:prefs.family?.[fp]?.name||d.label||null,saved:saved.has(fp),techniques:d.techniques,base:'unet',lora:!!p.loras.length,nodeCount:d.nodeCount||0,graph:toGraph(d.miniGraph)})
  }
- return {id:d.id,file,folder:path,format:d.format||'PNG',width:d.width||1,height:d.height||1,hue:0,seed:thumb(externalUrl(d.id,'thumb')),favorite:!!prefs.reference?.[d.id]?.favorite,addedAt:d.modified*1000,meta:fp||p.positive||p.negative||p.model||p.loras.length||Object.keys(d.settings||{}).length?{...p,sampleWidth:p.width,sampleHeight:p.height,models:d.models||[],availability:d.availability,workflow:fp,setting:d.setting||'',seed:p.seed,triggers:d.triggers||[],hasCanvas:d.formats?.includes('workflow'),hasApi:d.formats?.includes('prompt')}:null}
+ return {id:d.id,file,folder:path,format:d.format||'PNG',width:d.width||1,height:d.height||1,hue:0,seed:thumb(externalUrl(d.id,'thumb')),thumb:externalUrl(d.id,'thumb'),color:typeof d.color==='string'&&/^#[0-9a-f]{6}$/.test(d.color)?d.color:undefined,favorite:!!prefs.reference?.[d.id]?.favorite,addedAt:d.modified*1000,meta:fp||p.positive||p.negative||p.model||p.loras.length||Object.keys(d.settings||{}).length?{...p,sampleWidth:p.width,sampleHeight:p.height,models:d.models||[],availability:d.availability,workflow:fp,setting:d.setting||'',seed:p.seed,triggers:d.triggers||[],hasCanvas:d.formats?.includes('workflow'),hasApi:d.formats?.includes('prompt')}:null}
  });r.workflows=workflows;counts.references=r.arts.length
 }
 function jobRow(r:RecordRow):Job {

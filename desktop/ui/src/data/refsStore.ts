@@ -89,6 +89,10 @@ export interface RefArt {
   /** 示意圖的色相與變化種子 */
   hue: number
   seed: number
+  /** 縮圖的平均色（#rrggbb），縮圖載入前當底色；縮圖還沒做好時沒有 */
+  color?: string
+  /** 實際縮圖的網址（正式介面才有） */
+  thumb?: string
   favorite: boolean
   addedAt: number
   /** 沒有內嵌生成資料就是 null */

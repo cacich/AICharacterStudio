@@ -23,6 +23,7 @@ keywords: [桌面設定, 切換工作區, 啟動畫面, 圖片檢視, 錯誤訊�
 | 介面外觀 | 語言、外觀模式、介面主色調、動態效果與背景格線。 |
 | [首頁背景](lobby-background.md) | 預覽大廳、開關卡片取色與霧面、拖曳調整兩者比例、整理播放清單、調整圖片顯示與試播幻燈片。 |
 | [通知](notifications.md) | 應用程式內、Windows 與各類任務的完成通知。 |
+| [記憶體](../06-operations/model-memory.md) | 查看 ComfyUI 佔用的 RAM 與顯示記憶體、立即釋放模型，設定閒置自動釋放（預設不釋放）。只在正式介面顯示，設定存在 Studio。 |
 | Civitai | 儲存、更新或移除本機 API Key，供參考圖的模型與 LoRA 來源查詢及下載使用。「🛈 如何取得 API Key」以共用彈窗動畫開啟三步教學，可逐步翻閱並開啟 Civitai 帳號設定。 |
 
 頁籤支援左右方向鍵與 Home、End。頁尾「重設全部」涵蓋外觀、背景與通知偏好。Civitai 金鑰按「儲存」後生效，並可用「移除金鑰」單獨清除。右側的首頁背景摘要可跳到背景頁籤。「完成」或 Esc 關閉面板，焦點回到齒輪鈕。
@@ -80,4 +81,4 @@ Windows 視窗最上方的選單、分頁與「＋」用來導覽、切換與新
 
 ## 程式入口
 
-[SettingsPanel.vue](../../desktop/ui/src/components/SettingsPanel.vue)、[useSettings.ts](../../desktop/ui/src/composables/useSettings.ts)、[ImagePreview.vue](../../desktop/ui/src/components/ImagePreview.vue)、[ImageContextMenu.vue](../../desktop/ui/src/components/ImageContextMenu.vue)、[OutputViewer.vue](../../desktop/ui/src/components/OutputViewer.vue)、[ErrorDetails.vue](../../desktop/ui/src/components/ErrorDetails.vue)、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)、[subRoute.ts](../../desktop/ui/src/composables/subRoute.ts)、[nav.ts](../../desktop/ui/src/i18n/sections/nav.ts)、[index.html](../../desktop/ui/index.html)、[main.ts](../../desktop/ui/src/main.ts)、[ConnectionBanner.vue](../../desktop/ui/src/components/ConnectionBanner.vue)、[connection.ts](../../desktop/ui/src/data/connection.ts)、[EmptyState.vue](../../desktop/ui/src/shared/components/EmptyState.vue)、[empty.ts](../../desktop/ui/src/i18n/sections/empty.ts)、[Program.cs](../../desktop/host/Program.cs)、[desktop_api.py](../../backend/desktop_api.py)。
+[SettingsPanel.vue](../../desktop/ui/src/components/SettingsPanel.vue)、[MemorySettings.vue](../../desktop/ui/src/components/MemorySettings.vue)、[useSettings.ts](../../desktop/ui/src/composables/useSettings.ts)、[ImagePreview.vue](../../desktop/ui/src/components/ImagePreview.vue)、[ImageContextMenu.vue](../../desktop/ui/src/components/ImageContextMenu.vue)、[OutputViewer.vue](../../desktop/ui/src/components/OutputViewer.vue)、[ErrorDetails.vue](../../desktop/ui/src/components/ErrorDetails.vue)、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)、[subRoute.ts](../../desktop/ui/src/composables/subRoute.ts)、[nav.ts](../../desktop/ui/src/i18n/sections/nav.ts)、[index.html](../../desktop/ui/index.html)、[main.ts](../../desktop/ui/src/main.ts)、[ConnectionBanner.vue](../../desktop/ui/src/components/ConnectionBanner.vue)、[connection.ts](../../desktop/ui/src/data/connection.ts)、[EmptyState.vue](../../desktop/ui/src/shared/components/EmptyState.vue)、[empty.ts](../../desktop/ui/src/i18n/sections/empty.ts)、[Program.cs](../../desktop/host/Program.cs)、[desktop_api.py](../../backend/desktop_api.py)。

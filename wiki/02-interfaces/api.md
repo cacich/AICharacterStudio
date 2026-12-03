@@ -19,7 +19,7 @@ Studio 的網址是 `http://127.0.0.1:8190`。Go 檢查 Host；帶 Origin 的請
 | `GET /api/desktop-lora` | `file` 為 LoRA 目錄內相對檔名 | 下載已安裝的 `.safetensors`，子目錄用斜線。 |
 | `GET /api/artworks` | 無 | `external_artworks` 的資料夾與作品清單；每項有相對檔名及由修改時間與大小產生的版本。 |
 | `GET /api/artworks/groups` | 無 | 外部作品依工作圖及設定的分組。 |
-| `GET /api/artworks/image`、`GET /api/artworks/thumb`、`GET /api/artworks/metadata` | `name` 相對檔名 | 分別取原圖、JPEG 縮圖、解析出的 JSON。支援 ETag；名稱無效或檔案不存在回 404。 |
+| `GET /api/artworks/image`、`GET /api/artworks/thumb`、`GET /api/artworks/metadata` | `name` 相對檔名，可選 `v` 版本 | 分別取原圖、JPEG 縮圖、解析出的 JSON。支援 ETag；名稱無效或檔案不存在回 404。縮圖第一次由原圖產生並存進 `runtime/cache/artwork-thumbs/`，之後直接讀快取。原圖與縮圖的 `v` 和檔案目前的修改時間、大小相符時回 `max-age=31536000, immutable`，瀏覽器不必再確認；生成資訊一律 `no-cache`。 |
 | `POST /api/artworks/open-folder` | JSON 請求 | 開啟作品資料夾；成功回 JSON `true`。 |
 | `GET /events` | WebSocket upgrade | 約每兩秒回傳 `active`、`time` 及可讀取的 `versions`。active 為等待與執行中任務合計，versions 為資料庫分類版本。 |
 | `GET /desktop/`、`GET /` | 靜態路徑 | `/desktop/` 提供 `Windows版/web` 的桌面 Vue 封裝；`/` 以 302 轉址到 `/desktop/`，其他非 API 的根路徑回 404。 |
@@ -59,7 +59,8 @@ Studio 的網址是 `http://127.0.0.1:8190`。Go 檢查 Host；帶 Origin 的請
 | `state` | 無 | 讀 reference、family、lora、sessions、assistants、templates 六類桌面資料。 |
 | `meta` | `kind,id,patch`；必要時 `character` | 按種類檢查允許欄位，合併偏好、對話、模板、收藏、群名或 LoRA 發布資料。 |
 | `removeSession` | `id`、可選 `base` | 刪除指定對話的桌面紀錄。 |
-| `references` | 無 | 掃作品目錄、解析或使用快取，附上資源安裝狀態。與作品 metadata 及匯入預覽共用提示詞解析，支援 K2 Editorial Builder 的文字輸出。[參考資源](../04-assets-and-refs/references.md) |
+| `references` | 無 | 掃作品目錄、解析或使用快取，附上資源安裝狀態。與作品 metadata 及匯入預覽共用提示詞解析，支援 K2 Editorial Builder 的文字輸出。縮圖已做好的作品附 `color`（縮圖平均色）；不再對應現有作品的縮圖快取在此清掉。成功後 Studio 在背景補做還沒有快取的縮圖。[參考資源](../04-assets-and-refs/references.md) |
+| `modelMemory`、`setModelMemory`、`freeModels` | `setModelMemory` 需 `idleUnloadMinutes`（0、5、15、30、60） | 讀 ComfyUI 記憶體用量、存閒置自動釋放設定、請 ComfyUI 立即卸下模型。都回傳 `idleUnloadMinutes`、`running`、`process`（`committed`、`workingSet`）與顯示記憶體用量。[模型記憶體](../06-operations/model-memory.md) |
 | `searchReferences` | `q` | 清除失效路徑後，以所有關鍵字搜尋快取欄位，回相對檔名。 |
 | `previewArtwork`、`saveArtwork` | `bytes`；儲存可附 `name,folder` | 預覽嵌入資料；儲存時寫入選定作品子目錄，回相對檔名。 |
 | `installReferenceLora` | `art,name`，索引候選附 `acceptCandidate`，Civitai 候選附 `civitaiVersion`，可附舊版單次 `apiKey` | 重新核對版本與檔案、驗證完整 SHA-256，依基底放置並整理資料卡。回傳 `path,sha256`。Civitai 回應另含來源頁與 `coverStatus`（`saved`、`existing`、`unavailable`），只供收藏時 `catalogOnly=true`。需帳號權限時回 `{authRequired:true}` 供原處重試。[安裝流程](../04-assets-and-refs/civitai-install.md) |

@@ -123,8 +123,43 @@ def prune_reference_index(s):
             s.db.execute("delete from desktop_art where id=?", (key,))
 
 
+def reference_thumb_key(name, st):
+    """參考作品縮圖快取的檔名；算法必須和 artwork_thumbs.go 的 artworkThumbKey 一致。"""
+    return hashlib.sha256(f"{name}\n{st.st_mtime_ns}\n{st.st_size}".encode()).hexdigest()[:40]
+
+
+def reference_thumb_color(path):
+    """縮圖的平均色，作品牆在縮圖載入前拿來當底色。"""
+    try:
+        with Image.open(path) as im:
+            im.draft("RGB", (32, 32))
+            r, g, b = im.convert("RGB").resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
+    except (OSError, ValueError):
+        return None
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def prune_reference_thumbs(s, keep):
+    """刪掉不再對應任何現有參考作品的縮圖：原圖被刪、換檔或搬走時，舊的縮圖都在這裡清掉。"""
+    folder = s.ROOT / "runtime" / "cache" / "artwork-thumbs"
+    if not folder.is_dir():
+        return
+    stale_before = time.time() - 3600
+    for path in folder.iterdir():
+        try:
+            if path.suffix == ".jpg" and path.stem not in keep:
+                path.unlink()
+            # 寫到一半中斷留下的暫存檔
+            elif path.suffix == ".tmp" and path.stat().st_mtime < stale_before:
+                path.unlink()
+        except OSError:
+            pass
+
+
 def ref_index(s):
     root = s.ROOT / "external_artworks"
+    thumbs = s.ROOT / "runtime" / "cache" / "artwork-thumbs"
+    keep = set()
     items = []
     for parent, dirs, files in os.walk(root):
         dirs[:] = [
@@ -190,11 +225,24 @@ def ref_index(s):
                         "insert or replace into desktop_art values(?,?,?)",
                         (key, stamp, json.dumps(item)),
                     )
+            thumb_key = reference_thumb_key(key, st)
+            keep.add(thumb_key)
+            # 縮圖做好之後才算得出平均色；算過就跟著這個版本的解析結果存起來
+            if "color" not in item and (thumbs / f"{thumb_key}.jpg").is_file():
+                color = reference_thumb_color(thumbs / f"{thumb_key}.jpg")
+                if color:
+                    item["color"] = color
+                    with s.db:
+                        s.db.execute(
+                            "update desktop_art set payload=? where id=? and stamp=?",
+                            (json.dumps(item), key, stamp),
+                        )
             items.append(dict(item, id=key, modified=st.st_mtime, version=stamp))
     from reference_resources import attach_resources
     from lora_aliases import alias_map
 
     prune_reference_index(s)
+    prune_reference_thumbs(s, keep)
     checkpoints = [json.loads(raw) for (raw,) in s.db.execute("select data from desktop_meta where kind='civitaiCheckpoint'")]
     attach_resources(s.ROOT, items, aliases=alias_map(s.db), checkpoints=checkpoints)
     return sorted(items, key=lambda x: x["modified"], reverse=True)
@@ -471,6 +519,14 @@ def dispatch(p, s):
         return download_tasks.sweep(s)
     if op == "references":
         return ref_index(s)
+    if op in ("modelMemory", "setModelMemory", "freeModels"):
+        import model_memory
+
+        if op == "setModelMemory":
+            model_memory.save_setting(db, p.get("idleUnloadMinutes"))
+        elif op == "freeModels":
+            model_memory.free_models()
+        return model_memory.status(s.ROOT, db)
     if op in ("previewArtwork", "saveArtwork"):
         return import_artwork(p, s.ROOT / "external_artworks")
     if op == "loras":
