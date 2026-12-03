@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, reactive, type ObjectDirective } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, reactive } from 'vue'
 import type { RefArt, RefWorkflow } from '../../data/refsStore'
 import { messages } from '../../i18n'
 import { artwork } from './art'
@@ -51,14 +51,67 @@ import { wallRows } from './wallRows'
 const host = ref<HTMLElement>()
 const inner = ref<HTMLElement>()
 const width = ref(0)
-const visible=reactive(new Set<string>())
-let visibility:IntersectionObserver|undefined
-const vVisible:ObjectDirective<HTMLElement,string>={
- mounted(el,{value}){if(!visibility)visibility=new IntersectionObserver(entries=>{for(const entry of entries){const id=(entry.target as HTMLElement).dataset.rowKey!;if(entry.isIntersecting)visible.add(id);else visible.delete(id)}},{root:host.value,rootMargin:'600px 0px'});el.dataset.rowKey=value;visibility.observe(el)},
- unmounted(el){visibility?.unobserve(el);visible.delete(el.dataset.rowKey!)}
+const GAP = 6
+/** 畫面上下各多畫這麼多，捲動時不會先看到空白 */
+const MARGIN = 600
+
+/**
+ * 每張縮圖直接算出座標，以作品 ID 為鍵放在同一層。
+ * 詳情欄開關讓牆變寬變窄、重新分列時，縮圖只換位置，不會被拆掉重建（重建時圖片要重畫，整面牆會閃）。
+ */
+const sections = computed(() =>
+  props.groups.map((group) => {
+    let y = 0
+    const rows = wallRows(group.arts, width.value, props.rowHeight).map((row) => {
+      let x = 0
+      const cells = row.cells.map(({ art, w }) => {
+        const cell = { art, x, w }
+        x += w + GAP
+        return cell
+      })
+      const placed = { y, h: row.h, cells }
+      y += row.h + GAP
+      return placed
+    })
+    return { group, rows, height: Math.max(0, y - GAP) }
+  }),
+)
+
+/* ---------- 只畫畫面附近的縮圖 ---------- */
+const view = reactive({ top: 0, bottom: 0 })
+/** 各組縮圖區在捲動範圍裡的起點 */
+const bodyTops = ref<number[]>([])
+const bodies: HTMLElement[] = []
+
+function measure() {
+  const el = host.value
+  if (!el) return
+  view.top = el.scrollTop
+  view.bottom = el.scrollTop + el.clientHeight
+  const tops = bodies.slice(0, sections.value.length).map((body) => body?.offsetTop ?? 0)
+  if (tops.length !== bodyTops.value.length || tops.some((top, i) => top !== bodyTops.value[i])) bodyTops.value = tops
 }
 
-const sections = computed(() => props.groups.map((group) => ({ group, rows: wallRows(group.arts, width.value, props.rowHeight) })))
+let frame = 0
+function onScroll() {
+  if (frame) return
+  frame = requestAnimationFrame(() => {
+    frame = 0
+    measure()
+  })
+}
+
+const shown = computed(() =>
+  sections.value.map(({ rows }, i) => {
+    const top = bodyTops.value[i] ?? 0
+    return rows
+      .filter((row) => top + row.y + row.h > view.top - MARGIN && top + row.y < view.bottom + MARGIN)
+      .flatMap((row) => row.cells.map((cell) => ({ ...cell, y: row.y, h: row.h })))
+  }),
+)
+
+// 分組、篩選或寬度改變後，各組的起點跟著移動
+watch(sections, () => nextTick(measure), { flush: 'post' })
 
 const workflowMap = computed(() => new Map(props.workflows.map((w) => [w.id, w])))
 
@@ -71,10 +124,21 @@ function tagsOf(art: RefArt) {
 let timer = 0
 
 function reveal() {
-  if (!props.selected) return
-  const group=sections.value.flatMap(s=>s.rows.map(r=>({key:r.cells[0]?.art.id,cells:r.cells}))).find(r=>r.cells.some(c=>c.art.id===props.selected))
-  if(group && !visible.has(group.key)){host.value?.querySelector(`[data-row-key="${CSS.escape(group.key)}"]`)?.scrollIntoView({block:"nearest"})}
-  host.value?.querySelector(`[data-art="${CSS.escape(props.selected)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  const el = host.value
+  if (!props.selected || !el) return
+  measure()
+  sections.value.forEach(({ rows }, i) => {
+    const row = rows.find((r) => r.cells.some((c) => c.art.id === props.selected))
+    if (!row) return
+    // 依座標捲到那一列（還沒畫出來的縮圖也找得到），只捲最少的距離
+    const top = (bodyTops.value[i] ?? 0) + row.y
+    const bottom = top + row.h
+    const pad = 12
+    let to = el.scrollTop
+    if (top - pad < el.scrollTop) to = top - pad
+    else if (bottom + pad > el.scrollTop + el.clientHeight) to = bottom + pad - el.clientHeight
+    if (to !== el.scrollTop) el.scrollTo({ top: Math.max(0, to), behavior: 'smooth' })
+  })
 }
 
 watch(
@@ -94,21 +158,26 @@ watch(
 let ro: ResizeObserver | undefined
 
 onMounted(() => {
-  ro = new ResizeObserver(() => (width.value = inner.value?.clientWidth ?? 0))
+  ro = new ResizeObserver(() => {
+    width.value = inner.value?.clientWidth ?? 0
+    measure()
+  })
   ro.observe(inner.value!)
+  ro.observe(host.value!)
+  measure()
 })
 
 onBeforeUnmount(() => {
-  visibility?.disconnect()
   ro?.disconnect()
+  cancelAnimationFrame(frame)
   window.clearTimeout(timer)
 })
 </script>
 
 <template>
-  <div ref="host" class="rwall">
+  <div ref="host" class="rwall" @scroll.passive="onScroll">
     <div ref="inner" class="rwall__inner">
-      <section v-for="{ group, rows } in sections" :key="group.key" class="rwall__group">
+      <section v-for="({ group, height }, i) in sections" :key="group.key" class="rwall__group">
         <header v-if="grouped" class="rwall__head">
           <component :is="group.link ? 'button' : 'h3'" :type="group.link ? 'button' : undefined" class="rwall__title" @click="group.link && emit('group', group.key)">
             {{ group.title }}
@@ -117,13 +186,13 @@ onBeforeUnmount(() => {
           <em>{{ m.refs.images(group.arts.length) }}</em>
         </header>
 
-        <div v-for="row in rows" :key="row.cells[0].art.id" v-visible="row.cells[0].art.id" class="rwall__row" :style="{ height: `${row.h}px` }">
+        <div :ref="(el) => (bodies[i] = el as HTMLElement)" class="rwall__body" :style="{ height: `${height}px` }">
           <div
-            v-for="{ art, w } in (visible.has(row.cells[0].art.id) ? row.cells : [])"
+            v-for="{ art, x, y, w, h } in shown[i]"
             :key="art.id"
             class="rtile"
             :class="{ 'is-selected': art.id === selected, 'is-fav': art.favorite, 'is-bare': !art.meta }"
-            :style="{ width: `${w}px` }"
+            :style="{ width: `${w}px`, height: `${h}px`, transform: `translate(${x}px, ${y}px)` }"
             :data-art="art.id"
           >
             <button class="rtile__open" type="button" :aria-label="art.file" :aria-pressed="art.id === selected" @click="emit('select', art)">
@@ -191,6 +260,7 @@ onBeforeUnmount(() => {
 
 <style>
 .rwall {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -250,16 +320,20 @@ button.rwall__title:hover {
   color: var(--text-3);
 }
 
-.rwall__row {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 6px;
+/* 縮圖依算好的座標擺放；本身不建立定位，offsetTop 才會以捲動範圍為準 */
+.rwall__body {
+  display: grid;
+}
+
+.rwall__body > .rtile {
+  grid-area: 1 / 1;
 }
 
 /* ---------- 縮圖 ---------- */
 .rtile {
   position: relative;
-  flex: none;
+  align-self: start;
+  justify-self: start;
   min-width: 0;
   overflow: hidden;
   background: var(--card);
