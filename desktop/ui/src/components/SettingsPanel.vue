@@ -17,6 +17,7 @@ import CivitaiSettings from './CivitaiSettings.vue'
 import MemorySettings from './MemorySettings.vue'
 import { text as memoryText } from '../i18n/sections/memorySettings'
 import { live } from '../data/workstation'
+import { DURATION } from '../composables/motion'
 import { album, currentImage, resetBackground, trial } from '../composables/lobbyBackground'
 import BackgroundPhoto from './BackgroundPhoto.vue'
 import { text as bg } from '../i18n/sections/lobbyBackground'
@@ -25,16 +26,31 @@ import { text as notifyText } from '../i18n/sections/notify'
 
 const props = defineProps<{ open: boolean }>()
 type Tab = 'appearance' | 'background' | 'notifications' | 'memory' | 'civitai'
-const tabs: Tab[] = ['appearance', 'background', 'notifications']
-if (live) tabs.push('memory', 'civitai')
+/**
+ * 左側目錄分兩群：個人化（存在這台電腦的瀏覽器、只影響自己的畫面）與
+ * 工作站（存在 Studio、影響後端，只在正式介面顯示）。
+ */
+const groups: { key: 'personal' | 'station'; tabs: Tab[] }[] = [
+  { key: 'personal', tabs: ['appearance', 'background', 'notifications'] },
+  ...(live ? [{ key: 'station' as const, tabs: ['memory', 'civitai'] as Tab[] }] : []),
+]
+const tabs: Tab[] = groups.flatMap((group) => group.tabs)
 const tab = ref<Tab>('appearance')
 defineExpose({ selectCivitai: () => { tab.value = 'civitai' } })
 const captions = defineSection({
-  'zh-TW': { appearance: '介面外觀', notifications: '通知', reset: '重設全部', done: '完成' },
-  'zh-CN': { appearance: '界面外观', notifications: '通知', reset: '重置全部', done: '完成' },
-  en: { appearance: 'Appearance', notifications: 'Notifications', reset: 'Reset all', done: 'Done' },
-  ja: { appearance: '表示設定', notifications: '通知', reset: 'すべてリセット', done: '完了' },
+  'zh-TW': { appearance: '介面外觀', notifications: '通知', reset: '重設全部', done: '完成', personal: '個人化', station: '工作站' },
+  'zh-CN': { appearance: '界面外观', notifications: '通知', reset: '重置全部', done: '完成', personal: '个性化', station: '工作站' },
+  en: { appearance: 'Appearance', notifications: 'Notifications', reset: 'Reset all', done: 'Done', personal: 'Personal', station: 'Workstation' },
+  ja: { appearance: '表示設定', notifications: '通知', reset: 'すべてリセット', done: '完了', personal: '個人設定', station: 'ワークステーション' },
 })
+function tabLabel(item: Tab) {
+  return item === 'background' ? bg.value.title : item === 'civitai' ? 'Civitai' : item === 'memory' ? memoryText.value.tab : captions.value[item]
+}
+
+/** 換頁時新內容沿斜邊擦入：往目錄下方走從左擦向右，往上走從右擦回左 */
+const wipe = ref<'fwd' | 'back'>('fwd')
+watch(tab, (next, prev) => { wipe.value = tabs.indexOf(next) >= tabs.indexOf(prev) ? 'fwd' : 'back' }, { flush: 'sync' })
+const wipeMs = computed(() => ({ enter: reducedMotion.value ? 0 : DURATION.slide, leave: 0 }))
 const summary = computed(() => {
   const { mode, single, slides, seconds } = album.value
   if (mode === 'single') return single?.name ?? bg.value.empty
@@ -48,10 +64,12 @@ function focusTab(next: Tab) {
 }
 function navigateTabs(event: KeyboardEvent) {
   const index = tabs.indexOf(tab.value)
+  const prev = tabs[(index + tabs.length - 1) % tabs.length]
+  const next = tabs[(index + 1) % tabs.length]
+  // 目錄直排時用上下鍵，窄視窗改成橫排時用左右鍵；兩組都接受
   const targets: Record<string, Tab> = {
     Home: tabs[0], End: tabs[tabs.length - 1],
-    ArrowLeft: tabs[(index + tabs.length - 1) % tabs.length],
-    ArrowRight: tabs[(index + 1) % tabs.length],
+    ArrowUp: prev, ArrowLeft: prev, ArrowDown: next, ArrowRight: next,
   }
   if (targets[event.key]) {
     event.preventDefault()
@@ -122,11 +140,17 @@ watch(
           <h2 class="settings__title" :data-text="m.settings.title">{{ m.settings.title }}</h2>
         </header>
 
-        <div class="settings__tabs" role="tablist" :aria-label="m.settings.title" @keydown="navigateTabs">
-          <button v-for="item in tabs" :id="'settings-tab-' + item" :key="item" type="button" role="tab"
-            :aria-selected="tab === item" :tabindex="tab === item ? 0 : -1" :aria-controls="'settings-page-' + item"
-            @click="tab = item"><span>{{ item === 'background' ? bg.title : item === 'civitai' ? 'Civitai' : item === 'memory' ? memoryText.tab : captions[item] }}</span></button>
+        <div class="settings__main">
+        <!-- 左側目錄：整欄沿面板斜邊傾斜，分「個人化」與「工作站」兩群 -->
+        <div class="settings__tabs" role="tablist" aria-orientation="vertical" :aria-label="m.settings.title" @keydown="navigateTabs">
+          <template v-for="group in groups" :key="group.key">
+            <p class="settings__group" role="presentation">{{ captions[group.key] }}</p>
+            <button v-for="item in group.tabs" :id="'settings-tab-' + item" :key="item" type="button" role="tab"
+              :aria-selected="tab === item" :tabindex="tab === item ? 0 : -1" :aria-controls="'settings-page-' + item"
+              @click="tab = item"><span>{{ tabLabel(item) }}</span></button>
+          </template>
         </div>
+        <Transition :name="'settings-wipe-' + wipe" mode="out-in" :duration="wipeMs">
         <div v-if="tab === 'appearance'" id="settings-page-appearance" class="settings__body" role="tabpanel" aria-labelledby="settings-tab-appearance">
           <section class="set" style="--i: 0">
             <div class="set__label">
@@ -308,6 +332,8 @@ watch(
             </div>
           </section>
         </div>
+        </Transition>
+        </div>
 
         <footer class="settings__foot">
           <button class="settings__reset" type="button" @click="reset">{{ captions.reset }}</button>
@@ -379,12 +405,14 @@ watch(
   --cut: min(var(--lean), max(7vw, calc(100vw - 540px)));
   --pad: clamp(16px, 2.5vw, 36px);
   --head-h: clamp(100px, 15dvh, 154px);
-  --tabs-h: 54px;
+  /* 左側目錄的寬度；面板跟著加寬，右側內容區維持原本約 664px */
+  --nav-w: 156px;
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
-  width: min(100%, calc(664px + var(--cut)));
+  width: min(100%, calc(664px + var(--nav-w) + var(--cut)));
+  container: settings-panel / inline-size;
   display: flex;
   flex-direction: column;
   pointer-events: auto;
@@ -444,36 +472,123 @@ watch(
   animation: title-split-b 4.2s steps(1) infinite;
 }
 
-.settings__tabs {
-  flex: none;
-  min-height: var(--tabs-h);
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: 6px;
-  padding: 4px var(--pad) 8px calc(var(--pad) + max(0px, var(--cut) - var(--head-h) * tan(var(--straighten))));
-  border-bottom: 1px solid var(--line);
-}
-.settings__tabs button {
-  min-height: 36px;
-  padding: 3px 5px;
-  border: 1px solid var(--line-strong);
-  transform: skewX(var(--studio-slant));
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.settings__tabs span { display: block; transform: skewX(var(--straighten)); }
-.settings__tabs [aria-selected='true'] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); font-weight: 700; }
-.settings__body {
+/* 標題下方：左側目錄＋右側內容 */
+.settings__main {
   flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--nav-w) minmax(0, 1fr);
+  /* 目錄從面板斜邊在這個高度的位置往內留 pad */
+  padding-left: calc(var(--pad) + max(0px, var(--cut) - var(--head-h) * tan(var(--straighten))));
+  border-top: 1px solid var(--line);
+}
+
+/* 整欄跟面板左緣同一個斜度：越往下越靠左，項目沿斜邊排成一列 */
+.settings__tabs {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 14px 18px 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-right: 1px solid var(--line);
+  transform: skewX(var(--studio-slant));
+  transform-origin: left top;
+}
+.settings__group {
+  margin: 12px 0 4px 10px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--text-3);
+  transform: skewX(var(--straighten));
+  transform-origin: left center;
+}
+.settings__group:first-child { margin-top: 0; }
+.settings__tabs button {
+  position: relative;
+  min-height: 38px;
+  padding: 0 12px 0 14px;
+  text-align: start;
+  font-size: 13.5px;
+  color: var(--text-2);
+  border: 1px solid transparent;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s;
+}
+.settings__tabs button::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 3px;
+  background: var(--accent);
+  scale: 1 0;
+  transition: scale var(--dur-base) var(--ease-out);
+}
+.settings__tabs button:hover { color: var(--text); border-color: var(--line-strong); }
+.settings__tabs span { display: block; transform: skewX(var(--straighten)); transform-origin: left center; }
+.settings__tabs [aria-selected='true'] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.settings__tabs [aria-selected='true']::before { scale: 1 1; background: var(--on-accent); }
+
+.settings__body {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  /* Reserve the full leading edge at the top of the scrollport, including focus rings. */
-  padding-inline: calc(var(--pad) + max(0px, var(--cut) - (var(--head-h) + var(--tabs-h)) * tan(var(--straighten)))) var(--pad);
+  padding-inline: 26px var(--pad);
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
+}
+
+/* 換頁：新內容的左緣是一條 −10° 的斜線，從一側擦到另一側 */
+.settings-wipe-fwd-enter-active { animation: settings-wipe-fwd var(--dur-slide) var(--ease-out) both; }
+.settings-wipe-back-enter-active { animation: settings-wipe-back var(--dur-slide) var(--ease-out) both; }
+@keyframes settings-wipe-fwd {
+  from { clip-path: polygon(0 0, 0 0, -18% 100%, 0 100%); translate: -14px 0; }
+  to { clip-path: polygon(0 0, 118% 0, 100% 100%, 0 100%); translate: 0 0; }
+}
+@keyframes settings-wipe-back {
+  from { clip-path: polygon(118% 0, 100% 0, 100% 100%, 100% 100%); translate: 14px 0; }
+  to { clip-path: polygon(0 0, 100% 0, 100% 100%, -18% 100%); translate: 0 0; }
+}
+
+/* 面板窄的時候（小視窗、手機寬度）目錄改回標題下的一排橫向頁籤 */
+@container settings-panel (max-width: 720px) {
+  .settings__main {
+    display: flex;
+    flex-direction: column;
+    padding-left: 0;
+  }
+  .settings__tabs {
+    flex: none;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    padding: 4px var(--pad) 8px calc(var(--pad) + max(0px, var(--cut) - var(--head-h) * tan(var(--straighten))));
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    transform: none;
+  }
+  .settings__group { display: none; }
+  .settings__tabs button {
+    min-height: 36px;
+    padding: 3px 5px;
+    text-align: center;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+    border-color: var(--line-strong);
+    transform: skewX(var(--studio-slant));
+  }
+  .settings__tabs button::before { display: none; }
+  .settings__tabs span { transform-origin: center; }
+  .settings__body {
+    flex: 1;
+    padding-inline: calc(var(--pad) + max(0px, var(--cut) - (var(--head-h) + 54px) * tan(var(--straighten)))) var(--pad);
+  }
 }
 
 /* ---------- 選項列 ---------- */

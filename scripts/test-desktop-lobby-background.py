@@ -420,6 +420,11 @@ def main():
                 }""")
             appearance.focus()
             appearance.press("End")
+            # 正式介面最後一頁是「工作站」群的 Civitai；目錄直排用上下鍵，窄視窗橫排時同樣接受
+            last = page.get_by_role("tab", name="Civitai")
+            expect(last).to_be_focused()
+            last.press("ArrowUp")
+            page.keyboard.press("ArrowUp")
             expect(page.get_by_role("tab", name="通知")).to_be_focused()
             expect(page.get_by_role("switch", name="Windows 通知", exact=True)).to_be_visible()
             page.locator(".settings__background-link").click()
