@@ -50,7 +50,7 @@ keywords: [安裝, 建置, 啟停, 日誌, 測試]
 
 - [test-desktop-roster-filters.py](../../scripts/test-desktop-roster-filters.py) 用模擬角色資料驗證單行作品列、選取順序、複合條件、鍵盤收合與展開動畫。先建置 `desktop/ui`，再執行 `runtime\comfy-env\Scripts\python.exe scripts/test-desktop-roster-filters.py`。
 
-- [首頁背景測試](../../scripts/test-desktop-lobby-background.py) 使用獨立的 headless Edge 瀏覽器資料驗證選圖、重新載入、跨頁同步、試播及子頁暫停。版面測試涵蓋橫向與直向視窗，檢查頁籤鍵盤切換、頁尾背景捷徑、按鈕兩端的點擊區與斜邊預覽輪廓。先在 `desktop/ui` 執行 `npm run build`，再以 `runtime\comfy-env\Scripts\python.exe scripts/test-desktop-lobby-background.py` 執行。目前「只看背景」與幻燈片換圖的兩個斷言不通過，見[待確認事項](issues.md)。
+- [首頁背景測試](../../scripts/test-desktop-lobby-background.py) 使用獨立的 headless Edge 瀏覽器資料驗證選圖、重新載入、跨頁同步、試播及子頁暫停。版面測試涵蓋橫向與直向視窗，檢查設定目錄的鍵盤切換、按鈕兩端的點擊區與斜邊預覽輪廓。先在 `desktop/ui` 執行 `npm run build`，再以 `runtime\comfy-env\Scripts\python.exe scripts/test-desktop-lobby-background.py` 執行。目前「只看背景」與幻燈片換圖的兩個斷言不通過，見[待確認事項](issues.md)。
   材質測試核對舊設定相容、跨分頁更新及圖片與卡色的同步淡換。另以多色圖測試兩個開關的四種組合，從卡面截圖像素確認取色的可見效果。滑鼠拖曳兩支材質滑桿時檢查預覽與大廳的顏色和透明度，放開後核對跨分頁、重載與重設。懸停測試檢查切換目標及移出後所有卡片的不透明度。可將 `STUDIO_BACKGROUND_DIST` 設為 `Windows版/web` 以測試已發布的檔案。
 
 - [test-desktop-game-name.py](../../scripts/test-desktop-game-name.py) 用模擬角色資料與 headless Edge 驗證「AI 填寫」的作品名稱欄位，涵蓋輸入新名稱、建議清單收合及滑鼠與鍵盤選取。先在 `desktop/ui` 執行 `npm run build`，再從專案根目錄以 `runtime\comfy-env\Scripts\python.exe scripts/test-desktop-game-name.py` 執行。

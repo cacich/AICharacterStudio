@@ -39,7 +39,7 @@ export interface Messages {
     language: string
     mode: string
     modeHint: string
-    modes: { dark: string; light: string; system: string }
+    modes: { dark: string; light: string; system: string; custom: string }
     accent: string
     customColor: string
     custom: (hex: string) => string

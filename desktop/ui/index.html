@@ -15,6 +15,19 @@
         root.setAttribute('data-theme', mode === 'system' ? (mq('(prefers-color-scheme: dark)') ? 'dark' : 'light') : mode)
         var reduced = s.motion === 'reduced' || (s.motion !== 'full' && mq('(prefers-reduced-motion: reduce)'))
         root.setAttribute('data-motion', reduced ? 'reduced' : 'full')
+        // 外觀模式選「自訂」：用設定推算好的背景與文字色，由 composables/useSettings.ts 寫入
+        if (s.mode === 'custom') {
+          try {
+            var c = JSON.parse(localStorage.getItem('character-studio-ui:custom-colors') || '{}')
+            var hex = /^#[0-9a-f]{6}$/i
+            if (hex.test(c.bg) && hex.test(c.raise) && hex.test(c.fg)) {
+              root.setAttribute('data-theme', c.theme === 'dark' ? 'dark' : 'light')
+              root.style.setProperty('--boot-bg', c.bg)
+              root.style.setProperty('--boot-raise', c.raise)
+              root.style.setProperty('--boot-text', c.fg)
+            }
+          } catch (e) {}
+        }
       })()
     </script>
     <style>

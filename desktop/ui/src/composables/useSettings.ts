@@ -1,8 +1,10 @@
 import { computed, reactive, ref, watch, watchEffect } from 'vue'
 import { DEFAULT_LOCALE, isLocale, type LocaleId } from '../i18n/locales'
 import { normalizeHex, readableOn } from './color'
+import { BOOT_CUSTOM_KEY, DEFAULT_CUSTOM, customBase, customTokens, type CustomColors } from './palette'
 
-export type ThemeMode = 'dark' | 'light' | 'system'
+/** custom：自己選背景與前景顏色 */
+export type ThemeMode = 'dark' | 'light' | 'system' | 'custom'
 /** system：跟隨作業系統的「減少動態效果」 */
 export type MotionMode = 'full' | 'reduced' | 'system'
 
@@ -38,6 +40,8 @@ export interface Settings {
   /** 調色盤選的顏色（#rrggbb），accent 為 'custom' 時生效 */
   customAccent: string
   motion: MotionMode
+  /** 外觀模式選「自訂」時的背景與前景顏色 */
+  custom: CustomColors
   grid: boolean
   /** 背景任務完成通知 */
   notify: NotifySettings
@@ -67,6 +71,7 @@ const DEFAULTS: Settings = {
   customAccent: '#2f6bff',
   // 預設尊重系統的「減少動態效果」；已存過的選擇照舊
   motion: 'system',
+  custom: { ...DEFAULT_CUSTOM },
   grid: true,
   notify: { ...NOTIFY_DEFAULTS },
 }
@@ -77,6 +82,11 @@ function load(): Settings {
     if (!raw) return { ...DEFAULTS }
     const saved = JSON.parse(raw) as Partial<Settings>
     const merged = { ...DEFAULTS, ...saved, notify: { ...NOTIFY_DEFAULTS, ...(saved.notify ?? {}) } }
+    if (!['dark', 'light', 'system', 'custom'].includes(merged.mode)) merged.mode = DEFAULTS.mode
+    merged.custom = {
+      bg: normalizeHex(String(saved.custom?.bg ?? '')) ?? DEFAULT_CUSTOM.bg,
+      fg: normalizeHex(String(saved.custom?.fg ?? '')) ?? DEFAULT_CUSTOM.fg,
+    }
     if (!isLocale(merged.locale)) merged.locale = DEFAULTS.locale
     if (merged.accent !== CUSTOM_ACCENT && !ACCENTS.some((a) => a.id === merged.accent)) merged.accent = DEFAULTS.accent
     if (!['full', 'reduced', 'system'].includes(merged.motion)) merged.motion = DEFAULTS.motion
@@ -95,8 +105,9 @@ systemQuery.addEventListener('change', (e) => {
   systemDark.value = e.matches
 })
 
+/** 實際套用的明暗基底；自訂模式依背景亮度決定 */
 export const resolvedTheme = computed<'dark' | 'light'>(() =>
-  settings.mode === 'system' ? (systemDark.value ? 'dark' : 'light') : settings.mode,
+  settings.mode === 'system' ? (systemDark.value ? 'dark' : 'light') : settings.mode === 'custom' ? customBase(settings.custom) : settings.mode,
 )
 
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -119,6 +130,8 @@ export const accentTone = computed<AccentTone>(() => {
   return preset[resolvedTheme.value]
 })
 
+const CUSTOM_TOKEN_NAMES = Object.keys(customTokens(DEFAULT_CUSTOM))
+
 watchEffect(() => {
   const root = document.documentElement
   root.dataset.theme = resolvedTheme.value
@@ -126,6 +139,18 @@ watchEffect(() => {
   root.dataset.grid = settings.grid ? 'on' : 'off'
   root.style.setProperty('--accent', accentTone.value.accent)
   root.style.setProperty('--on-accent', accentTone.value.on)
+  // 自訂模式：從背景、前景推算的顏色寫成行內變數；白天、黑夜回到 style.css
+  const tokens = settings.mode === 'custom' ? customTokens(settings.custom) : {}
+  for (const name of CUSTOM_TOKEN_NAMES) {
+    if (tokens[name]) root.style.setProperty(name, tokens[name])
+    else root.style.removeProperty(name)
+  }
+  // 啟動畫面在 Vue 之前就要用對顏色
+  try {
+    localStorage.setItem(BOOT_CUSTOM_KEY, JSON.stringify({ theme: customBase(settings.custom), bg: settings.custom.bg, raise: customTokens(settings.custom)['--card'], fg: settings.custom.fg }))
+  } catch {
+    /* 無法寫入時啟動畫面用白天或黑夜的顏色 */
+  }
 })
 
 watch(
@@ -141,7 +166,7 @@ watch(
 )
 
 export function resetSettings() {
-  Object.assign(settings, DEFAULTS, { notify: { ...NOTIFY_DEFAULTS } })
+  Object.assign(settings, DEFAULTS, { notify: { ...NOTIFY_DEFAULTS }, custom: { ...DEFAULT_CUSTOM } })
 }
 
 // 多個分頁共用同一份設定：其他分頁改了就跟著更新（寫入相同內容不會再觸發）

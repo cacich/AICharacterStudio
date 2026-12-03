@@ -65,7 +65,7 @@ Civitai 安裝使用 `desktop_meta(kind=lora)` 保存來源資料、`sourceVersi
 | `shared_models/` | `diffusion_models/`、`text_encoders/`、`vae/`、`loras/`、`taggers/`、`upscale_models/`（[只放大](../03-generation/upscale.md)用的放大模型，登記在 `configs/upscale-models.json`）。K2 權重使用 `loras/K2/`；訓練註冊名 `character-<jobId>.safetensors`，checkpoint 註冊名 `ckpt-<sha256>.safetensors`。 |
 | `runtime/` | ComfyUI、trainer、個別 Python 環境、Go 執行檔、服務程序紀錄、鎖與日誌。 |
 | `runtime/cache/artwork-thumbs/<key>.jpg` | 參考作品縮圖快取，最大 384 × 384。`key` 是「相對檔名、修改時間（ns）、大小」以換行串起的 SHA-256 前 40 碼，原圖換檔就是新的 key。可隨時整個刪掉，用到時會重做。 |
-| WebView2 與 localStorage | Windows profile 位於 `%LOCALAPPDATA%/AICharacterStudio/DesktopWebView`；外觀鍵為 `character-studio-ui:settings`。助手金鑰僅記設定方式，見[助手頁](../03-generation/assistants.md)。 |
+| WebView2 與 localStorage | Windows profile 位於 `%LOCALAPPDATA%/AICharacterStudio/DesktopWebView`；外觀鍵為 `character-studio-ui:settings`，自訂配色給啟動畫面用的顏色在 `character-studio-ui:custom-colors`。助手金鑰僅記設定方式，見[助手頁](../03-generation/assistants.md)。 |
 | Civitai 個人 API Key | `%LOCALAPPDATA%/AICharacterStudio/Credentials/civitai.bin`，由 Windows DPAPI 以目前使用者身分加密。金鑰檔位於 Git 專案外，由[桌面設定](../02-interfaces/settings.md)管理。 |
 | Civitai checkpoint | 權重存於 `shared_models/checkpoints/Civitai/<sha256>/<filename>`，相對路徑、雜湊、來源版本頁與相符的原圖別名存於 `desktop_meta(civitaiCheckpoint)`。使用者選擇不同發布檔時，以發布檔本身登錄，保留原圖別名給相符的安裝。[模型下載](../04-assets-and-refs/reference-model-install.md) |
 | Civitai LoRA 封面 | 原圖在 `workspace/references/lora-covers/<imageId>.<ext>`，縮圖在 `workspace/references/thumbs/<imageId>.jpg`。資料卡的 `cover` 指向 `reference` 圖片紀錄。[下載與封面](../04-assets-and-refs/civitai-install.md) |

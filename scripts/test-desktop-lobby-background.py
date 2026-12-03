@@ -427,7 +427,7 @@ def main():
             page.keyboard.press("ArrowUp")
             expect(page.get_by_role("tab", name="通知")).to_be_focused()
             expect(page.get_by_role("switch", name="Windows 通知", exact=True)).to_be_visible()
-            page.locator(".settings__background-link").click()
+            page.get_by_role("tab", name="首頁背景").click()
             expect(page.get_by_role("tab", name="首頁背景")).to_be_focused()
             preview = form.locator(".bg-set__preview")
             preview.scroll_into_view_if_needed()

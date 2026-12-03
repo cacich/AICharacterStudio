@@ -20,13 +20,13 @@ keywords: [桌面設定, 切換工作區, 啟動畫面, 圖片檢視, 錯誤訊�
 
 | 頁籤 | 可調整的項目 |
 | --- | --- |
-| 介面外觀 | 語言、外觀模式、介面主色調、動態效果與背景格線。 |
+| 介面外觀 | 語言、外觀模式（黑夜、白天、跟隨系統、自訂）、介面主色調、動態效果與背景格線。選「自訂」時多出「自訂配色」：背景與前景（主要文字）各一個色塊與色碼，點開是和主色調相同的調色盤；前景與背景對比低於 4.5:1 時提醒，「恢復預設配色」回到預設的米白底、深綠灰字。 |
 | [首頁背景](lobby-background.md) | 預覽大廳、開關卡片取色與霧面、拖曳調整兩者比例、整理播放清單、調整圖片顯示與試播幻燈片。 |
 | [通知](notifications.md) | 應用程式內、Windows 與各類任務的完成通知。 |
 | [記憶體](../06-operations/model-memory.md) | 查看 ComfyUI 佔用的 RAM 與顯示記憶體、立即釋放模型，設定閒置自動釋放（預設不釋放）。只在正式介面顯示，設定存在 Studio。 |
 | Civitai | 儲存、更新或移除本機 API Key，供參考圖的模型與 LoRA 來源查詢及下載使用。「🛈 如何取得 API Key」以共用彈窗動畫開啟三步教學，可逐步翻閱並開啟 Civitai 帳號設定。 |
 
-目錄支援上下（橫排時左右，兩組都接受）方向鍵與 Home、End，跨群組連續移動。頁尾「重設全部」涵蓋外觀、背景與通知偏好。Civitai 金鑰按「儲存」後生效，並可用「移除金鑰」單獨清除。右側的首頁背景摘要可跳到背景頁籤。「完成」或 Esc 關閉面板，焦點回到齒輪鈕。
+目錄支援上下（橫排時左右，兩組都接受）方向鍵與 Home、End，跨群組連續移動。頁尾「重設全部」涵蓋外觀、背景與通知偏好。Civitai 金鑰按「儲存」後生效，並可用「移除金鑰」單獨清除。「完成」或 Esc 關閉面板，焦點回到齒輪鈕。
 
 1. 開設定調整語言、亮暗或跟隨系統、強調色、動態效果、格線與完成通知（應用程式內、Windows 通知與各類任務的開關，見[任務完成通知](notifications.md)）。動態效果可選完整、精簡或跟隨系統，新偏好預設跟隨系統，影響範圍見[轉場與動態效果](motion.md)。桌面 Vue 會更新全域樣式並保存偏好。可見的垂直與水平捲軸會配合明暗背景及強調色，滑鼠移到滑塊或拖曳時會加強對比。
 2. 頂列可回首頁或重新載入介面，這兩顆按鈕只在正式介面 `/desktop/` 顯示。子頁頂列右側的功能按鈕依右上角實際顯示的圓鈕數量預留空間；左側的導覽見下方「子頁頂列與跨工作區導覽」。F11 可切換[全螢幕](lobby-presentation.md)。原生視窗支援 Ctrl+T 新分頁、Ctrl+W 關閉、Ctrl+Tab 切換。
@@ -73,7 +73,7 @@ Windows 視窗最上方的選單、分頁與「＋」用來導覽、切換與新
 
 使用共用檢視器時，底部「標記」可編輯圖片副本，「放大 ×2／×4」排入[只放大不重畫](../03-generation/upscale.md)，「交給 Gemini」開啟[Gemini 精修](../03-generation/gemini-handoff.md)。[圖片標記](../04-assets-and-refs/image-annotations.md)列出各入口的儲存方式。
 
-偏好存 `localStorage` 的 `character-studio-ui:settings`，多個分頁即時同步；WebView2 使用自己的資料目錄。共用檢視入口辨識 `data-image-zoom`／`data-image-gallery`，部分功能另用專屬 viewer。右鍵複製寫入 PNG，開位置走 `POST /api/desktop` 的 `revealImage`。
+偏好存 `localStorage` 的 `character-studio-ui:settings`，多個分頁即時同步；自訂配色另把推算好的底色與文字色寫進 `character-studio-ui:custom-colors`，讓啟動畫面在 Vue 載入前就用對顏色。白天、黑夜各維持 `style.css` 的一種配色；自訂模式由 [palette.ts](../../desktop/ui/src/composables/palette.ts) 從背景與前景推算 `--bg`、`--bg-raise`、`--card`、`--card-hover`、`--text`、`--text-2`、`--text-3`、線條與格線，寫成 `:root` 的行內變數：淺色背景的層次往白色提亮、深色背景往前景色提亮；次要文字對三層底色至少 6:1、小字至少 4.5:1，不夠時往前景色拉回。背景亮度決定以白天或黑夜為基底（狀態色、陰影、主色調用哪一版）。切回其他模式時行內變數全部移除。WebView2 使用自己的資料目錄。共用檢視入口辨識 `data-image-zoom`／`data-image-gallery`，部分功能另用專屬 viewer。右鍵複製寫入 PNG，開位置走 `POST /api/desktop` 的 `revealImage`。
 
 ## 限制與已知問題
 
@@ -81,4 +81,4 @@ Windows 視窗最上方的選單、分頁與「＋」用來導覽、切換與新
 
 ## 程式入口
 
-[SettingsPanel.vue](../../desktop/ui/src/components/SettingsPanel.vue)、[MemorySettings.vue](../../desktop/ui/src/components/MemorySettings.vue)、[useSettings.ts](../../desktop/ui/src/composables/useSettings.ts)、[ImagePreview.vue](../../desktop/ui/src/components/ImagePreview.vue)、[ImageContextMenu.vue](../../desktop/ui/src/components/ImageContextMenu.vue)、[OutputViewer.vue](../../desktop/ui/src/components/OutputViewer.vue)、[ErrorDetails.vue](../../desktop/ui/src/components/ErrorDetails.vue)、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)、[subRoute.ts](../../desktop/ui/src/composables/subRoute.ts)、[nav.ts](../../desktop/ui/src/i18n/sections/nav.ts)、[index.html](../../desktop/ui/index.html)、[main.ts](../../desktop/ui/src/main.ts)、[ConnectionBanner.vue](../../desktop/ui/src/components/ConnectionBanner.vue)、[connection.ts](../../desktop/ui/src/data/connection.ts)、[EmptyState.vue](../../desktop/ui/src/shared/components/EmptyState.vue)、[empty.ts](../../desktop/ui/src/i18n/sections/empty.ts)、[Program.cs](../../desktop/host/Program.cs)、[desktop_api.py](../../backend/desktop_api.py)。
+[SettingsPanel.vue](../../desktop/ui/src/components/SettingsPanel.vue)、[CustomColors.vue](../../desktop/ui/src/components/CustomColors.vue)、[ColorPicker.vue](../../desktop/ui/src/components/ColorPicker.vue)、[palette.ts](../../desktop/ui/src/composables/palette.ts)、[MemorySettings.vue](../../desktop/ui/src/components/MemorySettings.vue)、[useSettings.ts](../../desktop/ui/src/composables/useSettings.ts)、[ImagePreview.vue](../../desktop/ui/src/components/ImagePreview.vue)、[ImageContextMenu.vue](../../desktop/ui/src/components/ImageContextMenu.vue)、[OutputViewer.vue](../../desktop/ui/src/components/OutputViewer.vue)、[ErrorDetails.vue](../../desktop/ui/src/components/ErrorDetails.vue)、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)、[subRoute.ts](../../desktop/ui/src/composables/subRoute.ts)、[nav.ts](../../desktop/ui/src/i18n/sections/nav.ts)、[index.html](../../desktop/ui/index.html)、[main.ts](../../desktop/ui/src/main.ts)、[ConnectionBanner.vue](../../desktop/ui/src/components/ConnectionBanner.vue)、[connection.ts](../../desktop/ui/src/data/connection.ts)、[EmptyState.vue](../../desktop/ui/src/shared/components/EmptyState.vue)、[empty.ts](../../desktop/ui/src/i18n/sections/empty.ts)、[Program.cs](../../desktop/host/Program.cs)、[desktop_api.py](../../backend/desktop_api.py)。

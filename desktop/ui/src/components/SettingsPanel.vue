@@ -18,8 +18,9 @@ import MemorySettings from './MemorySettings.vue'
 import { text as memoryText } from '../i18n/sections/memorySettings'
 import { live } from '../data/workstation'
 import { DURATION } from '../composables/motion'
-import { album, currentImage, resetBackground, trial } from '../composables/lobbyBackground'
-import BackgroundPhoto from './BackgroundPhoto.vue'
+import { resetBackground, trial } from '../composables/lobbyBackground'
+import CustomColors from './CustomColors.vue'
+import { text as customText } from '../i18n/sections/customColors'
 import { text as bg } from '../i18n/sections/lobbyBackground'
 import { defineSection } from '../i18n/section'
 import { text as notifyText } from '../i18n/sections/notify'
@@ -51,12 +52,6 @@ function tabLabel(item: Tab) {
 const wipe = ref<'fwd' | 'back'>('fwd')
 watch(tab, (next, prev) => { wipe.value = tabs.indexOf(next) >= tabs.indexOf(prev) ? 'fwd' : 'back' }, { flush: 'sync' })
 const wipeMs = computed(() => ({ enter: reducedMotion.value ? 0 : DURATION.slide, leave: 0 }))
-const summary = computed(() => {
-  const { mode, single, slides, seconds } = album.value
-  if (mode === 'single') return single?.name ?? bg.value.empty
-  if (mode === 'slides') return [bg.value.slides, bg.value.count(slides.length), bg.value.duration(seconds)].join(' · ')
-  return bg.value.default
-})
 
 function focusTab(next: Tab) {
   tab.value = next
@@ -102,7 +97,7 @@ const m = messages
 const n = notifyText
 /** 完成通知的任務類別 */
 const KINDS = ['generate', 'train', 'tag', 'ai'] as const
-const MODES: ThemeMode[] = ['dark', 'light', 'system']
+const MODES: ThemeMode[] = ['dark', 'light', 'system', 'custom']
 const MOTIONS: MotionMode[] = ['full', 'reduced', 'system']
 /** 故障特效逐格跳動，時間由 duration 控制；精簡動態時直接開關 */
 const glitchMs = computed(() => (reducedMotion.value ? 0 : { enter: 1050, leave: 280 }))
@@ -199,6 +194,10 @@ watch(
                     <circle cx="8" cy="8" r="3" />
                     <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.5 1.5M11.5 11.5 13 13M13 3l-1.5 1.5M4.5 11.5 3 13" />
                   </svg>
+                  <svg v-else-if="mode === 'custom'" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4">
+                    <path d="M8 1.5a6.5 6.5 0 1 0 0 13c1 0 1.5-.6 1.5-1.4 0-1.1-1-1.3-1-2.3 0-.8.6-1.3 1.4-1.3h1.6a3 3 0 0 0 3-3C14.5 3.9 11.6 1.5 8 1.5z" />
+                    <circle cx="4.8" cy="7" r=".9" /><circle cx="7" cy="4.4" r=".9" /><circle cx="10.2" cy="4.8" r=".9" />
+                  </svg>
                   <svg v-else viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4">
                     <rect x="1.5" y="2.5" width="13" height="9" />
                     <path d="M5.5 14.5h5M8 11.5v3" />
@@ -209,7 +208,15 @@ watch(
             </div>
           </section>
 
-          <section class="set" style="--i: 2">
+          <section v-if="settings.mode === 'custom'" class="set" style="--i: 2">
+            <div class="set__label">
+              <h3>{{ customText.title }}</h3>
+              <p>{{ customText.hint }}</p>
+            </div>
+            <CustomColors />
+          </section>
+
+          <section class="set" style="--i: 3">
             <div class="set__label">
               <h3>{{ m.settings.accent }}</h3>
               <p>{{ accentName }}</p>
@@ -247,7 +254,7 @@ watch(
             <AccentPicker v-if="pickerOpen" />
           </section>
 
-          <section class="set" style="--i: 3">
+          <section class="set" style="--i: 4">
             <div class="set__label">
               <h3>{{ m.settings.motion }}</h3>
               <p>{{ m.settings.motionHint }}</p>
@@ -268,7 +275,7 @@ watch(
             </div>
           </section>
 
-          <section class="set set--inline" style="--i: 4">
+          <section class="set set--inline" style="--i: 5">
             <div class="set__label">
               <h3>{{ m.settings.grid }}</h3>
               <p>{{ m.settings.gridHint }}</p>
@@ -337,10 +344,6 @@ watch(
 
         <footer class="settings__foot">
           <button class="settings__reset" type="button" @click="reset">{{ captions.reset }}</button>
-          <button class="settings__background-link" type="button" :title="bg.title + ' · ' + summary" @click="focusTab('background')">
-            <span class="settings__sample" aria-hidden="true"><BackgroundPhoto :image="currentImage" :fade="album.fade" /></span>
-            <span class="settings__background-caption"><small>{{ bg.title }}</small><b>{{ summary }}</b></span>
-          </button>
           <button class="btn btn--solid settings__done" type="button" @click="$emit('close')"><span>{{ captions.done }}</span></button>
         </footer>
       </aside>
@@ -840,15 +843,7 @@ watch(
   background: var(--bg-raise);
 }
 .settings__reset, .settings__done { flex: none; }
-.settings__background-link { min-width: 0; display: flex; align-items: center; gap: 10px; margin-inline-start: auto; text-align: start; }
-.settings__sample { position: relative; flex: none; width: 48px; height: 32px; overflow: hidden; transform: skewX(var(--studio-slant)); border: 1px solid var(--line-strong); background-color: var(--bg); }
-:root[data-grid='on'] .settings__sample { background-image: linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px); background-size: 8px 8px; }
-.settings__sample .bg-photo { width: auto; inset-inline: -3px; transform: skewX(var(--straighten)); }
-.settings__background-caption { min-width: 0; }
-.settings__background-caption small { display: block; color: var(--text-3); font-size: 11px; }
-.settings__background-caption b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 @media (max-width: 450px) {
-  .settings__sample { display: none; }
   .settings__foot { gap: 10px; padding-inline: var(--pad); }
 }
 

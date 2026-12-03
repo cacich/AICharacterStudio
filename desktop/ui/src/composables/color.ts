@@ -50,7 +50,7 @@ export function hsvToHex({ h, s, v }: Hsv): string {
     .join('')}`
 }
 
-function luminance(hex: string) {
+export function luminance(hex: string) {
   const [r, g, b] = hexToRgb(hex).map((c) => {
     const x = c / 255
     return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
@@ -62,4 +62,16 @@ function luminance(hex: string) {
 export function readableOn(hex: string): string {
   const l = luminance(hex)
   return (l + 0.05) / 0.05 >= 1.05 / (l + 0.05) ? '#0b0b0d' : '#ffffff'
+}
+
+/** WCAG 對比值（1 到 21） */
+export function contrastRatio(a: string, b: string) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p)
+  return (x + 0.05) / (y + 0.05)
+}
+
+/** 在 sRGB 中把 a 往 b 混 t（0 到 1） */
+export function mixHex(a: string, b: string, t: number) {
+  const [x, y] = [hexToRgb(a), hexToRgb(b)]
+  return `#${x.map((c, i) => Math.round(c + (y[i] - c) * clamp01(t)).toString(16).padStart(2, '0')).join('')}`
 }
