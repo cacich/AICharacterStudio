@@ -8,7 +8,7 @@ import {live} from "../../data/workstation"
 import { fail } from "../../data/production"
 import { computed, ref, watch } from 'vue'
 import { motionMs } from '../../composables/motion'
-import { castOf, checkpointName, loraMismatch, MODELS, MODEL_IDS, RATIOS, SAMPLERS, SCHEDULERS, SLOT_STRENGTH, joinTags, recipeLoraInfo, workflowModelName, splitTags, useGenerateStore, type GenMode, type ModelId, type RecipeLora, type SlotImage, type SlotKey } from '../../data/generateStore'
+import { castOf, checkpointName, loraMismatch, MODELS, NAG_STRENGTH, MODEL_IDS, RATIOS, SAMPLERS, SCHEDULERS, SLOT_STRENGTH, joinTags, recipeLoraInfo, workflowModelName, splitTags, useGenerateStore, type GenMode, type ModelId, type RecipeLora, type SlotImage, type SlotKey } from '../../data/generateStore'
 import { checkpointDefaults, variantLabel } from '../../shared/modelFamilies'
 import { text as checkpointText } from '../../i18n/sections/checkpointModels'
 import { capabilities } from '../../shared/generationCapabilities'
@@ -19,7 +19,7 @@ import { text as roleText } from '../../i18n/sections/generationRoles'
 import { text as extraText } from '../../i18n/sections/generateExtra'
 import { text as characterText } from '../../i18n/sections/characters'
 import { text as checkText } from '../../i18n/sections/genManualChecks'
-import { artwork } from '../refs/art'
+import { artwork, tileArt } from '../refs/art'
 import { useCharactersStore } from '../../data/charactersStore'
 import GenBuilder from './GenBuilder.vue'
 import GenLoraPicker from './GenLoraPicker.vue'
@@ -299,7 +299,7 @@ const drawerMs = computed(() => motionMs('slide'))
         </div>
         <!-- 這個生成方式需要哪些圖；不需要圖的方式不顯示 -->
         <p v-if="needsText(s.mode)" class="gman__needs">{{ needsText(s.mode) }}</p>
-        <!-- Krea：啟用第二階段才有負向提示詞 -->
+        <!-- Krea：第二階段精修 -->
         <label v-if="recipe.model === 'krea'" class="lform__check gman__stage2">
           <input v-model="s.stage2" type="checkbox" />
           <i />
@@ -312,7 +312,7 @@ const drawerMs = computed(() => motionMs('slide'))
         <!-- 出場角色：多人場景時排成一列列，彼此沒有主次 -->
         <div v-for="(member, index) in cast" :key="member.id" class="gman__member">
           <button class="gman__char" type="button" :title="t.dialog.change" @click="changeMember(index)">
-            <i :style="{ background: artwork(member.hue, member.art, 'cover') }" />
+            <i :style="{ background: tileArt(member.hue, member.art, 'cover') }" />
             <span>
               <strong>{{ member.name }}</strong>
               <code>{{ member.trigger }}</code>
@@ -390,7 +390,7 @@ const drawerMs = computed(() => motionMs('slide'))
           <h4 class="gman__subh">{{ r.observes }}</h4>
           <ul class="gman__obslist">
             <li v-for="{ key, image } in observed" :key="key">
-              <i class="gman__obsthumb" :style="{ background: artwork(image.hue, image.seed, 'cover') }" />
+              <i class="gman__obsthumb" :style="{ background: tileArt(image.hue, image.seed, 'cover') }" />
               <div class="gman__obsbody">
                 <p class="gman__obsname">
                   <strong :title="image.label">{{ image.label }}</strong>
@@ -480,6 +480,8 @@ const drawerMs = computed(() => motionMs('slide'))
           <GenSlider v-model="s.height" :min="128" :max="gen.model.value.maxSize" :step="16" :label="t.manual.height" />
           <GenSlider v-model="s.steps" :min="1" :max="150" :step="1" label="Steps" />
           <GenSlider v-model="s.cfg" :min="0" :max="30" :step="0.1" label="CFG" />
+          <!-- Krea 2 在 CFG 1 時以 NAG 套用負向提示詞；其他 CFG 照一般方式使用，不需要這個強度 -->
+          <GenSlider v-if="gen.usesNag.value && Math.abs(s.cfg - 1) < 1e-6" :model-value="s.negativeStrength ?? NAG_STRENGTH" :min="0" :max="20" :step="0.1" :label="t.manual.negativeStrength" :title="t.manual.negativeStrengthHint" @update:model-value="(value: number) => (s.negativeStrength = value)" />
           <GenSlider v-if="isCheckpoint" :model-value="s.clipSkip ?? 1" :min="1" :max="12" :step="1" :label="ck.clipSkip" :title="ck.clipSkipHint" @update:model-value="(value: number) => (s.clipSkip = value)" />
           <GenSlider v-if="usesDenoise" v-model="s.denoise" :min="0" :max="1" :step="0.01" label="Denoise" />
           <template v-if="s.mode === 'reference'">
@@ -582,7 +584,7 @@ const drawerMs = computed(() => motionMs('slide'))
           :title="`${t.round.title(x.round.no)} #${x.index + 1}`"
           @click="selectedId = x.image.id"
         >
-          <i v-if="x.image.done" :style="{ background: artwork(x.image.hue, x.image.art) }" />
+          <i v-if="x.image.done" :style="{ background: tileArt(x.image.hue, x.image.art) }" />
           <b v-else-if="x.image.failure" class="gman__error-mark">!</b>
           <GenProgress v-else :image="x.image" thumbnail />
         </button>

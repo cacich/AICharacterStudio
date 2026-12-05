@@ -20,6 +20,10 @@ keywords: [安裝, 建置, 啟停, 日誌, 測試]
 
 ## 設定檔與生成圖
 
+使用 `ColorMatchV2` 與 `UltimateSDUpscale` 的工作流需要兩個選配套件。重建環境時，將 [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes/tree/e27a505b3ba6ce42687fe00500deda103d9d6071) 與 [ComfyUI_UltimateSDUpscale](https://github.com/ssitu/ComfyUI_UltimateSDUpscale/tree/177019948d900fcd97e5b4167ceae259dd9dd312) 的指定版本放到 `runtime/comfyui/custom_nodes/` 同名目錄。用 `comfy-env` 安裝 KJNodes 的 `requirements.txt`，在 UltimateSDUpscale 套件目錄執行 `git submodule update --init`。佇列清空後重新啟動 ComfyUI，從 `/object_info` 確認兩個節點已載入。
+
+Krea 2 的負向提示詞需要 [ComfyUI-Krea2-NAG](https://github.com/iljung1106/ComfyUI-Krea2-NAG/tree/0afb38dfc4ae4040d621ac5a46e1761b83fa2a43)（純 PyTorch，無額外依賴）。`scripts/setup.ps1` 會把指定版本取到 `runtime/comfyui/custom_nodes/ComfyUI-Krea2-NAG`，`comfy-service.py` 的允許清單已包含它。重啟 ComfyUI 後從 `/object_info/Krea2NormalizedAttentionGuidance` 確認節點已載入；沒有這個節點時，有負向提示詞的 Krea 2 任務（CFG 1）會在 ComfyUI 驗證節點圖時失敗。[Krea 2 的負向提示詞](../03-generation/generation.md)
+
 | 檔案 | 控制範圍 |
 | --- | --- |
 | [paths.yaml](../../configs/paths.yaml) | 將 ComfyUI 的 diffusion_models、text_encoders、vae、loras 類別指向 `shared_models`。 |

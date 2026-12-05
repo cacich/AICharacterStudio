@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { SlotImage } from '../../data/generateStore'
-import { externalUrl, photo } from '../../data/production'
+import { externalUrl, photo, smallUrl } from '../../data/production'
 import { localImage } from '../../data/displayImage'
 import { live } from '../../data/workstation'
 import OutputViewer, { type ViewerImage } from '../OutputViewer.vue'
@@ -14,6 +14,8 @@ const images = computed(() => props.attachments.map((image, index) => {
   return {
     id: String(index), file: image.label, width: 0, height: 0,
     originalUrl: src && (localImage(src)?.src || src),
+    // 訊息裡的附件最大只畫 240×160，用縮圖；點開的檢視器才讀原圖
+    previewUrl: src && smallUrl(localImage(src)?.src || src),
     placeholder: src ? undefined : artwork(image.hue, image.seed),
   }
 }))
@@ -29,7 +31,7 @@ function save(file: File, image: ViewerImage) {
   <div class="message-attachments">
     <button v-for="image in images" :key="image.id" type="button" :disabled="!image.originalUrl"
       :aria-label="image.file" :title="image.file" @click="selected = image.id">
-      <img v-if="image.originalUrl" :src="image.originalUrl" :alt="image.file" />
+      <img v-if="image.originalUrl" :src="image.previewUrl" :alt="image.file" />
       <span v-else :style="{ background: image.placeholder }">{{ image.file }}</span>
     </button>
   </div>

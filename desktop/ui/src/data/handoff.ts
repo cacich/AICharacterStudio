@@ -17,6 +17,8 @@ export interface GenerateDraft {
   workflowId?: string | null
   refinement?: { width?: number; height?: number; steps?: number; seed?: number; denoise?: number }
   clipSkip?: number
+  /** Krea 2 的 NAG 負向強度（工作站產出才有） */
+  negativeStrength?: number
   workflow: string
   loras: { name: string; weight: number; clip: number; enabled?: boolean; extendWorkflow?: boolean }[]
   sampler: string

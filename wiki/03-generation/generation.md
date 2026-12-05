@@ -135,7 +135,21 @@ keywords: [圖片生成, 圖生圖, 文生圖, 遮罩, 多人場景]
 | --- | --- |
 | Anima | `text`、`reference`、`img2img`、`inpaint`；非文字模式讀角色來源圖，姿勢槽只接受文字或參考圖模式。`inpaint` 以柔邊遮罩把重繪結果貼回原圖。 |
 | 放大（不重畫） | 由大圖的「放大 ×2／×4」排入，只接受角色的圖片，見[只放大不重畫](upscale.md)。 |
-| Krea 2 Turbo | 內建配方接受 `text`、`img2img`、K2 權重與可選第二階段精修。圖生圖由 Krea 2 的 VAE 編碼來源圖，重繪幅度控制第一階段。 |
+| Krea 2 Turbo | 內建配方接受 `text`、`img2img`、K2 權重與可選第二階段精修。圖生圖由 Krea 2 的 VAE 編碼來源圖，重繪幅度控制第一階段。負向提示詞見下方「Krea 2 的負向提示詞」。 |
+
+### Krea 2 的負向提示詞
+
+Krea 2 Turbo 蒸餾成 CFG 1，CFG 1 時 KSampler 不計算負向分支，負向文字直接接上沒有作用。工作站改用 [ComfyUI-Krea2-NAG](https://github.com/iljung1106/ComfyUI-Krea2-NAG) 的 `Krea2NormalizedAttentionGuidance`（Normalized Attention Guidance）節點，在注意力層把畫面推離負向文字。規則在 [workflow.py](../../scripts/workflow.py) 的 `_krea_negative()`，內建 Krea 2 Turbo 與已下載的 Krea 2 家族檔案共用：
+
+| 情況 | 節點圖 |
+| --- | --- |
+| CFG 1、有負向文字、負向強度大於 0 | LoRA 串之後插入 NAG 節點，負向文字接到 `nag_negative`；KSampler 的負向接 `ConditioningZeroOut`。第二階段精修吃同一條模型，兩段都套用 |
+| CFG 不是 1、有負向文字 | 不用 NAG，負向文字照一般 CFG 接到 KSampler |
+| 沒有負向文字，或負向強度為 0 | 負向條件歸零 |
+
+負向強度是 NAG 的 `phi`，預設 4、範圍 0–20，其餘參數用套件預設（`tau` 2.5、`alpha` 0.25、全程套用）。手動配方在 CFG 1 時顯示「負向強度」滑桿，送出的參數是 `negativeStrength`。換到 Krea 2 時，負向框若是空的，會自動填入能力表裡 Krea 2 的預設負向字串（解剖、手部、臉部常見錯誤），每張圖需要時再自行追加；已經寫了內容的不會被覆蓋。
+
+實測（本機、1024²、8 步）：同一個種子下，負向「big wings」讓翅膀明顯縮小、「black hair, brown hair」讓髮色變淺；每張多花約 50% 時間（約 15 秒變約 23 秒）。
 | MOSS Image Heal | 內建配方接受 `text`。排程驗證會拒絕啟用的 LoRA。 |
 
 ### 生成方式需要的圖

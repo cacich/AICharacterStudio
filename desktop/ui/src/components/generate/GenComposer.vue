@@ -105,7 +105,7 @@ defineExpose({ focus: () => input.value?.focus() })
     <p class="gchat__attached">
       <span v-for="(image, i) in attach" :key="i">
         <button class="attachment-preview" type="button" :disabled="!images[i]?.originalUrl" :aria-label="image.label" @click="open(String(i))">
-          <img v-if="images[i]?.originalUrl" :src="images[i].originalUrl" alt="" />{{ image.label }}
+          <img v-if="images[i]?.originalUrl" :src="images[i].previewUrl" alt="" />{{ image.label }}
         </button>
         <button type="button" :aria-label="`${t.common.remove} ${image.label}`" :title="t.common.remove" @click="attach.splice(i, 1)">
           <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg>

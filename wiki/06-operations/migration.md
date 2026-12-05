@@ -14,7 +14,7 @@ Git repo 只保存工作站本身：程式、設定範本、腳本、內建工�
 
 | 路徑 | 內容 | 新電腦取得方式 |
 | --- | --- | --- |
-| `runtime/` | ComfyUI、AnimaRef、trainer 原始碼，`comfy-env`／`trainer-env` 虛擬環境，Go 工具、`studio.exe`、程序紀錄、鎖與日誌 | 以 `setup.ps1` 與 `build-studio.ps1` 重建。虛擬環境含舊電腦的絕對路徑，不要直接複製。 |
+| `runtime/` | ComfyUI、自訂節點、trainer 原始碼，`comfy-env`／`trainer-env` 虛擬環境，Go 工具、`studio.exe`、程序紀錄、鎖與日誌 | 以 `setup.ps1` 與 `build-studio.ps1` 重建。虛擬環境含舊電腦的絕對路徑，不要直接複製。使用 MKL 配色或 Ultimate SD 分塊放大的工作流需另外依[選配節點安裝方式](operations.md#設定檔與生成圖)還原對應套件。 |
 | `shared_models/` | 基底模型、文字編碼器、VAE、標註器、官方與 K2 LoRA、自己訓練的 LoRA 與 checkpoint | 公開檔可重新下載。自己訓練、手動下載或改名的權重只能從舊電腦搬。 |
 | `workspace/` | SQLite 目錄（`database/studio.sqlite`）、角色原圖與縮圖、參考圖、資料集快照、訓練紀錄、任務日誌、桌面工作流版本、擴充圖庫索引 | 從舊電腦搬。 |
 | `external_artworks/` | 外部作品原檔 | 從舊電腦搬。 |
@@ -82,7 +82,7 @@ cd AICharacterStudio
 
 ## 6. 從舊電腦搬入個人資料
 
-先在舊電腦執行 `.\Stop.cmd`，並關閉桌面版。服務停止後 SQLite 的 WAL 才會寫回主檔，複製時要連同 `studio.sqlite-wal`、`studio.sqlite-shm` 一起搬。
+先在舊電腦關閉桌面版（會一併停止服務），用過瀏覽器版時再執行 `.\Stop.cmd`。服務停止後 SQLite 的 WAL 才會寫回主檔，複製時要連同 `studio.sqlite-wal`、`studio.sqlite-shm` 一起搬。
 
 | 舊電腦來源 | 新電腦目的地 | 說明 |
 | --- | --- | --- |

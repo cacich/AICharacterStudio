@@ -13,7 +13,7 @@ import { checkSelection, selectable, useDatasetsStore } from '../../data/dataset
 import { LORA_TYPES, type LoraType } from '../../data/lorasStore'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/snapshot'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 import { text as et } from '../../i18n/sections/empty'
 import EmptyState from '../../shared/components/EmptyState.vue'
 
@@ -340,7 +340,7 @@ async function create() {
             :title="hasCaption(asset) ? asset.file : t.noCaption"
             @click="toggle(asset)"
           >
-            <i :style="{ background: artwork(asset.hue, asset.art) }" />
+            <i :style="{ background: tileArt(asset.hue, asset.art) }" />
           </button>
           <span class="ttile__source" :class="`is-${asset.source}`">{{ m.assets.sources[asset.source] }}</span>
           <span v-if="!hasCaption(asset)" class="sbtile__lock">{{ m.assets.ready.noCaption }}</span>

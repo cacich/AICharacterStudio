@@ -18,12 +18,12 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 
 | 欄位 | 內容 |
 | --- | --- |
-| `limits` | 步數、CFG、寬高、每批張數、參考引導強度、參考強度、重繪幅度、動作重繪幅度的範圍。寬高上限寫 `"maxSize"`，取該模型在 `generation-models.json` 的值 |
+| `limits` | 步數、CFG、寬高、每批張數、參考引導強度、參考強度、重繪幅度、動作重繪幅度、Krea 2 負向強度（`negativeStrength`）的範圍。寬高上限寫 `"maxSize"`，取該模型在 `generation-models.json` 的值 |
 | `refinementLimits` | 第二階段精修的寬高、步數與重繪幅度範圍 |
 | `models.<id>.modes` | 支援的生成方式。每種方式的 `inputs` 列出會用到的圖，值是 `required`、`optional`、`accepted` 或 `ignored`（後兩者見下方「不擋住原本能跑的請求」）；`source` 說明 `reference` 參數在這個方式裡是角色參考圖（`character`）還是來源圖（`source`） |
 | `models.checkpoint` | 已下載的模型共用的一份能力：文生圖、圖生圖、局部重繪，負向提示詞一律生效，LoRA 的兩種強度範圍較寬。尺寸上限與預設值依模型的家族與變體，取自 [model-families.json](../../configs/model-families.json)；`limits.clipSkip` 只對這類模型檢查。[已下載的模型與模型家族](checkpoint-models.md) |
 | `models.<id>.lora` | LoRA 強度與 CLIP 強度的範圍；`null` 表示不支援 LoRA。Krea 2 只列 CLIP 強度，模型強度的範圍每個 LoRA 自己訂（記在 Krea 2 的 LoRA 登錄表），由 `studio.py` 排程時檢查 |
-| `models.<id>.negative` | `always` 表示負向提示詞一律生效；`refinement` 表示只有開啟第二階段時才生效 |
+| `models.<id>.negative` | `always` 表示負向提示詞一律生效；`refinement` 表示只有開啟第二階段時才生效。目前所有模型都是 `always`：Krea 2 在 CFG 1 時由 NAG 套用負向提示詞，見[圖片生成](generation.md)的「Krea 2 的負向提示詞」 |
 | `models.<id>.refinement` | 有沒有第二階段精修 |
 | `models.<id>.promptStyle` | 這個模型的提示詞寫法：形式、語言、順序、固定前綴、官方建議的負向字串與其他規則，附來源網址。字串已對官方原頁核對。只給[助手](assistant-context.md)讀，生成前的檢查不使用 |
 
@@ -47,7 +47,7 @@ keywords: [能力表, 生成方式, 缺少來源圖, 超出範圍, 排程錯誤]
 | `lora-unsupported` | 會 | 模型不支援 LoRA 卻有啟用的 LoRA |
 | `out-of-range` | 會 | 數值不是數字、超出範圍，或該是整數卻不是 |
 | `refinement-ignored` | 不會 | 模型沒有第二階段，設定不會生效 |
-| `negative-ignored` | 不會 | 這個配方下負向提示詞不會生效 |
+| `negative-ignored` | 不會 | 這個配方下負向提示詞不會生效。只對 `negative` 為 `refinement` 的模型檢查，目前沒有模型使用 |
 
 不會擋下的項目記在任務紀錄的 `warnings`，方案卡與手動配方把它們列在「注意」底下。
 

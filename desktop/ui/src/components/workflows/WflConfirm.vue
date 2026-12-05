@@ -2,7 +2,7 @@
 import type { WfShot } from '../../data/workflowsStore'
 import { text } from '../../i18n/sections/workflows'
 import ConfirmationDialog from '../ConfirmationDialog.vue'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 
 defineProps<{
   title: string
@@ -32,7 +32,7 @@ const MAX = 6
 
     <div v-if="shots.length" class="wflx__thumbs">
       <!-- 示意圖；串接後換成 img -->
-      <i v-for="shot in shots.slice(0, MAX)" :key="shot.id" :style="{ background: artwork(shot.hue, shot.seed) }" />
+      <i v-for="shot in shots.slice(0, MAX)" :key="shot.id" :style="{ background: tileArt(shot.hue, shot.seed) }" />
       <b v-if="shots.length > MAX">+{{ shots.length - MAX }}</b>
     </div>
 

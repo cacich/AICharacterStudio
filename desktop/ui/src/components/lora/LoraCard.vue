@@ -3,9 +3,9 @@ import type { Lora } from '../../data/lorasStore'
 import { photo } from '../../data/production'
 import { live } from '../../data/workstation'
 import { messages } from '../../i18n'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 
-/** 和 artwork() 同一套判斷：正式模式（或負數代號）要有實際圖片才算有封面，示意模式一律畫示意圖 */
+/** 和 tileArt() 同一套判斷：正式模式（或負數代號）要有實際圖片才算有封面，示意模式一律畫示意圖 */
 const hasCover = (lora: Lora) => (live || lora.seed < 0 ? !!photo(lora.seed) : true)
 
 defineProps<{
@@ -25,7 +25,7 @@ const m = messages
 
     <div class="lcard__cover" :class="{ 'is-blank': lora.organized && !hasCover(lora) }" :style="morph ? 'view-transition-name: lora-cover' : undefined">
       <!-- 等比例放大填滿封面，不留空白條 -->
-      <i v-if="lora.organized && hasCover(lora)" :style="{ background: artwork(lora.hue, lora.seed, 'cover') }" />
+      <i v-if="lora.organized && hasCover(lora)" :style="{ background: tileArt(lora.hue, lora.seed, 'cover') }" />
       <!-- 還沒有封面：斜紋底加圖示，和工作流卡的空封面同一種做法 -->
       <svg v-else-if="lora.organized" class="lcard__glyph" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
         <path d="M9 8h20l-3 24H6z" />

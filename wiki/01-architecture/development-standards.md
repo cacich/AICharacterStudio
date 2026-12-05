@@ -21,6 +21,7 @@ keywords: [開發規範, 共用元件, 桌面彈窗, 資料寫入, 驗收]
 | Esc 與離開畫面 | 頁面層的 Esc 處理先問 `escapeOwnedByOverlay()`，彈窗、展開的選單與正在輸入的欄位優先。Esc 只逐層收起到該功能的清單頁，不離開工作區。有未送出內容的畫面要註冊 `subBar.guardLeave`，返回鈕、Esc、切換工作區與首頁鈕都會先經過它。[轉場與動態效果](../02-interfaces/motion.md) |
 | 跨工作區跳轉 | 用 `travel()` 跳轉並帶上來源名稱，目的頁的返回鈕才回得來；要帶過去的資料放 `handoff`，由目的頁讀取後清掉。[桌面設定、導覽與圖片檢視](../02-interfaces/settings.md) |
 | 跨功能共用的樣式 | 每個功能是各自延遲載入的區塊。共用的 class 放在 `style.css`，或放進 `desktop/ui/src/shared/*.css` 並由用到的元件自己 import；不要依賴別的功能的元件先被載入。`npm run check:styles` 會擋下這類依賴，`npm run build` 前也會執行。[建置與驗證腳本](../06-operations/operations.md) |
+| 圖片格的解析度 | 工作站原圖多是 4K PNG，畫在小格子裡時瀏覽器每張都要先解碼整張原圖（一張約 70 ms），頁面會停格。卡片封面、作品牆、頭像、選擇器、確認框、篩片底部列這類小格子用 `tileArt(hue, seed, fit)`（`components/refs/art.ts`）或 `smallUrl()`／`smallPhoto()`（`data/production.ts`），有縮圖就讀 400px 縮圖；會整欄鋪滿或跟著轉場縮放的大圖（角色立繪、工作流主視覺）用顯示版 `?field=display`／`/api/artworks/display`。只有檢視器、篩片的大圖與單張預覽讀原圖。驗收時從入口實際切換畫面，量測有沒有掉幀。 |
 | 斜切圖框裡的圖片 | 固定大小的斜框（`skewX` 加 `overflow: hidden`，或用 `clip-path` 切出斜邊的縮圖框）裡的圖一律鋪滿：`artwork(hue, seed, 'cover')`，`<img>` 用 `object-fit: cover`，反向擺正的圖要比框寬，蓋到斜邊的角。比例不合時裁掉多的部分，不留空白。跟著圖片自己的比例縮放的框（作品牆、檢視器、預覽）才用完整顯示。 |
 | 清單的空狀態 | 使用 `shared/components/EmptyState.vue`，分開「還沒有資料」（說明加下一步按鈕）與「篩選後沒有結果」（清除篩選）。 |
 | 資料寫入、刪除與任務 | 沿用負責該資料的寫入入口。變更共用操作時，核對既有的錯誤處理、重試、重複提交及跨頁同步行為。涉及角色、素材或任務之間的交接時，沿資料流核對下游讀到的結果。[跨功能流程](flows.md) · [跨頁資料同步與驗收](../06-operations/catalog-sync.md) |

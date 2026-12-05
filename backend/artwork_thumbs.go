@@ -37,7 +37,13 @@ func artworkThumbPath(name string, stat os.FileInfo) string {
 // renderArtworkThumb 用 artwork_metadata.py 從原圖縮出 JPEG，成功時一併寫進快取。
 // 呼叫端要先取得 imageReaders 的名額。
 func renderArtworkThumb(ctx context.Context, f *os.File, cached string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, python, filepath.Join(root, "backend", "artwork_metadata.py"), "thumb")
+	return renderImageVariant(ctx, f, cached, "thumb")
+}
+
+// renderImageVariant 用 artwork_metadata.py 的 mode（thumb、display）把原圖轉成 JPEG，成功時一併寫進 cached。
+// 呼叫端要先取得 imageReaders 的名額。
+func renderImageVariant(ctx context.Context, f *os.File, cached, mode string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, python, filepath.Join(root, "backend", "artwork_metadata.py"), mode)
 	cmd.Stdin = f
 	out, err := cmd.Output()
 	if err != nil || len(out) == 0 {

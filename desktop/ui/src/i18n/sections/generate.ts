@@ -150,6 +150,8 @@ export interface GenerateText {
     stage2: string
     prompt: string
     negativeOff: string
+    negativeStrength: string
+    negativeStrengthHint: string
     version: (v: number) => string
     images: string
     loras: string
@@ -380,6 +382,8 @@ export const text = defineSection<GenerateText>({
       stage2: '第二階段',
       prompt: '提示詞',
       negativeOff: '單階段不使用負向提示詞',
+      negativeStrength: '負向強度',
+      negativeStrengthHint: 'Krea 2 在 CFG 1 時以 NAG 套用負向提示詞，數值越大越遠離負向內容；0 表示不使用負向提示詞',
       version: (v) => `v${v}`,
       images: '圖片素材',
       loras: 'LoRA 組合',
@@ -673,6 +677,8 @@ export const text = defineSection<GenerateText>({
       stage2: '第二阶段',
       prompt: '提示词',
       negativeOff: '单阶段不使用负向提示词',
+      negativeStrength: '负向强度',
+      negativeStrengthHint: 'Krea 2 在 CFG 1 时以 NAG 应用负向提示词，数值越大越远离负向内容；0 表示不使用负向提示词',
       version: (v) => `v${v}`,
       images: '图片素材',
       loras: 'LoRA 组合',
@@ -966,6 +972,8 @@ export const text = defineSection<GenerateText>({
       stage2: 'Second stage',
       prompt: 'Prompt',
       negativeOff: 'Single stage ignores the negative prompt',
+      negativeStrength: 'Negative strength',
+      negativeStrengthHint: 'At CFG 1, Krea 2 applies the negative prompt through NAG. Higher values push further away from it; 0 turns the negative prompt off.',
       version: (v) => `v${v}`,
       images: 'Image inputs',
       loras: 'LoRA stack',
@@ -1259,6 +1267,8 @@ export const text = defineSection<GenerateText>({
       stage2: '第 2 ステージ',
       prompt: 'プロンプト',
       negativeOff: '1 ステージではネガティブを使いません',
+      negativeStrength: 'ネガティブの強さ',
+      negativeStrengthHint: 'Krea 2 は CFG 1 のときネガティブプロンプトを NAG で適用します。大きいほどネガティブの内容から離れ、0 でネガティブを使いません。',
       version: (v) => `v${v}`,
       images: '画像素材',
       loras: 'LoRA の組み合わせ',

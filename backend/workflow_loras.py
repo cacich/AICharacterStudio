@@ -2,9 +2,12 @@
 
 A LoraLoader node is bypassed: everything that read its MODEL/CLIP output is
 reconnected to the node's own inputs, then the node is deleted. Multi-LoRA nodes
-(rgthree Power Lora Loader, LoRA Manager lists) keep their row and switch it off.
+(rgthree Power Lora Loader, LoRA Manager lists, LoRA Studio) keep their row and
+switch it off; rgthree Lora Loader Stack rows are set to "None".
 """
 import copy
+import json
+import re
 from pathlib import PureWindowsPath
 
 LOADERS = ("LoraLoader", "LoraLoaderModelOnly")
@@ -18,8 +21,17 @@ def _link(value):
     return isinstance(value, list) and len(value) == 2 and isinstance(value[0], (int, str))
 
 
+STACK = "Lora Loader Stack (rgthree)"
+
+
 def _switch_off(fields, drop, removed):
-    """Turn off matching rows in multi-LoRA widgets; return True when something changed."""
+    """Turn off matching rows in multi-LoRA widgets."""
+    if isinstance(fields, dict):
+        # rgthree Lora Loader Stack 的 API 欄位：lora_01 是字串，"None" 代表這列不載入
+        for key, value in fields.items():
+            if re.fullmatch(r"lora_\d+", key) and isinstance(value, str) and lora_key(value) in drop:
+                fields[key] = "None"
+                removed.add(value)
     for value in fields.values() if isinstance(fields, dict) else fields:
         if isinstance(value, dict) and isinstance(value.get("lora"), str) and lora_key(value["lora"]) in drop:
             value["on"] = False
@@ -102,8 +114,37 @@ def _strip_canvas(doc, drop, removed):
             nodes.remove(node)
             by_node.pop(node.get("id"), None)
             removed.add(name)
+        elif node.get("type") == STACK and isinstance(widgets, list):
+            for i in range(0, len(widgets), 2):
+                if isinstance(widgets[i], str) and lora_key(widgets[i]) in drop:
+                    removed.add(widgets[i])
+                    widgets[i] = "None"
+        elif node.get("type") == "LoRAStudio_Manager":
+            _switch_off_studio(node, drop, removed)
         elif isinstance(widgets, (list, dict)):
             _switch_off(widgets, drop, removed)
+
+
+def _switch_off_studio(node, drop, removed):
+    """LoRA Studio 的清單同時存在 properties 與第二個 widget 的 JSON，兩處一起關閉。"""
+    def apply(config):
+        changed = False
+        for item in config if isinstance(config, list) else ():
+            if isinstance(item, dict) and isinstance(item.get("name"), str) and lora_key(item["name"]) in drop:
+                item["enabled"] = False
+                removed.add(item["name"])
+                changed = True
+        return changed
+
+    apply((node.get("properties") or {}).get("lora_studio_config"))
+    widgets = node.get("widgets_values")
+    if isinstance(widgets, list) and len(widgets) > 1 and isinstance(widgets[1], str):
+        try:
+            config = json.loads(widgets[1])
+        except ValueError:
+            return
+        if apply(config):
+            widgets[1] = json.dumps(config, ensure_ascii=False, separators=(",", ":"))
 
 
 def strip_loras(doc, names):

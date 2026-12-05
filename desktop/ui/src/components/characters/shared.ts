@@ -99,7 +99,23 @@ export const rosterGeometry = reactive({ frame: 0, height: 0, art: 0 })
  * 立繪圖層的樣式：配合 style.css 的 `.pfit`，把選定的位置擺到容器中央，又不露出圖外的空白。
  * 需要圖的寬高比；不知道比例或是預覽的示意圖時，退回置中裁切。
  */
-export function portraitFit(c: Pick<Character, 'hue' | 'art' | 'portraitRatio' | 'portraitFocus'>, src = live ? photo(c.art) : undefined): Record<string, string> {
+/**
+ * 立繪這類整欄、整條鋪滿的大圖改用後端的顯示版（/files/<id>?field=display，長寬不超過 4K 的 JPEG）。
+ * 原圖多是十幾 MB 的 4K PNG，轉場時立繪一縮放，瀏覽器就要重新解一次（一次約 70ms），畫面會停格。
+ * 不是工作站圖片（預覽模式上傳的封面等）時照用原網址。
+ */
+export function portraitPhoto(art: number) {
+  const url = photo(art)
+  return url && /^\/files\/[^/?]+$/.test(url) ? url + '?field=display' : url
+}
+
+/** 立繪欄後面那層模糊的底圖 */
+export function portraitBack(c: Pick<Character, 'hue' | 'art'>): string {
+  const src = live ? portraitPhoto(c.art) : undefined
+  return src ? `center / cover no-repeat url(${JSON.stringify(src)})` : artwork(c.hue, c.art, 'cover')
+}
+
+export function portraitFit(c: Pick<Character, 'hue' | 'art' | 'portraitRatio' | 'portraitFocus'>, src = live ? portraitPhoto(c.art) : undefined): Record<string, string> {
   if (!src || !c.portraitRatio) return { background: artwork(c.hue, c.art, 'cover') }
   const focus = c.portraitFocus ?? { x: 0.5, y: 0.5 }
   return {
@@ -111,7 +127,7 @@ export function portraitFit(c: Pick<Character, 'hue' | 'art' | 'portraitRatio' |
 }
 
 /** 圖片縮放到容器同高、靠右對齊，顯示原圖最右側的那一條 */
-export function portraitEdge(c: Pick<Character, 'hue' | 'art'>, src = live ? photo(c.art) : undefined): Record<string, string> {
+export function portraitEdge(c: Pick<Character, 'hue' | 'art'>, src = live ? portraitPhoto(c.art) : undefined): Record<string, string> {
   return { background: src ? `right center / auto 100% no-repeat url(${JSON.stringify(src)})` : artwork(c.hue, c.art, 'cover') }
 }
 

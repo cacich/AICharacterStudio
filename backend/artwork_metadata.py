@@ -164,7 +164,31 @@ CANVAS_WIDGETS = {
     "CheckpointLoaderSimple": ("ckpt_name",),
     "UNETLoader": ("unet_name",),
     "VAELoader": ("vae_name",),
+    # rgthree Lora Loader Stack：固定四列「名稱、強度」，同一個強度套在模型與 CLIP
+    "Lora Loader Stack (rgthree)": tuple(f"{field}_{i:02d}" for i in range(1, 5) for field in ("lora", "strength")),
 }
+
+
+def lora_studio_config(node):
+    """LoRA Studio 面板的 LoRA 清單只存在畫布節點（properties 或第二個 widget 的 JSON），API 圖裡沒有。"""
+    config = (node.get("properties") or {}).get("lora_studio_config")
+    widgets = node.get("widgets_values")
+    if not isinstance(config, list) and isinstance(widgets, list) and len(widgets) > 1 and isinstance(widgets[1], str):
+        try:
+            config = json.loads(widgets[1])
+        except ValueError:
+            config = None
+    return config if isinstance(config, list) else None
+
+
+def attach_canvas_loras(graph, workflow):
+    """把只記在畫布的 LoRA 清單補進同 ID 的 API 節點。"""
+    canvas = {str(n.get("id")): n for n in workflow.get("nodes", []) if isinstance(n, dict)}
+    for key, node in graph.items():
+        if isinstance(node, dict) and node.get("class_type") == "LoRAStudio_Manager" and isinstance(node.get("inputs"), dict):
+            config = lora_studio_config(canvas.get(str(key), {}))
+            if config is not None:
+                node["inputs"].setdefault("lora_studio_config", config)
 
 
 def canvas_graph(workflow):
@@ -179,6 +203,11 @@ def canvas_graph(workflow):
         # rgthree Power Lora Loader：每一列 LoRA 是一個 {on, lora, strength} 物件
         if isinstance(widgets, list) and "Power Lora Loader" in kind:
             fields.update({f"lora_{i}": w for i, w in enumerate(widgets) if isinstance(w, dict) and "lora" in w})
+        if kind == "LoRAStudio_Manager":
+            if isinstance(widgets, list) and widgets and isinstance(widgets[0], bool):
+                fields["enabled"] = widgets[0]
+            if (config := lora_studio_config(node)) is not None:
+                fields["lora_studio_config"] = config
         for port in node.get("inputs") or []:
             if isinstance(port, dict) and port.get("link") in links:
                 fields[port["name"]] = links[port["link"]]
@@ -257,6 +286,18 @@ def read_graph(result, graph, k2ed_prompt=None):
             if isinstance(value, dict) and isinstance(value.get("lora"), str) and value["lora"].strip().lower() not in ("", "none") and value.get("on", True) is not False:
                 clip = value.get("strengthTwo")
                 add(result, "loras", {"name": value["lora"], "model": value.get("strength"), "clip": value.get("strength") if clip is None else clip})
+        # rgthree Lora Loader Stack：lora_01 + strength_01…，名稱 None 或強度 0 的列節點不載入
+        for name_key, value in fields.items():
+            index = re.fullmatch(r"lora_(\d+)", name_key)
+            if index and isinstance(value, str) and value.strip().lower() not in ("", "none"):
+                strength = fields.get(f"strength_{index[1]}")
+                if strength != 0:
+                    add(result, "loras", {"name": value, "model": strength, "clip": strength})
+        # LoRA Studio 面板：[{name, model, clip, enabled}]，節點總開關關閉時整組不載入
+        if isinstance(fields.get("lora_studio_config"), list) and fields.get("enabled", True) is not False:
+            for item in fields["lora_studio_config"]:
+                if isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"].strip() and item.get("enabled", True) is not False:
+                    add(result, "loras", {"name": item["name"], "model": item.get("model"), "clip": item.get("clip")})
         if isinstance(fields.get("loras"),list):
             for item in fields["loras"]:
                 if isinstance(item,dict) and item.get("name") and item.get("active",True):
@@ -324,6 +365,9 @@ def inspect(im):
     if not isinstance(k2ed_prompt, str) or not k2ed_prompt.strip() or "k2ed_prompt" in omitted_keys:
         k2ed_prompt = None
     if "prompt" in exports:
+        if "workflow" in exports:
+            # exports 已先序列化，這裡補欄位只影響配方解析
+            attach_canvas_loras(graph, workflow)
         read_graph(result, graph, k2ed_prompt)
     elif isinstance(workflow,dict) and isinstance(workflow.get("nodes"),list):
         read_graph(result, canvas_graph(workflow), k2ed_prompt)
@@ -367,6 +411,9 @@ def inspect(im):
     return result
 
 
+DISPLAY_BOX = (3840, 2160)
+
+
 if __name__ == "__main__":
     warnings.simplefilter("error", Image.DecompressionBombWarning)
     with Image.open(sys.stdin.buffer) as im:
@@ -374,5 +421,10 @@ if __name__ == "__main__":
             im.draft("RGB",(384,384))
             im.thumbnail((384,384))
             ImageOps.exif_transpose(im).convert("RGB").save(sys.stdout.buffer,"JPEG",quality=83)
+        elif sys.argv[1] == "display":
+            # 角色立繪等大面積顯示用：長寬不超過 4K，存成 JPEG；瀏覽器解大張 PNG 太慢，轉場時會停格
+            im = ImageOps.exif_transpose(im)
+            im.thumbnail(DISPLAY_BOX, Image.LANCZOS)
+            im.convert("RGB").save(sys.stdout.buffer,"JPEG",quality=90)
         else:
             print(json.dumps(inspect(im),ensure_ascii=True))

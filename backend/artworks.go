@@ -86,7 +86,7 @@ func registerArtworks(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/artworks/{part}", func(w http.ResponseWriter, r *http.Request) {
 		part, name := r.PathValue("part"), r.URL.Query().Get("name")
 		mime := imageTypes[strings.ToLower(filepath.Ext(name))]
-		if (part != "image" && part != "thumb" && part != "metadata") || mime == "" || !fs.ValidPath(name) || strings.ContainsAny(name, "\\:") || !filepath.IsLocal(filepath.FromSlash(name)) {
+		if (part != "image" && part != "thumb" && part != "display" && part != "metadata") || mime == "" || !fs.ValidPath(name) || strings.ContainsAny(name, "\\:") || !filepath.IsLocal(filepath.FromSlash(name)) {
 			http.NotFound(w, r)
 			return
 		}
@@ -122,8 +122,12 @@ func registerArtworks(mux *http.ServeMux) {
 			return
 		}
 		var cached string
-		if part == "thumb" {
+		if part == "thumb" || part == "display" {
 			cached = artworkThumbPath(name, stat)
+			if part == "display" {
+				// 大面積顯示用的 JPEG（長寬不超過 4K），和縮圖放在同一個資料夾、同一個 key 加上 -display
+				cached = strings.TrimSuffix(cached, ".jpg") + "-display.jpg"
+			}
 			if out, err := os.ReadFile(cached); err == nil && len(out) > 0 {
 				w.Header().Set("Content-Type", "image/jpeg")
 				w.Write(out)
@@ -139,8 +143,8 @@ func registerArtworks(mux *http.ServeMux) {
 			http.Error(w, "圖片讀取逾時", 503)
 			return
 		}
-		if part == "thumb" {
-			out, err := renderArtworkThumb(ctx, f, cached)
+		if part == "thumb" || part == "display" {
+			out, err := renderImageVariant(ctx, f, cached, part)
 			if err != nil {
 				http.Error(w, "無法讀取圖片，檔案可能不完整或尺寸過大", 422)
 				return

@@ -48,7 +48,7 @@ internal sealed class StudioWindow : Form
     private readonly ChromeButton menuButton,add,min,max,close;
     private CoreWebView2Environment? environment;
     private StudioTab? active;
-    private bool dark,closing,flushing,maximized;
+    private bool dark,closing,flushing,maximized,waitingClose;
     private bool fullScreen, fullScreenKeyDown;
     private Rectangle boundsBeforeFullScreen;
     private FormWindowState stateBeforeFullScreen;
@@ -125,12 +125,31 @@ internal sealed class StudioWindow : Form
                 splash?.Begin(3);await OpenTab(Lobby);
             }catch(Exception e){splash?.Fail("工作室啟動失敗",e.Message);MessageBox.Show(this,e.Message,"工作室啟動失敗");Close();}
         };
+        // 關閉工作室：先存好各分頁，再停止本機服務（Studio 與 ComfyUI）才結束。
+        // 還有任務在排隊或執行時，問要不要先關視窗、等任務做完再停止；停止腳本本身也會拒絕在有任務時停止。
         FormClosing+=async (_,e)=>{
             if(closing||e.CloseReason==CloseReason.WindowsShutDown)return;
-            e.Cancel=true;if(flushing)return;flushing=true;
-            try{await Task.WhenAll(tabs.ToArray().Select(Flush));closing=true;BeginInvoke((Action)Close);}
-            catch(Exception err){MessageBox.Show(this,err.Message,"儲存工作室");}
+            e.Cancel=true;if(flushing||waitingClose)return;flushing=true;
+            try{await Task.WhenAll(tabs.ToArray().Select(Flush));}
+            catch(Exception err){MessageBox.Show(this,err.Message,"儲存工作室");return;}
             finally{flushing=false;}
+            int active=await ActiveJobs();
+            if(active>0&&MessageBox.Show(this,
+                $"還有 {active} 個生成任務在排隊或執行。\n\n按「是」：先關閉視窗，等任務全部完成後自動停止本機服務並結束。等待期間可從系統匣圖示叫回工作室。\n按「否」：回到工作室。",
+                "關閉工作室",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            waitingClose=true;Hide();
+            string? error=null;
+            while(waitingClose){
+                int left=await ActiveJobs();
+                if(left>0){ShowWaitingTray(left);await Task.Delay(3000);continue;}
+                error=await StopServices();
+                // 停止的這一刻又有新任務排入（例如瀏覽器版）：繼續等
+                if(error!=null&&await ActiveJobs()>0){error=null;continue;}
+                break;
+            }
+            if(!waitingClose)return; // 等待期間從系統匣叫回了工作室
+            if(error!=null)MessageBox.Show(error+"\n\n可稍後執行 Stop.cmd 再停止一次。","停止本機服務");
+            closing=true;BeginInvoke((Action)Close);
         };
         FormClosed+=(_,_)=>{tips.Dispose();if(tray!=null){tray.Visible=false;tray.Dispose();}};
         LayoutStrip();
@@ -240,7 +259,17 @@ internal sealed class StudioWindow : Form
         }
         tray.ShowBalloonTip(6000,Clip(r.TryGetProperty("title",out var t)?t.GetString():"",63),Clip(r.TryGetProperty("body",out var m)?m.GetString():"",250),error?ToolTipIcon.Warning:ToolTipIcon.None);
     }
+    private void ShowWaitingTray(int left){
+        if(tray==null){
+            tray=new NotifyIcon{Icon=Icon,Visible=true};
+            tray.BalloonTipClicked+=(_,_)=>RevealWindow();tray.MouseClick+=(_,_)=>RevealWindow();
+        }
+        tray.Text=Clip($"AI 產圖工作室：{left} 個任務完成後關閉（點此取消）",63);
+    }
     private void RevealWindow(){
+        // 正在等任務完成後關閉：叫回工作室就取消這次關閉
+        if(waitingClose){waitingClose=false;if(tray!=null)tray.Text="AI 產圖工作室";}
+        if(!Visible)Show();
         if(WindowState==FormWindowState.Minimized)WindowState=maximized?FormWindowState.Maximized:FormWindowState.Normal;
         Activate();
     }
@@ -324,11 +353,46 @@ internal sealed class StudioWindow : Form
         try{return (await client.GetStringAsync(Backend+"/api/status")).Contains("AICharacterStudio");}
         catch(HttpRequestException){return false;}catch(TaskCanceledException){return false;}
     }
-    private static async Task StartService(){
-        var root=Directory.GetParent(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar))!.FullName;
+    private static string Root=>Directory.GetParent(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar))!.FullName;
+    private static ProcessStartInfo Service(string script,string action){
+        var root=Root;
         var info=new ProcessStartInfo(Path.Combine(root,"runtime","comfy-env","Scripts","python.exe")){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true};
-        info.ArgumentList.Add(Path.Combine(root,"scripts","studio-service.py"));info.ArgumentList.Add("start");
-        using var child=Process.Start(info)??throw new IOException("無法啟動本機服務");await child.WaitForExitAsync();
+        info.ArgumentList.Add(Path.Combine(root,"scripts",script));info.ArgumentList.Add(action);
+        return info;
+    }
+    private static async Task StartService(){
+        using var child=Process.Start(Service("studio-service.py","start"))??throw new IOException("無法啟動本機服務");await child.WaitForExitAsync();
         if(!await IsOnline())throw new IOException("工作室服務沒有回應，請查看 runtime/studio.log。");
+    }
+    /// <summary>排隊或執行中的生成任務數；服務沒有回應時當作 0。</summary>
+    private static async Task<int> ActiveJobs(){
+        using var client=new HttpClient{Timeout=TimeSpan.FromSeconds(2)};
+        try{
+            using var doc=JsonDocument.Parse(await client.GetStringAsync(Backend+"/api/status"));
+            return doc.RootElement.TryGetProperty("active",out var n)&&n.TryGetInt32(out int count)?count:0;
+        }
+        catch(HttpRequestException){return 0;}catch(TaskCanceledException){return 0;}catch(JsonException){return 0;}
+    }
+    /// <summary>依序停止 Studio 與 ComfyUI（和 Stop.cmd 相同）；失敗時回傳說明。</summary>
+    private static async Task<string?> StopServices(){
+        foreach(var script in new[]{"studio-service.py","comfy-service.py"}){
+            var info=Service(script,"stop");info.RedirectStandardError=true;
+            info.StandardErrorEncoding=System.Text.Encoding.UTF8;info.Environment["PYTHONIOENCODING"]="utf-8";
+            try{
+                using var child=Process.Start(info);
+                if(child==null)return $"無法執行 {script}。";
+                var stderr=child.StandardError.ReadToEndAsync();
+                var exited=child.WaitForExitAsync();
+                if(await Task.WhenAny(exited,Task.Delay(TimeSpan.FromSeconds(60)))!=exited){
+                    try{child.Kill(true);}catch(InvalidOperationException){}
+                    return $"{script} 停止逾時。";
+                }
+                if(child.ExitCode!=0){
+                    var lines=(await stderr).Trim().Split('\n');
+                    return $"{script} 停止失敗：{lines[^1].Trim()}";
+                }
+            }catch(Exception e) when(e is IOException or System.ComponentModel.Win32Exception){return $"無法執行 {script}：{e.Message}";}
+        }
+        return null;
     }
 }

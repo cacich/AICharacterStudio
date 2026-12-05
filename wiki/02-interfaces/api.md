@@ -12,14 +12,14 @@ Studio 的網址是 `http://127.0.0.1:8190`。Go 檢查 Host；帶 Origin 的請
 
 | 方法及路徑 | 傳入 | 回傳或作用 |
 | --- | --- | --- |
-| `GET /api/status` | 無 | 服務名 `AICharacterStudio`；供服務啟動探測。 |
+| `GET /api/status` | 無 | 服務名 `service`（`AICharacterStudio`）與排隊或執行中的生成任務數 `active`；供服務啟動探測，桌面外殼關閉前也用 `active` 判斷能不能馬上停止服務。 |
 | `GET /api/records` | `character`、`scope=all` 或 `scope=activeJobs` | 依建立時間倒序的 `id/kind/character/data/created/status` 陣列。`scope=all` 可重複傳入 `kind` 篩選分類。`activeJobs` 回傳等待與執行中的任務，可用 `previous=<jobId>` 一併取得上一次執行中任務的終態。指定角色時也含全域角色與參考紀錄；未指定時角色條件為空字串。 |
 | `GET /api/records?sync=1` | `scope=all` 或 `scope=project&character=<characterId>`；後續帶 `since=<cursor>` | 回傳 `{cursor,reset,records,deleted}`。第一次、游標過期或資料庫更換時以完整可見清單取代本機資料；其餘依 ID 合併及刪除。游標僅供同一查詢範圍使用。 |
-| `GET /files/{id}` | `field` 預設 `path` | image/reference 可取 `path/thumb`；job 可取 `log/preview`；snapshot 可取 `path/archive`；model/workflow 可取 `path`。無該 ID 或欄位回 404。 |
+| `GET /files/{id}` | `field` 預設 `path` | image/reference 可取 `path/thumb/display`，`display` 是長寬不超過 3840 × 2160 的 JPEG 顯示版，第一次由原圖產生並存進 `runtime/cache/display/`，原圖已是不超過上限的 JPEG 時直接回原圖，轉檔失敗也退回原圖；job 可取 `log/preview`；snapshot 可取 `path/archive`；model/workflow 可取 `path`。無該 ID 或欄位回 404。 |
 | `GET /api/desktop-lora` | `file` 為 LoRA 目錄內相對檔名 | 下載已安裝的 `.safetensors`，子目錄用斜線。 |
 | `GET /api/artworks` | 無 | `external_artworks` 的資料夾與作品清單；每項有相對檔名及由修改時間與大小產生的版本。 |
 | `GET /api/artworks/groups` | 無 | 外部作品依工作圖及設定的分組。 |
-| `GET /api/artworks/image`、`GET /api/artworks/thumb`、`GET /api/artworks/metadata` | `name` 相對檔名，可選 `v` 版本 | 分別取原圖、JPEG 縮圖、解析出的 JSON。支援 ETag；名稱無效或檔案不存在回 404。縮圖第一次由原圖產生並存進 `runtime/cache/artwork-thumbs/`，之後直接讀快取。原圖與縮圖的 `v` 和檔案目前的修改時間、大小相符時回 `max-age=31536000, immutable`，瀏覽器不必再確認；生成資訊一律 `no-cache`。 |
+| `GET /api/artworks/image`、`GET /api/artworks/thumb`、`GET /api/artworks/display`、`GET /api/artworks/metadata` | `name` 相對檔名，可選 `v` 版本 | 分別取原圖、JPEG 縮圖、長寬不超過 3840 × 2160 的 JPEG 顯示版、解析出的 JSON。顯示版同樣第一次產生後存進 `runtime/cache/artwork-thumbs/<key>-display.jpg`。支援 ETag；名稱無效或檔案不存在回 404。縮圖第一次由原圖產生並存進 `runtime/cache/artwork-thumbs/`，之後直接讀快取。原圖與縮圖的 `v` 和檔案目前的修改時間、大小相符時回 `max-age=31536000, immutable`，瀏覽器不必再確認；生成資訊一律 `no-cache`。 |
 | `POST /api/artworks/open-folder` | JSON 請求 | 開啟作品資料夾；成功回 JSON `true`。 |
 | `GET /events` | WebSocket upgrade | 約每兩秒回傳 `active`、`time` 及可讀取的 `versions`。active 為等待與執行中任務合計，versions 為資料庫分類版本。 |
 | `GET /desktop/`、`GET /` | 靜態路徑 | `/desktop/` 提供 `Windows版/web` 的桌面 Vue 封裝；`/` 以 302 轉址到 `/desktop/`，其他非 API 的根路徑回 404。 |

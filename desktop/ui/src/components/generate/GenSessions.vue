@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useGenerateStore, type Session } from '../../data/generateStore'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/generate'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 import { genUi } from './genUi'
 import { TASK_ICON } from './taskIcons'
 import { text as et } from '../../i18n/sections/empty'
@@ -135,7 +135,7 @@ watch(q, () => (genUi.renaming = null))
 
               <p v-if="gen.characterOf(session)" class="gses__who">
                 <!-- 立繪示意圖；串接後換成 <img> -->
-                <i :style="{ background: artwork(gen.characterOf(session)!.hue, gen.characterOf(session)!.art) }" />
+                <i :style="{ background: tileArt(gen.characterOf(session)!.hue, gen.characterOf(session)!.art) }" />
                 {{ gen.characterOf(session)!.name }}
               </p>
 

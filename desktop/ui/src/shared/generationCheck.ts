@@ -30,6 +30,8 @@ export interface ModelCapability {
   refinement: boolean
   lora: { strength?: number[]; clipStrength?: number[] } | null
   modes: Record<string, ModeCapability>
+  /** 提示詞寫法；這裡只讀預設的負向字串 */
+  promptStyle?: { negativeDefault?: string }
 }
 export interface Capabilities {
   limits: Record<string, Limit>
@@ -181,7 +183,7 @@ export function checkGeneration(item: GenerationItem, capabilities: Capabilities
           issues.push(issue('out-of-range', { field: 'lora.' + field, min: bounds[0], max: bounds[1], name: lora.name || '' }))
       }
 
-  for (const field of ['steps', 'cfg', 'width', 'height', 'batch', 'guidance', 'reference_strength', 'denoise'])
+  for (const field of ['steps', 'cfg', 'width', 'height', 'batch', 'guidance', 'reference_strength', 'denoise', 'negativeStrength'])
     range(issues, item, field, capabilities.limits[field], maxSize)
   if (present(item.pose)) range(issues, item, 'poseDenoise', capabilities.limits.poseDenoise, maxSize)
   // CLIP 跳過層數只有 checkpoint 會用；其他模型帶這個欄位照舊不理會

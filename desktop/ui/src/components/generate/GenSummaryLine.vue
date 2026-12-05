@@ -8,7 +8,7 @@ import { text as summaryText } from '../../i18n/sections/generateSummary'
 import { text as intentText } from '../../i18n/sections/generationIntents'
 import { text as issueWords } from '../../i18n/sections/generationIssues'
 import { text as roleText } from '../../i18n/sections/generationRoles'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 
 const props = defineProps<{
   recipe: Recipe
@@ -79,7 +79,7 @@ const blocking = computed(() => gen.issuesOf(props.recipe).filter((issue) => iss
       <template v-if="cast.length">
         <i class="gsum__sep" />
         <span class="gsum__item is-shrink">
-          <i class="gsum__thumb" :style="{ background: artwork(cast[0].hue, cast[0].art, 'cover') }" />
+          <i class="gsum__thumb" :style="{ background: tileArt(cast[0].hue, cast[0].art, 'cover') }" />
           <small>{{ t.brief.character }}</small>
           <b :title="castNames">{{ castNames }}</b>
         </span>
@@ -94,7 +94,7 @@ const blocking = computed(() => gen.issuesOf(props.recipe).filter((issue) => iss
       <template v-for="entry in images" :key="entry.key">
         <i class="gsum__sep" />
         <span class="gsum__item is-shrink">
-          <i class="gsum__thumb" :style="{ background: artwork(entry.image.hue, entry.image.seed, 'cover') }" />
+          <i class="gsum__thumb" :style="{ background: tileArt(entry.image.hue, entry.image.seed, 'cover') }" />
           <small>{{ t.slots.names[entry.key] }}</small>
           <b :title="entry.image.label">{{ entry.image.label }}</b>
           <em class="gsum__role" :class="{ 'is-input': entry.input }" :title="entry.input ? undefined : roleText.observeHint">{{ entry.input ? roleText.inputTag : roleText.observeTag }}</em>

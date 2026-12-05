@@ -10,11 +10,11 @@ keywords: [架構, ComfyUI, 連接埠, 啟動, worker]
 
 | 元件 | 如何啟動與存取 | 職責 |
 | --- | --- | --- |
-| Windows 桌面外殼 | `Windows版/AI Image Studio.exe`，WebView2 開 `http://127.0.0.1:8190/desktop/#/` | 探測 `/api/status`，必要時啟動 Studio 服務。載入 `Windows版/web`，提供原生分頁與重新載入。外殼另有對映本機封裝檔案的 Demo 位址。 頁面以 `notify:` 訊息請外殼跳出 Windows 通知（見[任務完成通知](../02-interfaces/notifications.md)）。 |
+| Windows 桌面外殼 | `Windows版/AI Image Studio.exe`，WebView2 開 `http://127.0.0.1:8190/desktop/#/` | 探測 `/api/status`，必要時啟動 Studio 服務；關閉視窗時停止 Studio 與 ComfyUI，有任務時等任務完成再停止。載入 `Windows版/web`，提供原生分頁與重新載入。外殼另有對映本機封裝檔案的 Demo 位址。 頁面以 `notify:` 訊息請外殼跳出 Windows 通知（見[任務完成通知](../02-interfaces/notifications.md)）。 |
 | 瀏覽器開啟 | 專案根目錄 `Start.cmd` 或 `scripts/start.ps1` | 先啟動 ComfyUI，再啟動 Studio；預設以瀏覽器開啟 `http://127.0.0.1:8190/desktop/`，載入與外殼相同的 `Windows版/web`。加 `-NoBrowser` 可只啟動服務。 |
 | Studio HTTP / WebSocket | `scripts/studio-service.py start` 啟動 `runtime/studio.exe`，只監聽 `127.0.0.1:8190` | 在 `/desktop/` 提供 `Windows版/web` 靜態資源（`/` 轉址到 `/desktop/`）：`assets/` 下帶內容雜湊的檔案以 `immutable` 長期快取，`index.html` 等其他檔案與錯誤回應一律 `no-cache`，重新建置後開 App 即載入新版。另提供 JSON API、圖片與下載；從 SQLite 領取任務並啟動 worker。 |
 | Python 業務層 | Go 透過標準輸入傳送 JSON。短查詢與常用寫入重用最多兩個 Python 程序，各請求獨立開關資料庫連線，助手、下載、快照等操作另開程序 | 驗證角色、登錄檔案、建立任務；`desktop` 操作交由 `desktop_api.py`。業務層沒有獨立 HTTP 埠。 |
-| ComfyUI | `scripts/comfy-service.py start`，`127.0.0.1:8189` | 以 `--offline` 和 `configs/paths.yaml` 啟動；停用一般自訂節點，只放行 `AnimaRef`。執行圖、回傳節點事件與預覽。 |
+| ComfyUI | `scripts/comfy-service.py start`，`127.0.0.1:8189` | 以 `--offline` 和 `configs/paths.yaml` 啟動。自訂節點允許清單包含 `AnimaRef`、`ComfyUI-KJNodes`、`ComfyUI_UltimateSDUpscale` 與 `ComfyUI-Krea2-NAG`。服務執行工作流並回傳節點事件與預覽。 |
 | 訓練、標註 | Go 領取 `train`、`tag` 任務後執行 `backend/worker.py` | 訓練以 trainer 環境執行，工作站控制 GPU 與 ComfyUI 服務生命週期；標註回寫圖片的建議 caption，任務帶 `fillEmpty` 時也填入空白的 caption。 |
 | AI 助手 | 桌面生成介面的助手選單 → `POST /api/desktop` | 助手沒有獨立的本機監聽埠。CLI 模式由 Python 啟動子程序；API 模式對所選供應商發出 HTTPS 請求（預設埠 443）。生成對話接收配方，實際出圖經本機任務佇列。 |
 

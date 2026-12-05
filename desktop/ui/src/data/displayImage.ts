@@ -4,12 +4,12 @@ export function localImage(raw: string) {
   const url = new URL(raw, location.href)
   if (url.origin !== location.origin) return
   const name = url.searchParams.get('name')
-  if (name && ['/api/artworks/image', '/api/artworks/thumb'].includes(url.pathname)) {
+  if (name && ['/api/artworks/image', '/api/artworks/thumb', '/api/artworks/display'].includes(url.pathname)) {
     return { src: externalUrl(name), payload: { ref: name } }
   }
   const id = /^\/files\/([^/]+)$/.exec(url.pathname)?.[1]
   const field = url.searchParams.get('field') || 'path'
-  if (id && ['path', 'thumb', 'preview'].includes(field)) {
+  if (id && ['path', 'thumb', 'display', 'preview'].includes(field)) {
     const preview = field === 'preview'
     return { src: preview ? url.href : imageUrl(decodeURIComponent(id)), payload: { id: decodeURIComponent(id), preview } }
   }

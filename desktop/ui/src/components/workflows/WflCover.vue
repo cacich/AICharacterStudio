@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { WfShot } from '../../data/workflowsStore'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 
 const props = defineProps<{
   /** 這個工作流做出來的圖，最多用前三張；沒有圖就畫空的版位 */
@@ -17,8 +17,8 @@ const tiles = computed(() => props.shots.slice(0, 3))
   <div class="wflv" data-image-gallery :class="[`is-n${tiles.length || 3}`, { 'is-blank': !tiles.length }]">
     <template v-if="tiles.length">
       <component :is="fullResolution && shot.originalUrl ? 'button' : 'span'" :data-image-zoom="fullResolution && shot.originalUrl ? '' : undefined" :title="shot.file" v-for="(shot, i) in tiles" :key="shot.id" class="wflv__t" :class="`wflv__t--${i}`">
-        <img v-if="fullResolution && shot.originalUrl" :src="shot.originalUrl" :alt="shot.file" />
-        <i v-else :style="{ background: artwork(shot.hue, shot.seed, 'cover') }" />
+        <img v-if="fullResolution && shot.originalUrl" :src="shot.displayUrl ?? shot.originalUrl" :alt="shot.file" />
+        <i v-else :style="{ background: tileArt(shot.hue, shot.seed, 'cover') }" />
       </component>
     </template>
 

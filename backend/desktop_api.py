@@ -147,7 +147,8 @@ def prune_reference_thumbs(s, keep):
     stale_before = time.time() - 3600
     for path in folder.iterdir():
         try:
-            if path.suffix == ".jpg" and path.stem not in keep:
+            # 縮圖是 <key>.jpg，大面積顯示用的 JPEG 是 <key>-display.jpg
+            if path.suffix == ".jpg" and path.stem.removesuffix("-display") not in keep:
                 path.unlink()
             # 寫到一半中斷留下的暫存檔
             elif path.suffix == ".tmp" and path.stat().st_mtime < stale_before:
@@ -182,7 +183,7 @@ def ref_index(s):
                 st = path.stat()
             except FileNotFoundError:
                 continue
-            stamp = "10-" + str(st.st_mtime_ns) + "-" + str(st.st_size)
+            stamp = "11-" + str(st.st_mtime_ns) + "-" + str(st.st_size)
             row = s.db.execute(
                 "select payload from desktop_art where id=? and stamp=?", (key, stamp)
             ).fetchone()

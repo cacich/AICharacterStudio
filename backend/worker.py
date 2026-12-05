@@ -20,7 +20,7 @@ from samplers import split_sampler
 from studio import initialize, ROOT, WORK, get, update, save, inside, digest, image_record, generation_references, anima_weights, anima_lora, KREA_LORAS, upscale_request, UPSCALE, CHECKPOINT, checkpoint_model
 
 sys.path.insert(0, str(ROOT / "scripts"))
-from workflow import build, BASE, REF, PROFILE, GENERATION_MODELS
+from workflow import build, BASE, REF, PROFILE, GENERATION_MODELS, NAG_SCALE
 from gpu_lock import local_lock
 
 # 只放大：分塊大小與重疊（輸入像素）
@@ -182,6 +182,9 @@ class Job:
             "scheduler": scheduler or "simple",
             "output": f"studio/{self.char}/{self.id}",
         }
+        if base_model == "krea2-turbo" or (checkpoint and checkpoint["family"] == "krea2"):
+            # Krea 2 在 CFG 1 時由 NAG 套用負向提示詞，強度即 NAG 的 phi
+            recipe["nag_scale"] = check_num(p, "negativeStrength", NAG_SCALE, 0, 20)
         if base_model == "krea2-turbo" and p.get("refinement"):
             stage = p["refinement"]
             recipe["refinement"] = {
@@ -194,6 +197,7 @@ class Job:
         if checkpoint:
             recipe["checkpoint"] = str(Path(checkpoint["id"]))  # ComfyUI 的清單用系統的路徑分隔符號
             recipe["clip_skip"] = check_num(p, "clipSkip", profile["clipSkip"], 1, 12, True)
+            recipe["checkpoint_family"] = checkpoint["family"]
             if checkpoint["companions"]:
                 recipe["krea2_companions"] = {kind: Path(item["path"]).name for kind, item in checkpoint["companions"].items()}
         manifests, registered = anima_weights()

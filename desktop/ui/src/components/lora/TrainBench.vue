@@ -9,7 +9,7 @@ import { useLorasStore, type Lora } from '../../data/lorasStore'
 import { handoff } from '../../data/handoff'
 import { messages } from '../../i18n'
 import { clock } from '../jobs/format'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 import SnapshotBuilder from './SnapshotBuilder.vue'
 import { text as et } from '../../i18n/sections/empty'
 import EmptyState from '../../shared/components/EmptyState.vue'
@@ -315,7 +315,7 @@ function day(ms: number) {
           <h3>{{ m.lora.bench.source }}</h3>
           <div class="tb__sources" role="radiogroup" :aria-label="m.lora.bench.source">
             <button v-for="lora in ownLoras" :key="lora.id" class="tb__source" type="button" role="radio" :class="{ 'is-on': form.sourceLora === lora.id }" :aria-checked="form.sourceLora === lora.id" @click="pickSource(lora)">
-              <i :style="{ background: artwork(lora.hue, lora.seed, 'cover') }" />
+              <i :style="{ background: tileArt(lora.hue, lora.seed, 'cover') }" />
               <span>
                 <strong>{{ lora.name }}</strong>
                 <small>{{ lora.type ? m.lora.types[lora.type] : '' }} · {{ m.lora.versions(lora.versions.length) }}</small>

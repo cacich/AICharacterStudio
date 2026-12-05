@@ -8,7 +8,7 @@ import { fail } from '../../data/production'
 import { text as intentText } from '../../i18n/sections/generationIntents'
 import { text, type ReasonKey } from '../../i18n/sections/generate'
 import { text as extraText } from '../../i18n/sections/generateExtra'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 import { genUi, notify } from './genUi'
 import GenProgress from './GenProgress.vue'
 import GenFailure from './GenFailure.vue'
@@ -120,7 +120,7 @@ async function tune(closer: boolean) {
         <template v-if="image.done">
           <button class="ground__shot" type="button" :aria-label="`${t.round.zoom} #${i + 1}`" @click="genUi.lightbox = image.id">
             <!-- 示意圖；串接後換成 <img> -->
-            <i :style="{ background: artwork(image.hue, image.art) }" />
+            <i :style="{ background: tileArt(image.hue, image.art) }" />
           </button>
           <figcaption>#{{ i + 1 }}</figcaption>
           <div class="ground__tools">

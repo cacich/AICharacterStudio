@@ -12,7 +12,7 @@ import { text as intentText } from '../../i18n/sections/generationIntents'
 import { issueText, text as issueWords } from '../../i18n/sections/generationIssues'
 import { text as roleText } from '../../i18n/sections/generationRoles'
 import type { Issue } from '../../shared/generationCheck'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 import GenSelect from './GenSelect.vue'
 import GenSlider from './GenSlider.vue'
 import GenSlot from './GenSlot.vue'
@@ -442,7 +442,7 @@ const onLeave = (el: Element, done: () => void) => flipLeave(el, done, FLIP, tas
                   <div v-for="member in cast" :key="member.id" class="gtask__member">
                     <button class="gtask__char" type="button" :aria-label="`${t.dialog.change}：${member.character.name}`" :title="t.dialog.change" @click="changeCharacter(member.index)">
                       <!-- 立繪 -->
-                      <i :style="{ background: artwork(member.character.hue, member.character.art, 'cover') }" />
+                      <i :style="{ background: tileArt(member.character.hue, member.character.art, 'cover') }" />
                       <span>
                         <strong>{{ member.character.name }}</strong>
                         <small>{{ member.character.game }}</small>
@@ -495,13 +495,13 @@ const onLeave = (el: Element, done: () => void) => flipLeave(el, done, FLIP, tas
                   <dd>{{ how.mode }}<template v-if="how.denoise"> · {{ how.denoise }}</template></dd>
                   <dt>{{ roleText.inputTag }}</dt>
                   <dd :class="{ 'is-none': !how.inputs.length }">
-                    <span v-for="pic in how.inputs" :key="pic.key" class="gdo__pic" :title="pic.image.label"><i :style="{ background: artwork(pic.image.hue, pic.image.seed, 'cover') }" />{{ t.slots.names[pic.key] }}</span>
+                    <span v-for="pic in how.inputs" :key="pic.key" class="gdo__pic" :title="pic.image.label"><i :style="{ background: tileArt(pic.image.hue, pic.image.seed, 'cover') }" />{{ t.slots.names[pic.key] }}</span>
                     <template v-if="!how.inputs.length">{{ s.dialog.noImage }}</template>
                   </dd>
                   <dt>{{ roleText.observeTag }}</dt>
                   <dd v-if="picked === 'reproduce'" class="is-none">{{ s.dialog.noAssistant }}</dd>
                   <dd v-else :class="{ 'is-none': !how.observes.length }">
-                    <span v-for="pic in how.observes" :key="pic.key" class="gdo__pic" :title="pic.image.label"><i :style="{ background: artwork(pic.image.hue, pic.image.seed, 'cover') }" />{{ t.slots.names[pic.key] }}</span>
+                    <span v-for="pic in how.observes" :key="pic.key" class="gdo__pic" :title="pic.image.label"><i :style="{ background: tileArt(pic.image.hue, pic.image.seed, 'cover') }" />{{ t.slots.names[pic.key] }}</span>
                     <template v-if="!how.observes.length">{{ s.dialog.noImage }}</template>
                   </dd>
                   <template v-if="closeness">

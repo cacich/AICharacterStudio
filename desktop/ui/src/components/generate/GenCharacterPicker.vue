@@ -4,7 +4,7 @@ import { motionMs } from '../../composables/motion'
 import { useCharactersStore, type Character } from '../../data/charactersStore'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/generate'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 import { closeCharacters, genUi } from './genUi'
 
 const t = text
@@ -125,7 +125,7 @@ const duration = computed(() => motionMs('slide'))
           <button v-for="c in list" :key="c.id" class="gchar__card" type="button" :class="{ 'is-on': c.id === selectedId }" :aria-pressed="c.id === selectedId" @click="choose(c.id)">
             <span class="gchar__art">
               <!-- 立繪示意圖；串接後換成 <img> -->
-              <i :style="{ background: artwork(c.hue, c.art, 'cover') }" />
+              <i :style="{ background: tileArt(c.hue, c.art, 'cover') }" />
               <b v-if="c.id === selectedId">{{ t.characters.selected }}</b>
             </span>
             <span class="gchar__text">

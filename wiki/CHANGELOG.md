@@ -8,6 +8,42 @@ keywords: [歷史, 變更紀錄, 更新]
 
 最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
 
+## 2026-12-05｜關閉桌面版會一併停止本機服務
+
+過去關閉桌面版只存好分頁就結束，Studio 與 ComfyUI 留在背景；下次開啟時沿用舊的服務，改了後端程式也要另外執行 `Stop.cmd` 才會生效。現在關閉視窗（或關掉最後一個分頁）時，外殼存好分頁後依序停止 Studio 與 ComfyUI（和 `Stop.cmd` 相同）才結束。還有任務在排隊或執行時先詢問：選「是」隱藏視窗，等任務全部完成後自動停止並結束，等待期間系統匣圖示顯示剩餘任務數，點它可叫回工作室並取消關閉；選「否」回到工作室。`GET /api/status` 多回傳排隊與執行中的任務數 `active` 供外殼判斷。實測開啟後關閉，App 結束且 8189、8190 都已釋放；有任務時的等待流程尚未實測。[桌面設定、導覽與圖片檢視](02-interfaces/settings.md) · [第一次使用](06-operations/getting-started.md) · [後端 API 一覽](02-interfaces/api.md) · [整體架構與服務邊界](01-architecture/architecture.md) · [換機重建](06-operations/migration.md) · [已知問題與待確認事項](06-operations/issues.md)
+
+## 2026-12-05｜Krea 2 可以使用負向提示詞（NAG）
+
+Krea 2 Turbo 蒸餾成 CFG 1，CFG 1 時 KSampler 不算負向分支，所以過去 Krea 2 的負向提示詞實際上沒有作用；原本「開第二階段才用負向提示詞」的規則也一樣無效，因為第二階段沿用同一個 CFG 1。現在 ComfyUI 加裝 [ComfyUI-Krea2-NAG](https://github.com/iljung1106/ComfyUI-Krea2-NAG)：CFG 1 且有負向文字時，在 LoRA 串之後插入 `Krea2NormalizedAttentionGuidance`，在注意力層把畫面推離負向文字，兩個階段都套用；CFG 不是 1 時改照一般 CFG 使用負向文字。內建 Krea 2 Turbo 與已下載的 Krea 2 家族檔案共用這個規則。
+
+手動配方的 Krea 2 不再隱藏負向框，CFG 1 時多一個「負向強度」滑桿（NAG 的 `phi`，預設 4，範圍 0–20，參數 `negativeStrength`，帶回圖片生成時沿用）。能力表把 Krea 2 的 `negative` 改為 `always`，預設負向字串改為解剖、手部與臉部常見錯誤的一組標籤；換到 Krea 2 而負向框是空的時自動填入，助手也從這組開始寫。生成前檢查不再對 Krea 2 的負向提示詞發出「不會生效」的提醒，並檢查負向強度的範圍。角色試產的負向 Prompt 也因此開始實際生效。同種子實測：負向「big wings」讓翅膀明顯縮小，「black hair, brown hair」讓髮色變淺；每張多花約 50% 時間。尚未實際出圖的組合列入待確認。[圖片生成](03-generation/generation.md) · [手動配方](03-generation/manual-recipe.md) · [模型能力表與生成前檢查](03-generation/generation-capabilities.md) · [試產對照](04-assets-and-refs/character-test.md) · [安裝、建置、啟停與診斷](06-operations/operations.md) · [整體架構與服務邊界](01-architecture/architecture.md) · [已知問題與待確認事項](06-operations/issues.md)
+
+## 2026-12-05｜從 Civitai 下載 LoRA 時重新抓得到封面
+
+從參考圖下載 Civitai LoRA 後，資料卡一直沒有封面（`coverStatus` 為 `unavailable`）。原因是 Civitai 的圖片 CDN 現在把 `image.civitai.com` 的原圖 301 轉到 `blobs-b2.civitai.com`，而封面下載不跟隨轉址，只接受第一次就回 200。現在逐次跟隨轉址，最多 3 次，每一跳都要是 https 的 `civitai.com` 或其子網域，轉到其他主機或轉址次數過多就放棄；下載封面仍不帶金鑰。`scripts/check-k2-download.py` 補上轉到子網域、轉到外部主機與轉址過多三種情況。[從參考圖下載 Civitai LoRA](04-assets-and-refs/civitai-install.md)
+
+## 2026-12-05｜工作流可使用 MKL 配色與 Ultimate SD 分塊放大
+
+為執行帶有原版配色與分塊重繪的參考工作流，在 ComfyUI 啟動清單加入 KJNodes 與 UltimateSDUpscale，並記錄對應的套件版本與重建方式。[整體架構與服務邊界](01-architecture/architecture.md) · [安裝、建置、啟停與診斷](06-operations/operations.md) · [換機重建](06-operations/migration.md)
+
+## 2026-12-05｜參考作品的配方讀得到 rgthree Lora Loader Stack 與 LoRA Studio 的 LoRA
+
+參考資源有幾張 ComfyUI 作品的配方只列模型與放大模型，沒有 LoRA。原圖其實有接到採樣器的 LoRA 節點，只是解析程式不認得：一種是 rgthree「Lora Loader Stack」，欄位是 `lora_01`／`strength_01` 這種扁平字串，不是 Power Lora Loader 的 `{on, lora, strength}` 物件；另一種是「LoRAStudio_Manager」，LoRA 清單只存在畫布 `workflow` 的節點屬性，API `prompt` 裡只有總開關。現在兩種都會讀出名稱與模型／CLIP 強度（Stack 名稱為 `None` 或強度 0 的列不列入，LoRA Studio 依節點 ID 從畫布補回，總開關關閉時整組不算），解析版本跟著升級，重新整理參考資源即重讀。另存工作流取消勾選 LoRA 時，Stack 的列改為 `None`、LoRA Studio 的畫布清單改為停用。整個參考庫重掃後，有接上 LoRA 節點卻讀不到 LoRA 的作品從 4 張降為 0 張。`scripts/test-workflow-loras.py` 補上兩種節點的解析與移除測試。從參考作品另存時只送 API 圖、不帶 LoRA Studio 清單的影響列入待確認。[參考資源與外部作品](04-assets-and-refs/references.md) · [工作流管理](03-generation/workflows.md) · [已知問題與待確認事項](06-operations/issues.md)
+
+## 2026-12-05｜打開工作流不再停頓，各處小圖改用縮圖
+
+從工作流管理打開產出多的工作流時，畫面會停住半秒以上。追查發現詳情的「產出」牆每格（172px 高）、卡片封面與主視覺都直接讀 4K PNG 原圖，打開一次要解碼三十多張、合計約 2.2 秒。卡片與作品牆改用縮圖，主視覺改用顯示版；參考作品新增 `/api/artworks/display`（存在縮圖快取旁，參考資源掃描時一併清理）。實測打開詳情時停格合計從約 1750 ms 降到約 70 ms，工作流庫從約 300 ms 降到 0。
+
+順帶檢查其他工作區，同樣把小格子的原圖換成縮圖：圖片生成的對話列表角色頭像（只畫 14 × 18px，原本 33 個都讀原圖）、角色與 LoRA 選擇器、方案摘要、生成結果與右欄縮圖、訊息與輸入框的附件，LoRA 一覽卡片封面、詳情的效果圖與參考作品格、資料集快照與訓練面板，篩片底部列、刪除確認框與工作流確認框。共用函式為 `tileArt()` 與 `smallUrl()`，規則寫進開發規範。檢視器、篩片大圖、參考作品與 LoRA 詳情的單張大圖仍讀原圖。[工作流管理](03-generation/workflows.md) · [專案開發規範](01-architecture/development-standards.md) · [LoRA 一覽與效果預覽](05-training/loras.md) · [轉場與動態效果](02-interfaces/motion.md) · [資料表、磁碟與命名](01-architecture/storage.md) · [後端 API 一覽](02-interfaces/api.md)
+
+## 2026-12-05｜補上公開 LoRA 配比的工作流重建說明
+
+公開作品有時只附一個 LoRA 強度，也可能保存完整節點圖。補上核對啟用節點與權重版本的方法，以及如何在工作流備註記錄來源和本機替代設定，方便再次生成時比對。[工作流管理](03-generation/workflows.md)
+
+## 2026-12-04｜從角色檔案返回角色陣容不再停頓
+
+從角色檔案返回陣容時，畫面會在轉場中途與結尾各停一下。效能追蹤顯示主執行緒並不忙，是立繪原圖（多為 4K、十幾 MB 的 PNG）在轉場縮放時被瀏覽器反覆重新解碼，每次約 70 ms，合成器等圖解完才能出下一幀；實測每次返回掉 5 幀、最長 83 ms。後端新增圖片顯示版 `/files/<id>?field=display`：長寬不超過 3840 × 2160 的 JPEG，第一次由原圖產生並存進 `runtime/cache/display/`，Studio 啟動時清掉已失效的檔案。角色陣容、角色檔案立繪欄、模糊底圖、右下三角形與轉場分身改讀顯示版，同樣操作實測不再掉幀；「選擇立繪顯示範圍」與檢視器仍讀原圖。新增 `display_images_test.go` 驗證轉檔、快取與清理。[角色管理](04-assets-and-refs/characters.md) · [資料表、磁碟與命名](01-architecture/storage.md) · [後端 API 一覽](02-interfaces/api.md)
+
 ## 2026-12-03｜外觀模式新增「自訂」，可自選背景與文字顏色；移除頁尾的首頁背景摘要
 
 原本只有白天與黑夜兩種固定配色。「外觀模式」新增「自訂」，白天、黑夜維持原本的一種配色；選自訂時可自選背景與前景（主要文字）顏色，卡片、浮起層、次要文字、小字、線條與格線都由這兩個顏色推算，次要文字與小字自動維持至少 6:1 與 4.5:1 的對比，前景與背景對比不足 4.5:1 時提醒。背景夠亮時以白天為基底、否則以黑夜為基底。啟動畫面也會用自訂的顏色。主色調原本的調色盤抽成共用的 `ColorPicker`，主色調、背景與前景共用。

@@ -190,6 +190,10 @@ func serveFile(w http.ResponseWriter, r *http.Request) {
 	if field == "" {
 		field = "path"
 	}
+	if field == "display" && (kind == "image" || kind == "reference") {
+		serveDisplayImage(w, r, r.PathValue("id"), d)
+		return
+	}
 	if !((kind == "image" || kind == "reference") && (field == "thumb" || field == "path") || kind == "snapshot" && (field == "path" || field == "archive") || kind == "job" && (field == "log" || field == "preview") || (kind == "model" || kind == "workflow") && field == "path") {
 		http.NotFound(w, r)
 		return
@@ -269,6 +273,7 @@ func main() {
 	}
 	go work(context.Background())
 	go retryImageCleanup()
+	go pruneDisplayCache()
 	go releaseIdleModels()
 	mux := http.NewServeMux()
 	registerArtworks(mux)
@@ -306,7 +311,10 @@ func main() {
 	mux.HandleFunc("POST /api/{op}", api)
 	mux.HandleFunc("GET /files/{id}", serveFile)
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, map[string]string{"service": "AICharacterStudio"})
+		// active：排隊或執行中的生成任務數；桌面外殼關閉前用它決定能不能馬上停止服務
+		var active int
+		_ = db.QueryRow("SELECT count(*) FROM records WHERE kind='job' AND status IN ('queued','running')").Scan(&active)
+		reply(w, map[string]any{"service": "AICharacterStudio", "active": active})
 	})
 	mux.HandleFunc("GET /events", catalogEvents)
 	// The desktop UI is the only interface; the bare address opens its lobby.

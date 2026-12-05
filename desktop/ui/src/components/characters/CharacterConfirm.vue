@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ConfirmationDialog from '../ConfirmationDialog.vue'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 
 defineProps<{
   title: string
@@ -24,7 +24,7 @@ const emit = defineEmits<{ cancel: []; confirm: [] }>()
     :danger="danger" confirm-class="chrc__go" @cancel="emit('cancel')" @confirm="emit('confirm')">
     <div class="chrc__head">
       <!-- 示意圖；串接後換成 <img> -->
-      <span v-if="art" class="chrc__art"><i :style="{ background: artwork(art.hue, art.art, 'cover') }" /></span>
+      <span v-if="art" class="chrc__art"><i :style="{ background: tileArt(art.hue, art.art, 'cover') }" /></span>
       <h3>{{ title }}</h3>
     </div>
     <p>{{ note }}</p>

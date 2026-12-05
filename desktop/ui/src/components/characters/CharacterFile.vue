@@ -14,8 +14,7 @@ import type { TestField } from '../../data/characterTest'
 import { APPEARANCE_KEYS, useCharactersStore, type AppearanceKey, type Character, type PortraitFocus } from '../../data/charactersStore'
 import CharacterLoraStack from './CharacterLoraStack.vue'
 import { text } from '../../i18n/sections/characters'
-import { artwork } from '../refs/art'
-import { isUnsaved, portraitEdge, portraitFit, SKEW_TAN, useCharacterStats, type JumpTarget, type Shape } from './shared'
+import { isUnsaved, portraitBack, portraitEdge, portraitFit, SKEW_TAN, useCharacterStats, type JumpTarget, type Shape } from './shared'
 
 const props = defineProps<{
   character: Character
@@ -469,7 +468,7 @@ onBeforeUnmount(() => {
   <div class="chrf" :class="{ 'is-wide': tab === 'test' }" :style="{ '--chrf-delay': riseDelay }">
     <section class="chrf__stage" :aria-label="t.file.viewer.portrait">
       <div ref="canvas" class="chrf__canvas">
-        <i class="chrf__back" :style="{ background: artwork(draft.hue, draft.art, 'cover') }" />
+        <i class="chrf__back" :style="{ background: portraitBack(draft) }" />
         <span class="chrf__shot"><i class="pfit" :style="portraitFit(draft)" /></span>
       </div>
       <i class="chrf__edge" aria-hidden="true" />

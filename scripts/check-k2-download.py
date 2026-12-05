@@ -175,6 +175,21 @@ def check(root):
                 assert civitai_cover.install(studio, result, bad_cover, version, result["page"]) == "unavailable"
                 fetch.assert_not_called()
             assert Path(result["path"]).is_file()
+            # 圖片 CDN 會 301 轉到 blobs-b2.civitai.com：civitai.com 子網域照跟，其他主機不跟
+            blob = "https://blobs-b2.civitai.com/file/fixture"
+            moved = lambda target: SimpleNamespace(status_code=301, headers={"Location": target})
+            with patch("requests.get", side_effect=[nullcontext(moved("https://example.invalid/x"))]) as fetch:
+                assert civitai_cover.install(studio, result, model, version, result["page"]) == "unavailable"
+                assert fetch.call_count == 1
+            with patch("requests.get", side_effect=[nullcontext(moved(blob)), nullcontext(image_response)]) as fetch:
+                assert civitai_cover.install(studio, result, model, version, result["page"]) == "saved"
+                assert [c.args[0] for c in fetch.call_args_list] == [image_url, blob]
+                assert all(c.kwargs["allow_redirects"] is False and "headers" not in c.kwargs for c in fetch.call_args_list)
+            with patch("requests.get", side_effect=[nullcontext(moved(blob))] * 5) as fetch:
+                with studio.db:
+                    studio.db.execute("update desktop_meta set data=json_remove(data,'$.cover') where kind='lora' and id=?", (installed_key,))
+                assert civitai_cover.install(studio, result, model, version, result["page"]) == "unavailable"
+                assert fetch.call_count == civitai_cover.MAX_REDIRECTS + 1
         assert (stored["base"], stored["author"], stored["triggers"], stored["organized"]) == (base, "test", ["fixture"], True)
         assert stored["sourceVersion"] == "v2" and "fixture-key" not in str(stored)
         assert not studio.db.execute("select 1 from downloaded_k2 where name=?", (installed_key,)).fetchone()

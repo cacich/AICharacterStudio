@@ -21,6 +21,8 @@ Checkout 'ArcAnima/ComfyUI-Anima-Ref-Adapter' 'f02d54dd34593b4d4ce27b38de2a99604
 $node = 'runtime/comfyui/custom_nodes/AnimaRef'
 if (!(Test-Path $node)) { Run git @('clone','--local','runtime/adapter-source',$node) }
 if ((git -C $node rev-parse HEAD) -ne 'f02d54dd34593b4d4ce27b38de2a996049aeac58') { throw 'Adapter revision mismatch' }
+# Krea 2 negative prompts at CFG 1 go through NAG (pure PyTorch, no extra dependencies)
+Checkout 'iljung1106/ComfyUI-Krea2-NAG' '0afb38dfc4ae4040d621ac5a46e1761b83fa2a43' 'runtime/comfyui/custom_nodes/ComfyUI-Krea2-NAG'
 $name = 'comfy-env'
 $source = 'comfyui'
 if ($Trainer) {

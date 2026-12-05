@@ -230,7 +230,7 @@ class CollaborationTests(unittest.TestCase):
         krea = json.loads(sent[0].splitlines()[-1])["capability"]
         self.assertFalse(krea["textOnly"])
         self.assertEqual(krea["modes"]["img2img"]["requires"], ["source image"])
-        self.assertEqual(krea["negativePrompt"], "used only when the second stage is on")
+        self.assertEqual(krea["negativePrompt"], "used")
         # without a model the request is unchanged: no capability, no extra rules
         _, plain = self.collaborate([{"kind":"answer","note":"ok"}], baseModel=None)
         self.assertNotIn("capability", json.loads(plain[0].splitlines()[-1]))

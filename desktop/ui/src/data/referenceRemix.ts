@@ -14,7 +14,7 @@ export function outputDraft(id: string): GenerateDraft | undefined {
   if (!p || !['anima', 'moss-heal', 'krea2-turbo', 'checkpoint'].includes(p.baseModel)) return
   return {
     outputId: id, source: image!.name, model: p.baseModel, baseModel: p.baseModel, checkpoint: p.checkpoint, clipSkip: p.clipSkip,
-    workflow: p.workflowLabel ?? '', workflowId: p.workflowId || null, refinement: p.refinement,
+    workflow: p.workflowLabel ?? '', workflowId: p.workflowId || null, refinement: p.refinement, negativeStrength: p.negativeStrength,
     loras: (p.loras ?? []).map((l: { name: string; strength?: number; clipStrength?: number; enabled?: boolean; extendWorkflow?: boolean }) =>
       ({ name: l.name, weight: l.strength ?? 1, clip: l.clipStrength ?? 1, enabled: l.enabled, extendWorkflow: l.extendWorkflow })),
     sampler: p.sampler, scheduler: p.scheduler || 'simple', steps: p.steps, cfg: p.cfg,

@@ -6,7 +6,7 @@ import { text as checkpointText } from '../../i18n/sections/checkpointModels'
 import { LORA_BASES, LORA_TYPES, useLorasStore, type Lora } from '../../data/lorasStore'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/generate'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 import { genUi, notify } from './genUi'
 
 const t = text
@@ -152,7 +152,7 @@ onMounted(async () => {
     <ul class="gdrawer__body glora__list gen-scroll">
       <li v-for="lora in list" :key="lora.id" :class="{ 'is-in': inStack(lora) }">
         <!-- 封面示意圖；串接後換成 <img> -->
-        <i class="glora__cover" :style="{ background: artwork(lora.hue, lora.seed, 'cover') }" />
+        <i class="glora__cover" :style="{ background: tileArt(lora.hue, lora.seed, 'cover') }" />
         <div class="glora__text">
           <strong>{{ lora.name }}</strong>
           <p>

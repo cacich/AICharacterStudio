@@ -9,7 +9,8 @@
     "reference_strength": { "range": [0, 3] },
     "denoise": { "range": [0, 1] },
     "poseDenoise": { "range": [0, 1] },
-    "clipSkip": { "range": [1, 12], "integer": true }
+    "clipSkip": { "range": [1, 12], "integer": true },
+    "negativeStrength": { "range": [0, 20] }
   },
   "refinementLimits": {
     "width": { "range": [128, 3072], "integer": true },
@@ -81,18 +82,18 @@
       }
     },
     "krea2-turbo": {
-      "negative": "refinement",
+      "negative": "always",
       "refinement": true,
       "promptStyle": {
         "form": "natural language",
         "language": "English",
         "order": "subject and medium first, then details, colours, lighting, composition or camera framing, and style (the order used by the official examples)",
         "prefix": "",
-        "negativeDefault": "",
+        "negativeDefault": "lowres, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, extra arms, extra legs, deformed hands, fused fingers, poorly drawn hands, malformed limbs, crossed eyes, distorted face, bad face",
         "rules": [
           "Long detailed natural-language prompts give the best results.",
           "Put quotes around words that should be rendered as text in the image.",
-          "Without the second stage the negative prompt is not used: describe what should be in the picture instead of what to avoid."
+          "The negative prompt is applied with Normalized Attention Guidance at CFG 1: keep the default list and add only short concrete terms for things this picture must avoid."
         ],
         "source": "https://github.com/krea-ai/krea-2/blob/main/docs/prompting.md"
       },

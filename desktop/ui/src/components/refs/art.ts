@@ -1,11 +1,18 @@
 import { live } from '../../data/workstation'
-import { photo } from '../../data/production'
+import { photo, smallPhoto } from '../../data/production'
 import type { RefArt } from '../../data/refsStore'
 
 /**
  * 示意圖：依色相與種子產生的抽象畫面，讓每張縮圖看起來不一樣。
  * 串接後把用到這個背景的 <i> 換成 <img> 即可。
  */
+/** 和 artwork() 相同，但實際圖片改用縮圖：給卡片、作品牆、頭像、選擇器這類小格子用。大圖檢視仍用 artwork()。 */
+export function tileArt(hue: number, seed: number, fit: 'contain' | 'cover' = 'contain') {
+  if (!live && seed >= 0) return artwork(hue, seed, fit)
+  const url = smallPhoto(seed)
+  return url ? 'center / ' + fit + ' no-repeat url(' + JSON.stringify(url) + ')' : 'var(--card)'
+}
+
 export function artwork(hue: number, seed: number, fit: 'contain' | 'cover' = 'contain') {
   // 負數 seed 是實際圖片的代號（預覽模式上傳的封面也是）
   if(live||seed<0){const url=photo(seed);return url?'center / '+fit+' no-repeat url('+JSON.stringify(url)+')':'var(--card)'}

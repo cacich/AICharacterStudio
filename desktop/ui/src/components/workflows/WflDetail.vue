@@ -9,7 +9,7 @@ import { apiJsonOf, useWorkflowsStore, type WfGroup, type WfShot, type WfVersion
 import { messages } from '../../i18n'
 import { text, type WfParamSection, type WfTab } from '../../i18n/sections/workflows'
 import NodeGraph from '../jobs/NodeGraph.vue'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 import WflConfirm from './WflConfirm.vue'
 import WflCover from './WflCover.vue'
 import WflLoraChoice from './WflLoraChoice.vue'
@@ -498,7 +498,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
           <div class="wfd__wall" data-image-gallery>
             <button data-image-zoom type="button" v-for="shot in shownOutputs" :key="shot.id" :style="{ '--ar': ratio(shot) }" :title="shot.file">
               <!-- 示意圖；串接後換成 img -->
-              <i :style="{ background: artwork(shot.hue, shot.seed) }" />
+              <i :style="{ background: tileArt(shot.hue, shot.seed) }" />
               <span class="shot-version" v-if="scopeAll">{{ versionLabel(shot.owner) }}</span>
             </button>
             <button v-if="outputs.length > shownOutputs.length" class="wfd__rest" type="button" :aria-label="t.works.showAll(outputs.length)" :title="t.works.showAll(outputs.length)" @click="expanded = true">
@@ -518,7 +518,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
           </header>
           <div class="wfd__wall" data-image-gallery>
             <button v-for="shot in section.shots" :key="shot.id" type="button" :style="{ '--ar': ratio(shot) }" :aria-label="shot.file" :title="shot.file" data-image-zoom>
-              <i :style="{ background: artwork(shot.hue, shot.seed) }" />
+              <i :style="{ background: tileArt(shot.hue, shot.seed) }" />
             </button>
           </div>
         </section>

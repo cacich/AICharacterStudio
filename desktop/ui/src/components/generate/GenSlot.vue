@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SlotImage } from '../../data/generateStore'
 import { text, type SlotName } from '../../i18n/sections/generate'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 
 defineProps<{
   name: SlotName
@@ -25,7 +25,7 @@ const t = text
     <div class="gslot__frame">
       <button class="gslot__card" type="button" :aria-label="`${t.slots.names[name]}：${image ? image.label : t.slots.pick}`" @click="emit('pick', $event.currentTarget as HTMLElement)">
         <!-- 圖鋪滿整個斜框，比例不合時裁掉上下或左右，不留空白 -->
-        <i v-if="image" class="gslot__img" :style="{ background: artwork(image.hue, image.seed, 'cover') }" />
+        <i v-if="image" class="gslot__img" :style="{ background: tileArt(image.hue, image.seed, 'cover') }" />
         <span v-else class="gslot__plus">
           <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3v14M3 10h14" /></svg>
         </span>

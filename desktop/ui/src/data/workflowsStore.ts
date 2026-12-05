@@ -49,7 +49,9 @@ export interface WfShot {
   id: string
   file: string
   originalUrl?: string
-  /** 示意圖的色相與變化種子 */
+  /** 詳情頁主視覺用的顯示版（長寬不超過 4K 的 JPEG）；原圖多是 4K PNG，轉場中解碼會掉格 */
+  displayUrl?: string
+  /** 示意圖的色相與變化種子；卡片封面與作品牆以 tileArt() 畫成縮圖 */
   hue: number
   seed: number
   width: number
@@ -672,6 +674,7 @@ function outputsOf(version: WfVersion): WfShot[] {
           id: image.id,
           file: image.file,
           originalUrl: live ? imageUrl(image.id) : undefined,
+          displayUrl: live ? imageUrl(image.id) + '?field=display' : undefined,
           hue: image.hue,
           seed: image.art,
           width: image.width,
@@ -693,6 +696,7 @@ function refShotsOf(fingerprint: string): WfShot[] {
       id: art.id,
       file: art.file,
       originalUrl: live ? externalUrl(art.id) : undefined,
+      displayUrl: live ? externalUrl(art.id, 'display') : undefined,
       hue: art.hue,
       seed: art.seed,
       width: art.width,

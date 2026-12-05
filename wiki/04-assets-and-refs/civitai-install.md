@@ -18,7 +18,7 @@ keywords: [參考資源, 安裝狀態, Civitai, API Key, LoRA 一覽]
 
 下載期間的進度、取消與完成後的自動更新見[下載進度與下載紀錄](download-tasks.md)。
 
-安裝完成後，工作站從模型首頁預設版本的展示圖依序取第一張靜態圖片。首頁版本缺少預覽清單時，改用此次下載版本的清單。原圖放在 `workspace/references/lora-covers/<imageId>.<ext>`，縮圖在 `workspace/references/thumbs/<imageId>.jpg`。相同內容共用圖片紀錄，已指定封面或明確選擇自動封面的 LoRA 保留原設定。取得圖片失敗時仍完成權重安裝並提示可自行指定封面。
+安裝完成後，工作站從模型首頁預設版本的展示圖依序取第一張靜態圖片。首頁版本缺少預覽清單時，改用此次下載版本的清單。原圖放在 `workspace/references/lora-covers/<imageId>.<ext>`，縮圖在 `workspace/references/thumbs/<imageId>.jpg`。相同內容共用圖片紀錄，已指定封面或明確選擇自動封面的 LoRA 保留原設定。展示圖網址在 `image.civitai.com`，Civitai 會把原圖轉址到 `blobs-b2.civitai.com` 等子網域；工作站逐次跟隨轉址（最多 3 次），每一跳都必須是 https 的 `civitai.com` 或其子網域，轉到其他主機就放棄，下載時不帶 Civitai 金鑰。取得圖片失敗時仍完成權重安裝並提示可自行指定封面。[civitai_cover.py](../../backend/civitai_cover.py)
 
 - 工作站核對所選版本、檔案身分、完整 SHA-256 及 safetensors 內容；同名同內容的檔案可以沿用，同名異檔會提示衝突。
 - [LoRA 一覽](../05-training/loras.md) 自動整理來源提供的名稱、版本、基底、作者、標籤、觸發詞、介紹與授權資訊。再下載時保留已編輯的資料。來源未提供的欄位可能留白。

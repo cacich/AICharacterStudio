@@ -51,6 +51,9 @@ def start():
             "--disable-all-custom-nodes",
             "--whitelist-custom-nodes",
             "AnimaRef",
+            "ComfyUI-KJNodes",
+            "ComfyUI_UltimateSDUpscale",
+            "ComfyUI-Krea2-NAG",
             "--extra-model-paths-config",
             str(ROOT / "configs/paths.yaml"),
         ]

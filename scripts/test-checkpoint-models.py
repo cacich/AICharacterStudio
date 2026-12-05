@@ -248,6 +248,30 @@ def backend_checks(root):
     assert chain[0]["inputs"]["clip"] == [api_key(api, nodes["CLIPSetLastLayer"]), 0]
     assert nodes["VAEDecode"]["inputs"]["vae"] == [api_key(api, nodes["VAELoader"]), 0]
     assert all(item in verified[-1] for item in helpers)
+    # Krea 2 negatives: at CFG 1 a NAG node patches the model and the sampler's negative is zeroed; other CFGs use plain CFG
+    api, nodes, chain = run(**dict(req, negative="bad hands", cfg=1, negativeStrength=6))
+    nag = nodes["Krea2NormalizedAttentionGuidance"]["inputs"]
+    assert nag["phi"] == 6 and nag["model"] == [api_key(api, chain[-1]), 0], nag
+    assert api[nag["nag_negative"][0]]["inputs"]["text"] == "bad hands"
+    assert nodes["KSampler"]["inputs"]["model"] == [api_key(api, nodes["Krea2NormalizedAttentionGuidance"]), 0]
+    assert api[nodes["KSampler"]["inputs"]["negative"][0]]["class_type"] == "ConditioningZeroOut"
+    api, nodes, _ = run(**dict(req, negative="bad hands", cfg=3))
+    assert "Krea2NormalizedAttentionGuidance" not in nodes
+    assert api[nodes["KSampler"]["inputs"]["negative"][0]]["inputs"]["text"] == "bad hands"
+    api, nodes, _ = run(**dict(req, cfg=1))
+    assert "Krea2NormalizedAttentionGuidance" not in nodes
+    import workflow
+    stage = dict(seed=1, width=1024, height=1024, steps=8, denoise=0.4)
+    for refinement in (None, stage):
+        api, _ = workflow.build(prompt="p", base_model="krea2-turbo", negative="bad hands", cfg=1, steps=8, sampler="euler",
+                                width=1024, height=1024, refinement=refinement)
+        samplers = [n["inputs"] for n in api.values() if n["class_type"] == "KSampler"]
+        nag_key = next(k for k, n in api.items() if n["class_type"] == "Krea2NormalizedAttentionGuidance")
+        assert len(samplers) == (2 if refinement else 1) and api[nag_key]["inputs"]["phi"] == workflow.NAG_SCALE
+        assert all(s["model"] == [nag_key, 0] and api[s["negative"][0]]["class_type"] == "ConditioningZeroOut" for s in samplers)
+    api, _ = workflow.build(prompt="p", base_model="krea2-turbo", negative="bad hands", cfg=1, nag_scale=0)
+    assert not any(n["class_type"] == "Krea2NormalizedAttentionGuidance" for n in api.values())
+    print("PASS Krea 2 negatives use NAG at CFG 1 (both stages), plain CFG otherwise, and nothing when empty or strength 0")
     for embedded in ({"text_encoders.qwen3vl_4b.transformer.fixture": [4]}, {"vae.decoder.fixture": [4]},
                      {"text_encoders.qwen3vl_4b.transformer.fixture": [4], "vae.decoder.fixture": [4]}):
         safetensors(weights, {**signature, **embedded})

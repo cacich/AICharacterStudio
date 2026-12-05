@@ -125,7 +125,7 @@ def check(item, capabilities, models, families=None):
                                              name=lora.get("name") or ""))
 
     limits = capabilities["limits"]
-    for field in ("steps", "cfg", "width", "height", "batch", "guidance", "reference_strength", "denoise"):
+    for field in ("steps", "cfg", "width", "height", "batch", "guidance", "reference_strength", "denoise", "negativeStrength"):
         _range(issues, item, field, limits[field], max_size)
     if _present(item.get("pose")):
         _range(issues, item, "poseDenoise", limits["poseDenoise"], max_size)
@@ -150,6 +150,7 @@ INPUT_NAMES = {"reference": "來源圖", "outfit": "服裝圖", "pose": "動作�
 FIELD_NAMES = {
     "steps": "步數", "cfg": "CFG", "width": "寬度", "height": "高度", "batch": "每批張數", "guidance": "參考引導強度",
     "reference_strength": "參考強度", "denoise": "重繪幅度", "poseDenoise": "動作重繪幅度", "clipSkip": "CLIP 跳過層數",
+    "negativeStrength": "負向強度",
     "lora.strength": "LoRA 強度", "lora.clipStrength": "LoRA 的 CLIP 強度",
     "refinement.width": "第二階段寬度", "refinement.height": "第二階段高度",
     "refinement.steps": "第二階段步數", "refinement.denoise": "第二階段重繪幅度",

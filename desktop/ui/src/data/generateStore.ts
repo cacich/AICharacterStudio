@@ -179,8 +179,10 @@ export interface RecipeLora {
 /** 每個模型各自記住的設定：切走再切回來還在 */
 export interface ModelSettings {
   mode: GenMode
-  /** Krea：啟用第二階段（才有負向提示詞） */
+  /** Krea：啟用第二階段精修 */
   stage2: boolean
+  /** Krea 2：CFG 1 時負向提示詞由 NAG 套用，這是推離負向的強度（NAG 的 phi）；沒有時用 NAG_STRENGTH */
+  negativeStrength?: number
   refinement?: GenerateDraft['refinement']
   steps: number
   cfg: number
@@ -940,7 +942,19 @@ function paramChanges(from: VersionParams, to: VersionParams): ParamChange[] {
   return out
 }
 
-const usesNegative = (recipe: Recipe) => recipe.model !== 'krea' || recipe.settings.krea.stage2
+const usesNegative = (recipe: Recipe) => {
+  const rule = capabilities.models[backendModel[recipe.model]].negative
+  return rule === 'always' || (rule === 'refinement' && recipe.settings[recipe.model].stage2)
+}
+/** NAG 預設強度，與 scripts/workflow.py 的 NAG_SCALE 相同 */
+export const NAG_STRENGTH = 4
+/** 內建 Krea 2 Turbo 或已下載的 Krea 2 家族檔案：CFG 1 時負向提示詞改由 NAG 套用 */
+export const usesNag = (recipe: Pick<Recipe, 'model' | 'settings'>) => recipe.model === 'krea' || modelFamilyOf(recipe) === 'krea2'
+/** 換到 Krea 2 時，負向框是空的就填入它的預設負向字串；已經寫了的不動 */
+function fillDefaultNegative(recipe: Recipe) {
+  if (!usesNag(recipe) || recipe.negative.trim()) return
+  recipe.negative = capabilities.models[backendModel.krea].promptStyle?.negativeDefault ?? ''
+}
 
 function addVersion(w: Session, author: string, positive: string[], negative: string[], params: VersionParams, note: string): PromptVersion {
   const version: PromptVersion = {
@@ -1200,6 +1214,7 @@ function draftItem(r: Recipe) {
     loras: s.loras.map((l) => ({ name: proposalFile(l), enabled: l.on, strength: l.weight, clipStrength: l.clip })),
   }
   if (r.model === 'krea' && s.stage2) item.refinement = refinementOf(s)
+  if (usesNag(r)) item.negativeStrength = s.negativeStrength ?? NAG_STRENGTH
   if (r.model === 'checkpoint') Object.assign(item, checkpointParams(r))
   for (const key of generationSlots(r)) if (r.images[key]) item[inputParam(key as InputSlot)] = true
   if (item.pose) item.poseDenoise = r.images.pose?.strength
@@ -1450,6 +1465,7 @@ async function queueImages(w:Session,count:number,source:'ai'|'manual',r=w.recip
    base.workflowId=plan.workflowId;base.planWorkflowHash=plan.graph?.sha256;base.frozenPlan=true
  }
  if(r.model==='krea'&&s.stage2)base.refinement=refinementOf(s)
+ if(usesNag(r))base.negativeStrength=s.negativeStrength??NAG_STRENGTH
  if(r.model==='checkpoint')Object.assign(base,checkpointParams(r))
  base.loras=s.loras.map(l=>({name:proposalFile(l),enabled:l.on,strength:l.weight,clipStrength:l.clip,...(l.extendWorkflow || l.fromCharacter ? {extendWorkflow: true} : {})}))
  for (const omitted of s.omittedDefaults ?? []) {
@@ -1853,6 +1869,7 @@ function setModel(model: ModelId, recipe: Recipe = ws.value.recipe) {
   if (model === 'checkpoint') ensureCheckpointSettings(recipe)
   recipe.model = model
   syncWorkflow(recipe)
+  fillDefaultNegative(recipe)
 }
 
 function setMode(mode: GenMode, recipe: Recipe = ws.value.recipe) {
@@ -1884,6 +1901,7 @@ function setWorkflow(label: string, recipe: Recipe = ws.value.recipe) {
     s.stage2 = target.stage2
     delete s.refinement
   }
+  fillDefaultNegative(recipe)
 }
 
 function addLora(name: string, weight: number, clip: number, model?: ModelId, recipe: Recipe = ws.value.recipe) {
@@ -2043,6 +2061,7 @@ function applyDraft(recipe: Recipe, draft: GenerateDraft): CarriedPart {
   s.mode = 'text'
   // 原圖的重繪幅度小於 1 時照樣帶進來（不切換生成方式），之後使用者自己切到圖生圖時沿用
   if (draft.baseModel ? draft.denoise >= 0 && draft.denoise <= 1 : draft.denoise > 0 && draft.denoise < 1) s.denoise = draft.denoise
+  if (draft.negativeStrength != null) s.negativeStrength = draft.negativeStrength
   if (model === 'krea') {
     s.refinement = draft.refinement && { ...draft.refinement }
     s.stage2 = draft.baseModel ? !!draft.refinement : (flowModes[draft.workflow]?.stage2 ?? /雙階段|双阶段|2 段採樣/.test(draft.workflow))
@@ -2359,6 +2378,7 @@ export function useGenerateStore() {
     },
     versionOf: (id: number | null) => versionOf(ws.value, id),
     usesNegative: computed(() => usesNegative(recipe.value)),
+    usesNag: computed(() => usesNag(recipe.value)),
     characterOf,
     assistantOf,
 

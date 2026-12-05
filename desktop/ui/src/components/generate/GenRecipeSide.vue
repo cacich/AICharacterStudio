@@ -5,7 +5,7 @@ import { diffTags, useGenerateStore, type PromptVersion } from '../../data/gener
 import { text } from '../../i18n/sections/generate'
 import { text as extraText } from '../../i18n/sections/generateExtra'
 import { text as characterText } from '../../i18n/sections/characters'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 import { genUi, notify } from './genUi'
 import { errorText, showError } from '../../data/errorDetails'
 import { messages } from '../../i18n'
@@ -155,7 +155,7 @@ const latestFailed = computed(() => rounds.value[0]?.images.filter(image =>
             <template v-for="(image, i) in round.images" :key="image.id">
               <button v-if="image.done" type="button" :class="image.verdict ? `is-${image.verdict}` : ''" :aria-label="`${t.round.zoom} ${t.round.title(round.no)} #${i + 1}`" @click="genUi.lightbox = image.id">
                 <!-- 示意圖；串接後換成 <img> -->
-                <i :style="{ background: artwork(image.hue, image.art) }" />
+                <i :style="{ background: tileArt(image.hue, image.art) }" />
               </button>
               <button v-else-if="image.failure" type="button" class="gside__failed" :aria-label="errorText.view + ' #' + (i + 1)" @click="showError(image.failure, t.round.title(round.no) + ' · #' + (i + 1))">!</button>
               <span v-else><GenProgress :image="image" thumbnail /></span>

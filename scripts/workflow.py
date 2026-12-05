@@ -15,6 +15,9 @@ NEGATIVE = "worst quality, low quality, blurry, jpeg artifacts, artist name"
 # 局部重繪：遮罩外擴與柔邊的像素數
 INPAINT_GROW = 6
 INPAINT_FEATHER = 12
+# Krea 2 負向提示詞的 NAG（ComfyUI-Krea2-NAG）：推離負向的強度預設值，其餘參數照套件預設
+NAG_SCALE = 4.0
+NAG_SETTINGS = {"tau": 2.5, "alpha": 0.25, "sigma_start": 1000.0, "sigma_end": 0.0}
 
 
 def _graph():
@@ -57,6 +60,27 @@ def _graph():
     return api, nodes, links, node
 
 
+def _krea_negative(node, x, model, model_slot, clip, clip_slot, pos, negative, cfg, nag_scale):
+    """Krea 2 的負向條件，回傳 (model, model_slot, neg)。
+
+    Turbo 蒸餾成 CFG 1，CFG 1 時 KSampler 不算負向分支，負向文字接上也沒作用：
+    改由 NAG 節點在注意力層把畫面推離負向文字，KSampler 的負向接歸零的條件。
+    CFG 不是 1 時照一般 CFG 使用負向文字；沒有負向文字、或 NAG 強度為 0 時負向歸零。
+    """
+    text = (negative or "").strip()
+    if text and abs(float(cfg) - 1) > 1e-6:
+        neg = node("CLIPTextEncode", (x, 520), {"text": text}, [("clip", clip, clip_slot, "CLIP")], ["CONDITIONING"])
+        return model, model_slot, neg
+    if text and float(nag_scale) > 0:
+        nag_text = node("CLIPTextEncode", (x, 1450), {"text": text},
+                        [("clip", clip, clip_slot, "CLIP")], ["CONDITIONING"])
+        model = node("Krea2NormalizedAttentionGuidance", (x, -330), {"phi": float(nag_scale), **NAG_SETTINGS},
+                     [("model", model, model_slot, "MODEL"), ("nag_negative", nag_text, 0, "CONDITIONING")], ["MODEL"])
+        model_slot = 0
+    neg = node("ConditioningZeroOut", (x, 520), {}, [("conditioning", pos, 0, "CONDITIONING")], ["CONDITIONING"])
+    return model, model_slot, neg
+
+
 def _canvas(nodes, links):
     return {
         "last_node_id": len(nodes),
@@ -97,6 +121,8 @@ def build(
     checkpoint=None,
     clip_skip=1,
     krea2_companions=None,
+    checkpoint_family=None,
+    nag_scale=NAG_SCALE,
 ):
     if base_model == "checkpoint":
         if outfit_image or pose_image or refinement:
@@ -105,6 +131,7 @@ def build(
             checkpoint=checkpoint, clip_skip=clip_skip, prompt=prompt, negative=negative, mode=mode, image=image,
             seed=seed, width=width, height=height, steps=steps, cfg=cfg, sampler=sampler, scheduler=scheduler,
             batch=batch, denoise=denoise, loras=loras, output=output, companions=krea2_companions or {},
+            krea2=checkpoint_family == "krea2", nag_scale=nag_scale,
         )
     api, nodes, links, node = _graph()
 
@@ -204,11 +231,8 @@ def build(
         [("clip", clip, clip_slot, "CLIP")],
         ["CONDITIONING"],
     )
-    if base_model == "krea2-turbo" and not (refinement and negative):
-        neg = node(
-            "ConditioningZeroOut", (x, 520), {},
-            [("conditioning", pos, 0, "CONDITIONING")], ["CONDITIONING"],
-        )
+    if base_model == "krea2-turbo":
+        model, _, neg = _krea_negative(node, x, model, 0, clip, clip_slot, pos, negative, cfg, nag_scale)
     else:
         neg = node(
             "CLIPTextEncode", (x, 520), {"text": negative},
@@ -323,7 +347,7 @@ def build(
 
 
 def _checkpoint_build(*, checkpoint, clip_skip, prompt, negative, mode, image, seed, width, height, steps, cfg,
-                      sampler, scheduler, batch, denoise, loras, output, companions):
+                      sampler, scheduler, batch, denoise, loras, output, companions, krea2=False, nag_scale=NAG_SCALE):
     """已下載的 checkpoint（SD 1.5、SDXL 等單檔模型）的通用節點圖，使用模型檔自帶的 VAE。
 
     CheckpointLoaderSimple → CLIPSetLastLayer（CLIP 跳過層數 2 以上才加）→ LoraLoader 串（模型與 CLIP）→
@@ -358,7 +382,11 @@ def _checkpoint_build(*, checkpoint, clip_skip, prompt, negative, mode, image, s
         clip, clip_slot, model_slot = model, 1, 0
     x = 370 * (1 + len(loras))
     pos = node("CLIPTextEncode", (x, 325), {"text": prompt}, [("clip", clip, clip_slot, "CLIP")], ["CONDITIONING"])
-    neg = node("CLIPTextEncode", (x, 520), {"text": negative}, [("clip", clip, clip_slot, "CLIP")], ["CONDITIONING"])
+    if krea2:
+        # Krea 2 家族的檔案：負向提示詞的處理和內建 Krea 2 Turbo 相同
+        model, model_slot, neg = _krea_negative(node, x, model, model_slot, clip, clip_slot, pos, negative, cfg, nag_scale)
+    else:
+        neg = node("CLIPTextEncode", (x, 520), {"text": negative}, [("clip", clip, clip_slot, "CLIP")], ["CONDITIONING"])
     source = grown = None
     if mode == "text":
         latent = node("EmptyLatentImage", (x, 730), {"width": width, "height": height, "batch_size": batch}, outputs=["LATENT"])

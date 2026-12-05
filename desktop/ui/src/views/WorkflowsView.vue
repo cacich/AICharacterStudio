@@ -35,7 +35,7 @@ function navigate(parts: string[], morphId?: string, back = false) {
 }
 
 /*
- * 詳情主視覺用原圖（可能是 4K PNG），第一次顯示要先解碼並上傳到 GPU。
+ * 詳情主視覺用顯示版（長寬不超過 4K 的 JPEG），第一次顯示仍要先解碼並上傳到 GPU。
  * 放在轉場中途做會掉格，所以指標移到卡片上或鍵盤聚焦時就先解碼，點開時最多再等一下。
  */
 const DECODE_WAIT = 250
@@ -43,7 +43,7 @@ const DECODE_KEEP = 12
 const decoding = new Map<string, { img: HTMLImageElement; done: Promise<void> }>()
 
 function predecode(item: WfGroup) {
-  const urls = coverOf(item).flatMap((shot) => (shot.originalUrl ? [shot.originalUrl] : []))
+  const urls = coverOf(item).flatMap((shot) => { const url = shot.displayUrl ?? shot.originalUrl; return url ? [url] : [] })
   return Promise.all(urls.map((url) => {
     let entry = decoding.get(url)
     if (entry) decoding.delete(url)

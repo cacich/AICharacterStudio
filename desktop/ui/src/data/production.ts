@@ -30,6 +30,16 @@ export function thumb(url:string) {
   return handles.get(url)!
 }
 export function photo(key:number) { return pictures.get(key) }
+/**
+ * 小格子用的圖：工作站圖片有縮圖（最大 400px）就改用縮圖，參考作品改用縮圖端點，其餘照原網址。
+ * 原圖多是 4K PNG，畫在一兩百像素的格子裡時，瀏覽器每張都要先解碼整張原圖（一張約 70ms），整頁會停格。
+ */
+export const smallPhoto = (key:number) => smallUrl(pictures.get(key))
+export function smallUrl(url?:string) {
+  const id = url && /^\/files\/([^/?]+)$/.exec(url)?.[1]
+  if (id) return row(decodeURIComponent(id))?.data.thumb ? url + '?field=thumb' : url
+  return url?.startsWith('/api/artworks/image?') ? url.replace('/api/artworks/image?', '/api/artworks/thumb?') : url
+}
 export const imageUrl=(id:string) => '/files/'+encodeURIComponent(id)
 export function jobPreviewUrl(id?: string) {
   const job = id ? row(id) : undefined

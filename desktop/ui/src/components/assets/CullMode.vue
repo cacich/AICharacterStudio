@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAssetsStore, type OutputBatch, type OutputImage, type OutputState } from '../../data/assetsStore'
 import { messages } from '../../i18n'
-import { artwork, mockPicture } from '../refs/art'
+import { artwork, mockPicture, tileArt } from '../refs/art'
 import { live } from '../../data/workstation'
 import OutputViewer, { type ViewerImage } from '../OutputViewer.vue'
 
@@ -160,7 +160,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
         :aria-current="i === index"
         @click="index = i"
       >
-        <i :style="{ background: artwork(item.image.hue, item.image.art) }" />
+        <i :style="{ background: tileArt(item.image.hue, item.image.art) }" />
       </button>
     </div>
     <OutputViewer v-if="viewingId" :images="viewerImages" :id="viewingId" @select="viewAt" @close="viewingId = ''" />

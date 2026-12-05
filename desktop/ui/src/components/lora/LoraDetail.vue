@@ -15,7 +15,7 @@ import { refreshCatalog, loraMetadata } from '../../data/catalog'
 import { useRefsStore } from '../../data/refsStore'
 import { messages } from '../../i18n'
 import { clock } from '../jobs/format'
-import { artwork } from '../refs/art'
+import { artwork, tileArt } from '../refs/art'
 import ConfirmationDialog from '../ConfirmationDialog.vue'
 
 const props = defineProps<{
@@ -606,7 +606,7 @@ function day(ms: number) {
             <div class="ld__shots" data-image-gallery>
               <figure v-for="sample in lora.samples" :key="sample.id" class="ld__sample" :class="{ 'is-cover': lora.cover === sample.id }" :style="{ '--ar': sample.width / sample.height }">
                 <button data-image-zoom type="button" class="ld__shotzoom" :aria-label="sample.prompt || lc.current">
-                  <i :style="{ background: artwork(sample.hue, sample.seed) }" />
+                  <i :style="{ background: tileArt(sample.hue, sample.seed) }" />
                 </button>
                 <span class="sample-strength">{{ sample.strength.toFixed(2) }}</span>
                 <b v-if="lora.cover === sample.id" class="ld__coverbadge">{{ lc.current }}</b>
@@ -622,7 +622,7 @@ function day(ms: number) {
             </header>
             <div class="ld__shots" data-image-gallery>
               <button v-for="art in usedIn.slice(0, 10)" :key="art.id" type="button" :style="{ '--ar': art.width / art.height }" :aria-label="art.file" :title="art.file" data-image-zoom>
-                <i :style="{ background: artwork(art.hue, art.seed) }" />
+                <i :style="{ background: tileArt(art.hue, art.seed) }" />
               </button>
             </div>
           </section>

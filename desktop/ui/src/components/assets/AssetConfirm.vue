@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { messages } from '../../i18n'
 import ConfirmationDialog from '../ConfirmationDialog.vue'
-import { artwork } from '../refs/art'
+import { tileArt } from '../refs/art'
 
 const props = defineProps<{
   /** 要刪除的圖片；favorite、include 用來提醒使用者裡面有重要的圖 */
@@ -23,7 +23,7 @@ const inDataset = computed(() => props.items.filter((item) => item.include).leng
     danger confirm-class="acf__go" @cancel="emit('cancel')" @confirm="emit('confirm')">
     <h3>{{ m.assets.confirm.title(items.length) }}</h3>
     <div class="acf__thumbs">
-      <i v-for="item in items.slice(0, MAX)" :key="item.id" :style="{ background: artwork(item.hue, item.art) }" />
+      <i v-for="item in items.slice(0, MAX)" :key="item.id" :style="{ background: tileArt(item.hue, item.art) }" />
       <b v-if="items.length > MAX">+{{ items.length - MAX }}</b>
     </div>
     <p>{{ m.assets.confirm.note }}</p>

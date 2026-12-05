@@ -9,7 +9,7 @@ import { useRefsStore } from '../../data/refsStore'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/generate'
 import { text as galleryText } from '../../i18n/sections/gallery'
-import { artwork } from '../refs/art'
+import { artwork, tileArt } from '../refs/art'
 import { flipEnter, flipLeave } from './flip'
 import { closePicker, genUi, pickerOriginRect, type PickTarget } from './genUi'
 
@@ -242,7 +242,7 @@ const onLeave = (el: Element, done: () => void) => flipLeave(el, done, FLIP, pic
                   @dblclick="confirm(item)"
                 >
                   <!-- 示意圖；串接後換成 <img> -->
-                  <i :style="{ background: artwork(item.hue, item.seed) }" />
+                  <i :style="{ background: tileArt(item.hue, item.seed) }" />
                   <em v-if="item.fresh">{{ item.label }}</em>
                 </button>
               </div>
