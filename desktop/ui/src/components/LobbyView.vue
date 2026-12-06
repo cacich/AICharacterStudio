@@ -13,6 +13,8 @@ const props = defineProps<{
   launchingId: string | null
   /** 轉場中、次級介面開啟或設定開啟時，大廳不回應操作 */
   locked: boolean
+  /** 大廳在畫面上（沒進功能頁、設定沒開）時幻燈片才換圖；只看背景與收起、展開轉場期間照常播放 */
+  slidesActive?: boolean
   preview?: boolean
   backgroundOnly?: boolean
 }>()
@@ -21,7 +23,7 @@ const emit = defineEmits<{ open: [id: string] }>()
 
 const m = messages
 const tint = ref('')
-if (!props.preview) useSlideTimer(() => !props.locked)
+if (!props.preview) useSlideTimer(() => !!props.slidesActive)
 const rail = ref<HTMLElement>()
 const dragging = ref(false)
 

@@ -492,8 +492,10 @@ def main():
         eye.click()
         expect(restore).to_be_focused()
         lobby = page.locator("#app > .shell .lobby")
-        for selector in (".lobby__bar", ".lobby__intro", ".rail", ".bg-photo__wash"):
+        for selector in (".lobby__bar", ".lobby__intro", ".rail"):
             expect(lobby.locator(selector)).to_be_hidden()
+        # 蓋層保留在畫面上供轉場淡入淡出，只看背景時以透明度 0 收起
+        expect(lobby.locator(".bg-photo__veil")).to_have_css("opacity", "0")
         expect(page.locator(".gear:visible")).to_have_count(0)
         previous = wallpaper.get_attribute("src")
         page.clock.fast_forward(11000)

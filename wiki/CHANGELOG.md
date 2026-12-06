@@ -8,6 +8,10 @@ keywords: [歷史, 變更紀錄, 更新]
 
 最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
 
+## 2026-12-06｜只看背景時幻燈片繼續換圖
+
+按眼睛進入「只看背景」後，幻燈片原本會停在當下那張，與「觀看期間繼續播放」的設計不符。原因是大廳把「介面收起」也算成鎖定，換圖計時器跟著停掉。現在 App 另外傳 `slidesActive` 給大廳，只在進出功能頁或開設定時暫停換圖，只看背景與其收起、展開轉場期間照常播放。[首頁背景測試](../scripts/test-desktop-lobby-background.py)改用蓋層透明度判斷收起，原本失敗的兩個斷言已通過，並從待確認事項移除。[首頁背景](02-interfaces/lobby-background.md) · [首頁只看背景與全螢幕](02-interfaces/lobby-presentation.md) · [建置與驗證腳本](06-operations/operations.md) · [已知問題與待確認事項](06-operations/issues.md)
+
 ## 2026-12-05｜關閉桌面版會一併停止本機服務
 
 過去關閉桌面版只存好分頁就結束，Studio 與 ComfyUI 留在背景；下次開啟時沿用舊的服務，改了後端程式也要另外執行 `Stop.cmd` 才會生效。現在關閉視窗（或關掉最後一個分頁）時，外殼存好分頁後依序停止 Studio 與 ComfyUI（和 `Stop.cmd` 相同）才結束。還有任務在排隊或執行時先詢問：選「是」隱藏視窗，等任務全部完成後自動停止並結束，等待期間系統匣圖示顯示剩餘任務數，點它可叫回工作室並取消關閉；選「否」回到工作室。`GET /api/status` 多回傳排隊與執行中的任務數 `active` 供外殼判斷。實測開啟後關閉，App 結束且 8189、8190 都已釋放；有任務時的等待流程尚未實測。[桌面設定、導覽與圖片檢視](02-interfaces/settings.md) · [第一次使用](06-operations/getting-started.md) · [後端 API 一覽](02-interfaces/api.md) · [整體架構與服務邊界](01-architecture/architecture.md) · [換機重建](06-operations/migration.md) · [已知問題與待確認事項](06-operations/issues.md)

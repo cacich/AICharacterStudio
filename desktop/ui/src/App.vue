@@ -474,6 +474,7 @@ onBeforeUnmount(() => {
       :background-only="backgroundOnly"
       :launching-id="launchingId"
       :locked="phase !== 'idle' || settingsOpen || interfaceAway"
+      :slides-active="phase === 'idle' && !settingsOpen"
       :inert="!!activeId || interfaceAway || undefined"
       @open="go"
     />
