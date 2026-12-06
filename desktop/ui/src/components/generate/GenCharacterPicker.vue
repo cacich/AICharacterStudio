@@ -132,7 +132,6 @@ const duration = computed(() => motionMs('slide'))
               <strong>{{ c.name }}</strong>
               <small>{{ c.game }}</small>
               <code>{{ c.trigger }}</code>
-              <span class="gchar__tags"><span v-for="tag in c.tags" :key="tag" class="chip">{{ tag }}</span></span>
             </span>
           </button>
           <p v-if="!list.length" class="gchar__empty">{{ t.characters.empty }}</p>
@@ -301,19 +300,6 @@ const duration = computed(() => motionMs('slide'))
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-3);
-}
-
-.gchar__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: auto;
-  padding-top: 6px;
-}
-
-.gchar__tags .chip {
-  padding: 0 6px;
-  font-size: 11px;
 }
 
 .gchar__empty {

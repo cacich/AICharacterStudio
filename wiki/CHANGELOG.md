@@ -8,6 +8,22 @@ keywords: [歷史, 變更紀錄, 更新]
 
 最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
 
+## 2026-12-06｜移除生成選角卡片內的標籤
+
+為避免多個外觀標籤超出卡片、遮到下一列角色，移除卡片內的標籤列。選角與換角仍可用上方的標籤篩選或搜尋。[圖片生成](03-generation/generation.md)
+
+## 2026-12-06｜圖片生成可直接選出場角色的造型
+
+為了在選角時完成換裝，生成設定與手動配方都在角色卡提供造型選單。每位角色的選擇各自存在配方，可繼續使用角色檔的預設。[圖片生成](03-generation/generation.md) · [角色造型](04-assets-and-refs/character-outfits.md) · [手動配方](03-generation/manual-recipe.md) · [對話方案](03-generation/collaborative-generation.md) · [跨功能流程](01-architecture/flows.md) · [資料表](01-architecture/storage.md) · [建置與驗證](06-operations/operations.md)
+
+## 2026-12-06｜在角色檔選造型並帶入提示詞
+
+為免換裝時逐段複製提示詞，同一個角色現在可管理多套造型，選好即可帶入新配方或試產。[角色造型](04-assets-and-refs/character-outfits.md) · [角色管理](04-assets-and-refs/characters.md) · [試產對照](04-assets-and-refs/character-test.md) · [圖片生成](03-generation/generation.md) · [手動配方](03-generation/manual-recipe.md) · [跨功能流程](01-architecture/flows.md) · [資料表](01-architecture/storage.md) · [API](02-interfaces/api.md) · [建置與驗證](06-operations/operations.md) · [總索引](README.md)
+
+## 2026-12-06｜新增提示詞寫法參考
+
+把參考作品中的動作、道具、鏡位、視線、裁切與留白整理成可選用的描述手法，供無字人物插畫查閱。不新增固定模板，也不改生成行為。[人物主導的構圖描述](07-prompt-writing/character-led-composition.md) · [參考資源與外部作品](04-assets-and-refs/references.md) · [總索引](README.md)
+
 ## 2026-12-06｜只看背景時幻燈片繼續換圖
 
 按眼睛進入「只看背景」後，幻燈片原本會停在當下那張，與「觀看期間繼續播放」的設計不符。原因是大廳把「介面收起」也算成鎖定，換圖計時器跟著停掉。現在 App 另外傳 `slidesActive` 給大廳，只在進出功能頁或開設定時暫停換圖，只看背景與其收起、展開轉場期間照常播放。[首頁背景測試](../scripts/test-desktop-lobby-background.py)改用蓋層透明度判斷收起，原本失敗的兩個斷言已通過，並從待確認事項移除。[首頁背景](02-interfaces/lobby-background.md) · [首頁只看背景與全螢幕](02-interfaces/lobby-presentation.md) · [建置與驗證腳本](06-operations/operations.md) · [已知問題與待確認事項](06-operations/issues.md)

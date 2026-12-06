@@ -7,6 +7,31 @@ import { reactive } from 'vue'
 export const APPEARANCE_KEYS = ['hair', 'eyes', 'face', 'body', 'outfit', 'items', 'mood', 'core', 'variable', 'pending'] as const
 export type AppearanceKey = (typeof APPEARANCE_KEYS)[number]
 
+export interface CharacterOutfit {
+  id: string
+  name: string
+  prompt: string
+}
+
+export type CastOutfits = Record<string, CharacterOutfit | null>
+
+export interface OutfitPresets {
+  selected: string
+  options: CharacterOutfit[]
+}
+
+export function selectedOutfit(presets?: OutfitPresets) {
+  return presets?.options.find(option => option.id === presets.selected)
+}
+
+export function castOutfit(character: Character, choices?: CastOutfits) {
+  return choices && Object.hasOwn(choices, character.id) ? choices[character.id] : selectedOutfit(character.outfitPresets) ?? null
+}
+
+export function characterPrompt(character: Character, choices?: CastOutfits) {
+  return [character.corePrompt, castOutfit(character, choices)?.prompt.trim()].filter(Boolean).join('\n')
+}
+
 export interface CharacterLora {
   enabled?: boolean
   name: string
@@ -29,6 +54,7 @@ export interface Character {
   tags: string[]
   /** 角色核心 Prompt 與 Negative Prompt */
   corePrompt: string
+  outfitPresets?: OutfitPresets
   negative: string
   appearance: Record<AppearanceKey, string>
   kreaLoras?: CharacterLora[]

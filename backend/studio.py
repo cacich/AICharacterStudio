@@ -136,6 +136,24 @@ def check_text(value, label):
     return value.strip()
 
 
+def validate_outfit_presets(presets):
+    if not isinstance(presets, dict) or not isinstance(presets.get("options"), list):
+        raise ValueError("角色造型清單格式錯誤")
+    ids = set()
+    for option in presets["options"]:
+        if not isinstance(option, dict):
+            raise ValueError("角色造型格式錯誤")
+        key = check_text(option.get("id"), "造型 ID")
+        check_text(option.get("name"), "造型名稱")
+        check_text(option.get("prompt"), "造型提示詞")
+        if key in ids or key != option["id"]:
+            raise ValueError("造型 ID 無效或重複")
+        ids.add(key)
+    selected = presets.get("selected")
+    if not isinstance(selected, str) or (selected and selected not in ids):
+        raise ValueError("找不到目前選擇的造型")
+
+
 def image_record(char, file, name, group, origin, more=None, *, kind="image"):
     with Image.open(file) as im:
         if (
@@ -638,6 +656,8 @@ def action(op, p, *, use_character_defaults=True):
         if db.execute("select id from records where kind='character' and lower(json_extract(data,'$.trigger'))=lower(?) and id!=?", (p["trigger"].strip(), key or "")).fetchone():
             raise ValueError("Trigger Word 已有其他角色使用")
         existing = current
+        if "outfitPresets" in p and ("outfitPresets" not in existing or p["outfitPresets"] != existing["outfitPresets"]):
+            validate_outfit_presets(p["outfitPresets"])
         if "generationLoras" in p and p["generationLoras"] != existing.get("generationLoras"):
             presets = p["generationLoras"]
             if not isinstance(presets, dict):

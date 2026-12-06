@@ -12,9 +12,11 @@ keywords: [手動配方, 提示詞模板, 批次變體, seed]
 
 桌面「功能大廳 → 圖片生成」的 `/desktop/#/generate`，在右上角選「手動配方」。提示詞區的「Prompt Builder」開啟編輯抽屜，變體面板位於同一畫面。
 
+在角色卡下方的「目前造型」可直接換裝。選到的服裝提示詞立即帶入手動配方，也會在按「套用角色核心」時讀取。[角色造型](../04-assets-and-refs/character-outfits.md)
+
 ## 使用流程
 
-1. 選模型、角色與採樣參數，再開 Prompt Builder。模型清單在三個內建模型下方列出「已下載的模型」，選了之後多一項「CLIP 跳過層數」，LoRA 挑選視窗可以只看相容的 LoRA。[已下載的模型與模型家族](checkpoint-models.md)可填寫 Quality、Identity、Appearance、Outfit、Expression、Action、Environment、Camera、Shot、Lighting、Style、Negative 十二欄。套用角色設定時，系統把角色核心與負向提示詞填入 Identity 和 Negative。換到 Krea 2（內建或已下載的 Krea 2 家族檔案）時，負向框若是空的會填入 Krea 2 的預設負向字串；CFG 為 1 時採樣參數多一項「負向強度」（預設 4），控制 NAG 推離負向內容的力道，0 表示不使用負向提示詞。[Krea 2 的負向提示詞](generation.md)
+1. 選模型、角色與採樣參數，再開 Prompt Builder。模型清單在三個內建模型下方列出「已下載的模型」，選了之後多一項「CLIP 跳過層數」，LoRA 挑選視窗可以只看相容的 LoRA。[已下載的模型與模型家族](checkpoint-models.md)可填寫 Quality、Identity、Appearance、Outfit、Expression、Action、Environment、Camera、Shot、Lighting、Style、Negative 十二欄。套用角色設定時，Identity 會帶入角色核心及[目前造型](../04-assets-and-refs/character-outfits.md)的提示詞，Negative 帶入角色負向提示詞。換到 Krea 2（內建或已下載的 Krea 2 家族檔案）時，負向框若是空的會填入 Krea 2 的預設負向字串；CFG 為 1 時採樣參數多一項「負向強度」（預設 4），控制 NAG 推離負向內容的力道，0 表示不使用負向提示詞。[Krea 2 的負向提示詞](generation.md)
 2. 可將目前各欄存成具名模板。載入模板時優先沿用編輯中的 Identity。按組合後，系統按欄位順序重寫主提示詞；只有 Negative 有內容時才更新負向提示詞。
 3. 在變體面板輸入各張要追加的文字與任務數，設定每批張數。送出時把每個變體接在主提示詞後，按「變體任務數 × 每批張數」展開，為每張建立一筆任務。
 4. 手動配方送到 `POST /api/desktop`（`op=queueRound`）後，依回傳的 job ID 建立本輪結果。可以從生成頁或任務監控查看每張進度。送出期間按鈕停用，連按只會排入一輪；送出失敗時左下角顯示原因，按鈕恢復可用。生成方式缺少必要的圖時不會送出，見[圖片生成](generation.md)的「生成方式需要的圖」。

@@ -56,6 +56,7 @@ export interface CharactersText {
     removeFav: string
     jumps: Record<'assets' | 'lora' | 'train', { label: string; go: string }>
     lora: { title: string; none: string; missing: string; strength: string; clip: string }
+    outfits: { title: string; selected: string; none: string; add: string; remove: string; name: string; prompt: string; required: string }
     sections: { basic: string; appearance: string; source: string }
     works: string
     emptyWorks: string
@@ -189,6 +190,7 @@ export const text = defineSection<CharactersText>({
       emptyWorks: '這個角色還沒有產出。',
       lora: { title: '生成時自動帶入的 LoRA', none: '不自動帶入', missing: '未安裝', strength: '模型強度', clip: 'CLIP 強度' },
       sections: { basic: '基本設定', appearance: '外觀細節', source: '版權與來源' },
+      outfits: { title: '角色造型', selected: '目前造型', none: '不指定造型', add: '新增造型', remove: '移除這個造型', name: '造型名稱', prompt: '造型提示詞', required: '請填寫造型名稱與提示詞' },
       filled: (n, total) => `已填 ${n} / ${total}`,
       fields: { game: '作品名稱', name: '角色名稱', trigger: 'LoRA Trigger Word', tags: '標籤', corePrompt: '角色核心 Prompt', negative: 'Negative Prompt' },
       required: '必填',
@@ -327,6 +329,7 @@ export const text = defineSection<CharactersText>({
       emptyWorks: '这个角色还没有产出。',
       lora: { title: '生成时自动带入的 LoRA', none: '不自动带入', missing: '未安装', strength: '模型强度', clip: 'CLIP 强度' },
       sections: { basic: '基本设定', appearance: '外观细节', source: '版权与来源' },
+      outfits: { title: '角色造型', selected: '当前造型', none: '不指定造型', add: '新增造型', remove: '移除这个造型', name: '造型名称', prompt: '造型提示词', required: '请填写造型名称与提示词' },
       filled: (n, total) => `已填 ${n} / ${total}`,
       fields: { game: '作品名称', name: '角色名称', trigger: 'LoRA Trigger Word', tags: '标签', corePrompt: '角色核心 Prompt', negative: 'Negative Prompt' },
       required: '必填',
@@ -465,6 +468,7 @@ export const text = defineSection<CharactersText>({
       emptyWorks: 'No images generated for this character yet.',
       lora: { title: 'Default generation LoRA', none: 'None', missing: 'Not installed', strength: 'Model strength', clip: 'CLIP strength' },
       sections: { basic: 'Basics', appearance: 'Appearance', source: 'Rights & sources' },
+      outfits: { title: 'Character outfits', selected: 'Selected outfit', none: 'No outfit preset', add: 'Add outfit', remove: 'Remove this outfit', name: 'Outfit name', prompt: 'Outfit prompt', required: 'Enter an outfit name and prompt' },
       filled: (n, total) => `${n} / ${total} filled`,
       fields: { game: 'Work title', name: 'Character name', trigger: 'LoRA Trigger Word', tags: 'Tags', corePrompt: 'Core prompt', negative: 'Negative prompt' },
       required: 'Required',
@@ -603,6 +607,7 @@ export const text = defineSection<CharactersText>({
       emptyWorks: 'このキャラクターの生成物はまだありません。',
       lora: { title: '生成時のデフォルト LoRA', none: '使用しない', missing: '未インストール', strength: 'モデル強度', clip: 'CLIP 強度' },
       sections: { basic: '基本設定', appearance: '外見の詳細', source: '権利と出典' },
+      outfits: { title: 'キャラクターの衣装', selected: '現在の衣装', none: '衣装を指定しない', add: '衣装を追加', remove: 'この衣装を削除', name: '衣装名', prompt: '衣装プロンプト', required: '衣装名とプロンプトを入力してください' },
       filled: (n, total) => `${n} / ${total} 入力済み`,
       fields: { game: '作品名', name: 'キャラクター名', trigger: 'LoRA Trigger Word', tags: 'タグ', corePrompt: 'コア Prompt', negative: 'Negative Prompt' },
       required: '必須',

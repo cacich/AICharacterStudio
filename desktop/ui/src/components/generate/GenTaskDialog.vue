@@ -14,6 +14,7 @@ import { text as roleText } from '../../i18n/sections/generationRoles'
 import type { Issue } from '../../shared/generationCheck'
 import { tileArt } from '../refs/art'
 import GenSelect from './GenSelect.vue'
+import GenCharacterOutfit from './GenCharacterOutfit.vue'
 import GenSlider from './GenSlider.vue'
 import GenSlot from './GenSlot.vue'
 import { flipEnter, flipLeave } from './flip'
@@ -189,6 +190,7 @@ function setCast(ids: string[]) {
   const unique = [...new Set(ids)]
   form.characterId = unique[0] ?? null
   form.castIds = unique.slice(1)
+  form.castOutfits = Object.fromEntries(Object.entries(form.castOutfits ?? {}).filter(([id]) => unique.includes(id)))
 }
 
 function addCharacter() {
@@ -454,6 +456,8 @@ const onLeave = (el: Element, done: () => void) => flipLeave(el, done, FLIP, tas
                         <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg>
                       </button>
                     </div>
+                    <GenCharacterOutfit :character="member.character" :choices="form.castOutfits"
+                      @choose="outfit => form.castOutfits = { ...form.castOutfits, [member.id]: outfit }" />
                   </div>
 
                   <button v-if="cast.length < MAX_CAST" class="gtask__add" type="button" @click="addCharacter">

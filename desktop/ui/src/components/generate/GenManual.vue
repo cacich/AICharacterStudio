@@ -22,6 +22,8 @@ import { text as checkText } from '../../i18n/sections/genManualChecks'
 import { artwork, tileArt } from '../refs/art'
 import { useCharactersStore } from '../../data/charactersStore'
 import GenBuilder from './GenBuilder.vue'
+import GenCharacterOutfit from './GenCharacterOutfit.vue'
+import { setRecipeCast } from '../../data/generateStore'
 import GenLoraPicker from './GenLoraPicker.vue'
 import GenSelect from './GenSelect.vue'
 import GenSlider from './GenSlider.vue'
@@ -46,10 +48,7 @@ const workflow = computed({ get: () => recipe.value.workflow, set: (value) => ge
 /** 出場角色：多人場景時彼此沒有主次，第一位只是資料上的排序 */
 const cast = computed(() => castOf(recipe.value).flatMap((id) => characters.find(id) ?? []))
 function setCast(ids: string[]) {
-  const unique = [...new Set(ids)]
-  recipe.value.characterId = unique[0] ?? null
-  if (unique.length > 1) recipe.value.castIds = unique.slice(1)
-  else delete recipe.value.castIds
+  setRecipeCast(recipe.value, ids)
 }
 const addMember = () => openCharacters(null, (id) => id && setCast([...castOf(recipe.value), id]))
 /** 點角色卡換人；在選擇面板按「不指定」等於移除 */
@@ -311,6 +310,7 @@ const drawerMs = computed(() => motionMs('slide'))
         <h3 class="gen-h">{{ t.brief.character }}</h3>
         <!-- 出場角色：多人場景時排成一列列，彼此沒有主次 -->
         <div v-for="(member, index) in cast" :key="member.id" class="gman__member">
+          <div class="gman__member-card">
           <button class="gman__char" type="button" :title="t.dialog.change" @click="changeMember(index)">
             <i :style="{ background: tileArt(member.hue, member.art, 'cover') }" />
             <span>
@@ -321,6 +321,9 @@ const drawerMs = computed(() => motionMs('slide'))
           <button v-if="cast.length > 1" class="gman__x" type="button" :aria-label="`${t.common.remove} ${member.name}`" :title="t.common.remove" @click="setCast(castOf(recipe).filter((_, i) => i !== index))">
             <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg>
           </button>
+          </div>
+          <GenCharacterOutfit :character="member" :choices="recipe.castOutfits"
+            @choose="outfit => setRecipeCast(recipe, castOf(recipe), { ...recipe.castOutfits, [member.id]: outfit })" />
         </div>
         <button v-if="!cast.length" class="gman__char is-empty" type="button" @click="addMember">
           <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 3v14M3 10h14" /></svg>
@@ -836,7 +839,7 @@ const drawerMs = computed(() => motionMs('slide'))
 }
 
 /* 出場角色：每位一列，可移除 */
-.gman__member {
+.gman__member-card {
   position: relative;
 }
 

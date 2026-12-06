@@ -56,6 +56,8 @@ Krea 2 的負向提示詞需要 [ComfyUI-Krea2-NAG](https://github.com/iljung110
 
 - [首頁背景測試](../../scripts/test-desktop-lobby-background.py) 使用獨立的 headless Edge 瀏覽器資料驗證選圖、重新載入、跨頁同步、試播、只看背景時繼續換圖及子頁暫停。版面測試涵蓋橫向與直向視窗，檢查設定目錄的鍵盤切換、按鈕兩端的點擊區與斜邊預覽輪廓。先在 `desktop/ui` 執行 `npm run build`，再以 `runtime\comfy-env\Scripts\python.exe scripts/test-desktop-lobby-background.py` 執行。材質測試核對舊設定相容、跨分頁更新及圖片與卡色的同步淡換。另以多色圖測試兩個開關的四種組合，從卡面截圖像素確認取色的可見效果。滑鼠拖曳兩支材質滑桿時檢查預覽與大廳的顏色和透明度，放開後核對跨分頁、重載與重設。懸停測試檢查切換目標及移出後所有卡片的不透明度。可將 `STUDIO_BACKGROUND_DIST` 設為 `Windows版/web` 以測試已發布的檔案。
 
+- [test-desktop-character-outfits.py](../../scripts/test-desktop-character-outfits.py) 使用隔離角色與 headless Edge 驗證舊角色新增造型、必填欄位、移除及復原、重新載入與換裝後帶入手動配方，也檢查生成視窗的取消、套用與多人造型。先建置桌面，再以工作站 Python 執行。
+
 - [test-desktop-game-name.py](../../scripts/test-desktop-game-name.py) 用模擬角色資料與 headless Edge 驗證「AI 填寫」的作品名稱欄位，涵蓋輸入新名稱、建議清單收合及滑鼠與鍵盤選取。先在 `desktop/ui` 執行 `npm run build`，再從專案根目錄以 `runtime\comfy-env\Scripts\python.exe scripts/test-desktop-game-name.py` 執行。
 - [test-catalog-sync.py](../../scripts/test-catalog-sync.py) 在暫存資料庫驗證桌面跨分頁同步、外部 SQLite 寫入反映到角色清單、刪除、對話改名，以及工作流、LoRA 與作品目錄更新與檔案替換。預設讀 `desktop/ui/dist`，`--packaged` 改用 `Windows版/web`；`--native` 以隔離桌面視窗驗證標題列按鈕、F11 往返與原生 WebView2 分頁。[跨頁驗收](catalog-sync.md)
 - [test-workflow-loras.py](../../scripts/test-workflow-loras.py) 不需資料庫，檢查 API 與 canvas 工作流移除 LoRA 後的接線、多 LoRA 節點的關閉與無法接回時的拒絕。[check-desktop.py](../../scripts/check-desktop.py) 另驗證 `workflowStripLoras` 存成新版本且原檔不變。

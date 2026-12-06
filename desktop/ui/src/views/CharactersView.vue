@@ -211,9 +211,14 @@ const removeNote = computed(() => {
 })
 
 /* ---------- 跨功能 ---------- */
-function jump(to: JumpTarget) {
+async function jump(to: JumpTarget) {
   const from = character.value
   if (!from) return
+  if (to === 'generate') {
+    try { await file.value?.saveSelectionForGeneration() }
+    catch (error) { fail(error); return }
+    if (character.value?.id !== from.id) return
+  }
   // 目的頁的返回鈕會回到這個角色
   const here = from.name || t.value.file.newTitle
   guard(() => {

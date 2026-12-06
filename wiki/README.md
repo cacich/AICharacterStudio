@@ -49,11 +49,16 @@ keywords: [索引, 導覽, 關鍵字]
 - [只放大不重畫](03-generation/upscale.md) — 用放大模型放大圖片，不重畫內容。
 - [交給 Gemini 精修](03-generation/gemini-handoff.md) — 複製圖片與提示詞給 Gemini 修圖再匯回。
 
+## 提示詞寫法參考
+
+- [人物主導的構圖描述](07-prompt-writing/character-led-composition.md) — 用動作、鏡位與留白設計無字插畫。
+
 ## 素材、角色與參考
 
 - [素材整理入口](04-assets-and-refs/assets.md) — 從素材整理進入產出、訓練素材與圖庫。
 - [我的產出與挑片](04-assets-and-refs/outputs.md) — 挑片、標記待刪除及回用生成參數。
 - [角色管理](04-assets-and-refs/characters.md) — 管理角色外觀、作品與預設權重。
+- [角色造型](04-assets-and-refs/character-outfits.md) — 在同一個角色檔選造型並帶入提示詞。
 - [角色陣容篩選](04-assets-and-refs/roster-filters.md) — 用作品、標籤、收藏、訓練資料與更新時間尋找角色。
 - [試產對照](04-assets-and-refs/character-test.md) — 試產三視角並請 AI 比對原作修正提示詞。
 - [參考資源與外部作品](04-assets-and-refs/references.md) — 從參考作品讀取配方並帶入對話。

@@ -17,7 +17,7 @@ import { usePersisted } from '../composables/usePersisted'
 import { text, type BuilderKey, type ReasonKey, type ReferencePreset, type TaskKind } from '../i18n/sections/generate'
 import { text as extraText } from '../i18n/sections/generateExtra'
 import { handoff, type GenerateDraft } from './handoff'
-import { characterLoraStack, useCharactersStore, type Character } from './charactersStore'
+import { castOutfit, characterLoraStack, characterPrompt, useCharactersStore, type CastOutfits, type Character } from './charactersStore'
 import { useLorasStore } from './lorasStore'
 import { useRefsStore } from './refsStore'
 import { artworkDraft, artworkImage, endReference, outputDraft } from './referenceRemix'
@@ -235,6 +235,7 @@ export interface Recipe {
   characterId: string | null
   /** 同場的其他角色（多人場景）；characterId 是主角，不重複列在這裡 */
   castIds?: string[]
+  castOutfits?: CastOutfits
   /** 「名稱 版本」 */
   workflowId?: string
   workflow: string
@@ -426,6 +427,7 @@ export interface SessionSetup {
   characterId: string | null
   /** 同場的其他角色；第一位（characterId）是主角 */
   castIds?: string[]
+  castOutfits?: CastOutfits
   workflow: string
   style: SlotImage | null
   pose: SlotImage | null
@@ -511,6 +513,68 @@ export interface Template {
 
 /* ---------- 狀態 ---------- */
 const characters = useCharactersStore()
+
+function generationCharacter(id: string | null, choices?: CastOutfits) {
+  const character = id ? characters.find(id) : null
+  if (!character) return null
+  const { outfitPresets, ...profile } = character
+  const outfit = castOutfit(character, choices)
+  return outfit ? { ...profile, corePrompt: characterPrompt(character, choices), appearance: { ...profile.appearance, outfit: outfit.prompt } } : profile
+}
+
+/** 只替換先前帶入的角色／造型文字；場景與其他角色的提示詞繼續沿用。 */
+function changeOutfitText(text: string, core: string, before: string, after: string, leaving: boolean) {
+  const block = (outfit: string) => [core, outfit].filter(Boolean).join('\n')
+  // Match complete prompt fields so a short trigger such as "red" cannot modify "redhead".
+  const indexOfField = (phrase: string) => {
+    let at = text.indexOf(phrase)
+    while (at >= 0) {
+      if (/(?:^|[,，\n])[^\S\n]*$/.test(text.slice(0, at)) && /^\s*(?:$|[,，\n])/.test(text.slice(at + phrase.length))) return at
+      at = text.indexOf(phrase, at + 1)
+    }
+    return -1
+  }
+  const replace = (at: number, old: string, value: string) =>
+    (text.slice(0, at) + value + text.slice(at + old.length)).trim()
+  if (before) {
+    const oldBlock = block(before)
+    const at = indexOfField(oldBlock)
+    if (at >= 0) return replace(at, oldBlock, leaving ? '' : block(after))
+    const outfitAt = indexOfField(before)
+    if (outfitAt >= 0) return replace(outfitAt, before, after)
+  }
+  if (!after || indexOfField(block(after)) >= 0) return text
+  const coreAt = core ? indexOfField(core) : -1
+  if (coreAt >= 0) return replace(coreAt, core, block(after))
+  return [text, block(after)].filter(Boolean).join('\n')
+}
+
+export function setRecipeCast(recipe: Recipe, ids: string[], choices = recipe.castOutfits) {
+  const previous = castOf(recipe)
+  const cast = [...new Set(ids)]
+  const snapshots: CastOutfits = {}
+  for (const id of new Set([...previous, ...cast])) {
+    const character = characters.find(id)
+    if (!character) continue
+    const before = previous.includes(id) ? castOutfit(character, recipe.castOutfits) : null
+    const leaving = !cast.includes(id)
+    const after = leaving ? null : castOutfit(character, choices)
+    if (!leaving && (after || character.outfitPresets?.options.length || choices?.[id] === null)) {
+      snapshots[id] = after ? { ...after } : null
+    }
+    const oldText = before?.prompt.trim() ?? ''
+    const newText = after?.prompt.trim() ?? ''
+    if (oldText === newText) continue
+    const update = (text: string) => changeOutfitText(text, character.corePrompt, oldText, newText, leaving)
+    recipe.positive = update(recipe.positive)
+    recipe.builder.identity = update(recipe.builder.identity)
+  }
+  recipe.characterId = cast[0] ?? null
+  if (cast.length > 1) recipe.castIds = cast.slice(1)
+  else delete recipe.castIds
+  if (Object.keys(snapshots).length) recipe.castOutfits = snapshots
+  else delete recipe.castOutfits
+}
 const refs = useRefsStore()
 const loras = useLorasStore()
 
@@ -811,7 +875,7 @@ function askAssistant(request: AssistantRequest, w: Session): AssistantReply {
 
     if (prev.characterId !== (request.character?.id ?? null)) {
       // 對話中途在設定裡換了角色：上一個角色的核心設定整組換掉
-      const old = prev.characterId ? characters.find(prev.characterId) : null
+      const old = generationCharacter(prev.characterId, w.recipe.castOutfits)
       const gone = new Set((old ? splitTags(old.corePrompt) : ['1girl', 'solo']).map((tag) => tag.toLowerCase()))
       const goneNeg = new Set(splitTags(old?.negative ?? '').map((tag) => tag.toLowerCase()))
       drop((tag) => gone.has(tag.toLowerCase()))
@@ -1554,8 +1618,8 @@ function pushUser(w: Session, message: string, options: SendOptions, recipe=w.re
 
   return {
     assistant: assistantOf(w),
-    character: characters.find(recipe.characterId ?? '') ?? null,
-    cast: castOf(recipe).slice(recipe.characterId ? 1 : 0).flatMap((id) => characters.find(id) ?? []),
+    character: generationCharacter(recipe.characterId, recipe.castOutfits),
+    cast: castOf(recipe).slice(recipe.characterId ? 1 : 0).flatMap((id) => generationCharacter(id, recipe.castOutfits) ?? []),
     workflow: recipe.workflow,
     model: modelDefOf(recipe),
     styleRef: recipe.images.style,
@@ -1664,8 +1728,8 @@ function send(w: Session, message: string, options: SendOptions = {}) {
          const characterId = recipe.characterId
          Object.assign(recipe, copyRecipe(prior.plan.recipe))
          if (characterId !== w.recipe.characterId) recipe.characterId=characterId
-         request.character=characters.find(recipe.characterId ?? '') ?? null
-         request.cast=castOf(recipe).slice(recipe.characterId ? 1 : 0).flatMap(id=>characters.find(id) ?? [])
+         request.character=generationCharacter(recipe.characterId, recipe.castOutfits)
+         request.cast=castOf(recipe).slice(recipe.characterId ? 1 : 0).flatMap(id=>generationCharacter(id, recipe.castOutfits) ?? [])
          request.styleRef=recipe.images.style
          request.poseRef=recipe.images.pose
          request.sourceRef=generationSlots(recipe).includes('source') ? recipe.images.source : null
@@ -1920,7 +1984,7 @@ const cloneImage = (image: SlotImage | null) => (image ? { ...image, tags: [...i
 /** 一場對話目前的設定（設定視窗用；圖是複本，改了要按套用才算數） */
 function setupOf(w: Session): SessionSetup {
   const images = w.recipe.images
-  return { kind: w.kind, characterId: w.recipe.characterId, castIds: castOf(w.recipe).slice(w.recipe.characterId ? 1 : 0), workflow: w.recipe.workflow, style: cloneImage(images.style), pose: cloneImage(images.pose), outfit: cloneImage(images.outfit), source: cloneImage(images.source), assistant: assistantOf(w).id }
+  return { kind: w.kind, characterId: w.recipe.characterId, castIds: castOf(w.recipe).slice(w.recipe.characterId ? 1 : 0), castOutfits: { ...w.recipe.castOutfits }, workflow: w.recipe.workflow, style: cloneImage(images.style), pose: cloneImage(images.pose), outfit: cloneImage(images.outfit), source: cloneImage(images.source), assistant: assistantOf(w).id }
 }
 
 /** 設定視窗裡選的用途：套用設定之後再設定用途，或像「局部重繪」一樣直接切到 Anima 局部重繪 */
@@ -1945,9 +2009,6 @@ function applySetup(w: Session, setup: SessionSetup) {
   const recipe = w.recipe
   // 主角空著但有其他角色時，第一位補上主角
   const cast = castOf({ characterId: setup.characterId, castIds: setup.castIds })
-  recipe.characterId = cast[0] ?? null
-  if (cast.length > 1) recipe.castIds = cast.slice(1)
-  else delete recipe.castIds
   const changedWorkflow = setup.workflowChosen || (setup.workflow && setup.workflow !== recipe.workflow)
   recipe.images.style = setup.style
   recipe.images.pose = setup.pose
@@ -1980,6 +2041,7 @@ function applySetup(w: Session, setup: SessionSetup) {
     recipe.editWorkflowOverride = true
     if (setup.kind === 'edit' && setup.source && recipe.settings[recipe.model].mode !== 'inpaint') recipe.settings[recipe.model].mode = 'img2img'
   }
+  setRecipeCast(recipe, cast, setup.castOutfits)
   w.kind = setup.kind
   w.assistant = setup.assistant
 }
@@ -2114,7 +2176,7 @@ function consumeHandoff() {
   if (handoff.generateCharacter) {
     const found = characters.find(handoff.generateCharacter)
     if (found) {
-      recipe.characterId = found.id
+      setRecipeCast(recipe, [found.id])
       parts.push({ kind: 'character', label: found.name })
     }
   }
@@ -2167,6 +2229,7 @@ function undoCarried() {
   const w = carried.target === DRAFT_ID ? state.draft : state.sessions.find((session) => session.id === carried.target)
   if (w) {
     const saved = JSON.parse(carried.before) as { recipe: Recipe; current: number | null }
+    if (!saved.recipe.castOutfits) delete w.recipe.castOutfits
     Object.assign(w.recipe, saved.recipe)
     w.current = saved.current
     if (w.id === DRAFT_ID) clearDraftCarry()

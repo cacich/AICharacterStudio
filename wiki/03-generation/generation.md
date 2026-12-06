@@ -14,7 +14,11 @@ keywords: [圖片生成, 圖生圖, 文生圖, 遮罩, 多人場景]
 
 桌面大廳 `/desktop/#/generate`。AI 協作與手動配方在同一頁切換。
 
+從角色檔按「用這個角色生成」時，已選的[角色造型](../04-assets-and-refs/character-outfits.md)會與核心 Prompt 一起帶進新配方。在「這次要做什麼 → 出場角色」可逐人改選「目前造型」，按「套用」帶入本次配方；取消會保留原配方。服裝圖欄位可另選視覺參考。
+
 ## 使用流程
+
+「選擇角色」的卡片顯示立繪、角色名稱、作品及 Trigger。外觀標籤集中在上方篩選列，也可以在搜尋框輸入標籤找角色。換角時使用同一個選擇器。
 
 各模型的預設步數、CFG、採樣器與尺寸上限取自共用模型設定。[生成模型設定](../../configs/generation-models.json) · [設定讀取](../../desktop/ui/src/shared/generationModels.ts)
 

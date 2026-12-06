@@ -243,7 +243,7 @@ function characters(){
   const id = portrait?.id ?? ''
   const portraitRatio = portrait?.data.width && portrait.data.height ? portrait.data.width / portrait.data.height : undefined
   const focus = d.portraitId === id && d.portraitFocus && Number.isFinite(d.portraitFocus.x) && Number.isFinite(d.portraitFocus.y) ? { x: d.portraitFocus.x, y: d.portraitFocus.y } : undefined
-  return {id:r.id,name:d.name,game:d.game,trigger:d.trigger,tags:tagList(d.tags),corePrompt:d.core||'',negative:d.negative||'',bodyPromptPosition:d.bodyPromptPosition,kreaLoras:characterLoraStack(d.generationLoras?.['krea2-turbo']),appearance:Object.fromEntries(Object.entries(appearanceMap).map(([k,v])=>[k,d[v]||''])) as any,source:d.source||'',hue:0,art:urlKey(id),portraitRatio,portraitFocus:focus,favorite:!!d.favorite,updatedAt:d.updatedAt||ms(r),...(d.desktopWork?{work:true}:{}),...(d.desktopMixed?{mixed:true}:{})}
+  return {id:r.id,name:d.name,game:d.game,trigger:d.trigger,tags:tagList(d.tags),corePrompt:d.core||'',outfitPresets:d.outfitPresets,negative:d.negative||'',bodyPromptPosition:d.bodyPromptPosition,kreaLoras:characterLoraStack(d.generationLoras?.['krea2-turbo']),appearance:Object.fromEntries(Object.entries(appearanceMap).map(([k,v])=>[k,d[v]||''])) as any,source:d.source||'',hue:0,art:urlKey(id),portraitRatio,portraitFocus:focus,favorite:!!d.favorite,updatedAt:d.updatedAt||ms(r),...(d.desktopWork?{work:true}:{}),...(d.desktopMixed?{mixed:true}:{})}
  })
  state.characters.push(...drafts)
  names.splice(0,names.length,...all.map(r=>r.data.name));counts.characters=all.length

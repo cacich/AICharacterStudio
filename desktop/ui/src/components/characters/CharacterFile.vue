@@ -11,7 +11,7 @@ import CharacterAutofill, { type CharacterProfile, type FillMode } from './Chara
 import CharacterTestTab from './CharacterTestTab.vue'
 import { text as testText } from '../../i18n/sections/charTest'
 import type { TestField } from '../../data/characterTest'
-import { APPEARANCE_KEYS, useCharactersStore, type AppearanceKey, type Character, type PortraitFocus } from '../../data/charactersStore'
+import { APPEARANCE_KEYS, selectedOutfit, useCharactersStore, type AppearanceKey, type Character, type PortraitFocus } from '../../data/charactersStore'
 import CharacterLoraStack from './CharacterLoraStack.vue'
 import { text } from '../../i18n/sections/characters'
 import { isUnsaved, portraitBack, portraitEdge, portraitFit, SKEW_TAN, useCharacterStats, type JumpTarget, type Shape } from './shared'
@@ -64,6 +64,10 @@ const snapshot = (c: Character) => ({
   trigger: c.trigger,
   tags: [...c.tags],
   corePrompt: c.corePrompt,
+  outfitPresets: {
+    selected: c.outfitPresets?.selected ?? '',
+    options: (c.outfitPresets?.options ?? []).map(option => ({ ...option })),
+  },
   negative: c.negative,
   kreaLoras: (c.kreaLoras ?? []).map(lora => ({ ...lora, enabled: lora.enabled !== false })),
   appearance: { ...c.appearance },
@@ -75,6 +79,25 @@ const snapshot = (c: Character) => ({
 })
 
 const draft = reactive(snapshot(props.character))
+const outfit = computed(() => selectedOutfit(draft.outfitPresets))
+const outfitChoices = computed(() => [
+  { value: '', label: t.value.file.outfits.none },
+  ...draft.outfitPresets.options.map(option => ({ value: option.id, label: option.name || t.value.file.outfits.name })),
+])
+const invalidOutfit = computed(() => draft.outfitPresets.options.find(option => !option.name.trim() || !option.prompt.trim()))
+function addOutfit() {
+  const id = crypto.randomUUID()
+  draft.outfitPresets.options.push({ id, name: '', prompt: '' })
+  draft.outfitPresets.selected = id
+  nextTick(() => panel.value?.querySelector<HTMLInputElement>('[data-field="outfitName"]')?.focus())
+}
+function removeOutfit() {
+  draft.outfitPresets.options = draft.outfitPresets.options.filter(option => option.id !== draft.outfitPresets.selected)
+  draft.outfitPresets.selected = ''
+}
+// 試產與比對都以目前草稿選到的造型作為服裝欄位。
+const testDraft = computed(() => outfit.value
+  ? { ...draft, appearance: { ...draft.appearance, outfit: outfit.value.prompt } } : draft)
 const dirty = computed(() => JSON.stringify(draft) !== JSON.stringify(snapshot(props.character)))
 const roleFields=fieldDraft()
 function rolePayload(form:ReturnType<typeof snapshot>) {
@@ -84,7 +107,7 @@ function rolePayload(form:ReturnType<typeof snapshot>) {
   else delete generationLoras['krea2-turbo']
   const shown=photo(form.art)?.split('/').pop()
   return {...details, generationLoras, game:form.game.trim(),name:form.name.trim(),trigger:form.trigger.trim(),
-    tags:form.tags,core:form.corePrompt,negative:form.negative,source:form.source,
+    tags:form.tags,core:form.corePrompt,negative:form.negative,source:form.source,outfitPresets:form.outfitPresets,
     portraitId:shown ? decodeURIComponent(shown) : row(props.character.id)?.data.portraitId,
     portraitFocus:form.portraitFocus}
 }
@@ -133,6 +156,14 @@ async function save() {
     await nextTick()
     return focusField(first)
   }
+  if (invalidOutfit.value) {
+    draft.outfitPresets.selected = invalidOutfit.value.id
+    tab.value = 'settings'
+    await nextTick()
+    panel.value?.querySelector<HTMLElement>(invalidOutfit.value.name.trim()
+      ? '[data-outfit-prompt] [contenteditable]' : '[data-field="outfitName"]')?.focus()
+    return
+  }
 
   const created = isNew.value
   const c = props.character
@@ -148,6 +179,7 @@ async function save() {
   c.trigger = draft.trigger.trim()
   c.tags = [...draft.tags]
   c.corePrompt = draft.corePrompt.trim()
+  c.outfitPresets = { selected: draft.outfitPresets.selected, options: draft.outfitPresets.options.map(option => ({ ...option })) }
   c.negative = draft.negative.trim()
   c.appearance = Object.fromEntries(APPEARANCE_KEYS.map((key) => [key, draft.appearance[key].trim()])) as Record<AppearanceKey, string>
   c.kreaLoras = draft.kreaLoras.map(lora => ({ ...lora }))
@@ -174,6 +206,7 @@ const saveState = computed(() => {
   const f = t.value.file
   if (tried.value && missing.value.length) return { kind: 'bad', text: f.save.missing(missing.value.map((key) => f.fields[key])) }
   if (tried.value && triggerTaken.value) return { kind: 'bad', text: f.save.triggerTaken }
+  if (tried.value && invalidOutfit.value) return { kind: 'bad', text: f.outfits.required }
   if (dirty.value) return { kind: 'dirty', text: f.save.dirty }
   return { kind: 'idle', text: isNew.value ? f.save.unsaved : f.save.updated(day(props.character.updatedAt)) }
 })
@@ -243,6 +276,7 @@ function applyTestFixes(changes: { field: TestField; value: string }[]) {
   for (const { field, value } of changes) {
     if (field === 'core') draft.corePrompt = value
     else if (field === 'negative') draft.negative = value
+    else if (field === 'outfit' && outfit.value) outfit.value.prompt = value
     else if ((APPEARANCE_KEYS as readonly string[]).includes(field)) draft.appearance[field as AppearanceKey] = value
   }
 }
@@ -395,7 +429,13 @@ function dismiss() {
   return true
 }
 
-defineExpose({ dirty, measure, dismiss })
+async function saveSelectionForGeneration() {
+  if (!dirty.value) return
+  const baseline = snapshot(props.character)
+  baseline.outfitPresets.selected = draft.outfitPresets.selected
+  if (JSON.stringify(baseline) === JSON.stringify(draft)) await save()
+}
+defineExpose({ dirty, measure, dismiss, saveSelectionForGeneration })
 
 function onKeydown(e: KeyboardEvent) {
   if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
@@ -550,7 +590,7 @@ onBeforeUnmount(() => {
         <CharacterWorks v-if="tab === 'works'" ref="works" :character="character" @portrait="setPortrait" @import="emit('jump','assets')" />
       </div>
       <div v-show="tab === 'test'" id="chr-area-test" class="chrf__scroll" role="tabpanel" aria-labelledby="chr-tab-test">
-        <CharacterTestTab v-if="testVisited && !isNew" :character="character" :draft="draft" @apply="applyTestFixes" @notify="emit('notify', $event)" />
+        <CharacterTestTab v-if="testVisited && !isNew" :character="character" :draft="testDraft" @apply="applyTestFixes" @notify="emit('notify', $event)" />
       </div>
       <div v-show="tab === 'settings'" id="chr-area-settings" class="chrf__scroll" role="tabpanel" aria-labelledby="chr-tab-settings">
         <!-- 基本設定 -->
@@ -606,6 +646,30 @@ onBeforeUnmount(() => {
               <span class="chrf__lbl">{{ t.file.fields.negative }}</span>
               <SlantText v-model="draft.negative" mono :rows="2" :maxlength="800" :aria-label="t.file.fields.negative" />
             </label>
+          </div>
+        </section>
+
+        <section class="chrf__sec">
+          <header class="chrf__h">
+            <h3>{{ t.file.outfits.title }}</h3>
+            <button type="button" class="btn" @click="addOutfit"><span>{{ t.file.outfits.add }}</span></button>
+          </header>
+          <div class="chrf__grid">
+            <div class="chrf__field">
+              <span class="chrf__lbl">{{ t.file.outfits.selected }}</span>
+              <UiSelect v-model="draft.outfitPresets.selected" :options="outfitChoices" :label="t.file.outfits.selected" />
+            </div>
+            <template v-if="outfit">
+              <label class="chrf__field">
+                <span class="chrf__lbl">{{ t.file.outfits.name }}</span>
+                <span class="chrf__box"><input v-model="outfit.name" data-field="outfitName" maxlength="60" /></span>
+              </label>
+              <label class="chrf__field is-wide" data-outfit-prompt>
+                <span class="chrf__lbl">{{ t.file.outfits.prompt }}</span>
+                <SlantText v-model="outfit.prompt" :aria-label="t.file.outfits.prompt" :maxlength="600" mono />
+              </label>
+              <div><button type="button" class="btn" @click="removeOutfit"><span>{{ t.file.outfits.remove }}</span></button></div>
+            </template>
           </div>
         </section>
 

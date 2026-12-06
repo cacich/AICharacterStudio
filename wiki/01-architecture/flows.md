@@ -19,6 +19,10 @@ keywords: [跨功能, 資料流, 交接, 刪除, 重現]
 
 角色的 Krea 2 預設組合與 Anima 訓練產物有各自的入口。要讓選角色時套用某個 Krea 2 權重，需在角色檔案明確保存對應設定；訓練結果的 `model.character` 表示歸屬，兩個欄位的用途不同。
 
+生成設定可在各角色卡改選造型，套用時把造型快照寫入配方，助手及手動提示詞共用此選擇。
+
+角色檔的「用這個角色生成」會把[所選造型](../04-assets-and-refs/character-outfits.md)與核心 Prompt 帶進新的配方。若只切換造型便直接跳轉，先儲存選擇，再開啟配方。
+
 ## 跨工作區跳轉與回到來源
 
 跨工作區的入口以 [subRoute.ts](../../desktop/ui/src/composables/subRoute.ts) 的 `travel(parts, label, from?)` 跳轉：記下來源網址與名稱（`label`），目的頁的返回鈕顯示「回到〈label〉」，按下由 `returnToOrigin()` 回到來源。`from` 預設是目前網址；原畫面已經沒有東西可回時可指定別處，例如訓練送出後到任務監控，返回鈕回 LoRA 一覽 `#/lora`。要帶過去的資料先寫進 [handoff.ts](../../desktop/ui/src/data/handoff.ts)，由目的頁讀取後清掉。

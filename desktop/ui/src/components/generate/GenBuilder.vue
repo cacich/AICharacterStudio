@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { characterPrompt } from '../../data/charactersStore'
 import { BUILDER_KEYS, joinTags, splitTags, useGenerateStore, type Template } from '../../data/generateStore'
 import { text } from '../../i18n/sections/generate'
 import { genUi, notify } from './genUi'
@@ -15,7 +16,7 @@ const TITLES = { quality: 'Quality', identity: 'Identity', appearance: 'Appearan
 function applyCore() {
   const character = gen.character.value
   if (!character) return notify(t.value.builder.needCharacter)
-  recipe.value.builder.identity = character.corePrompt
+  recipe.value.builder.identity = characterPrompt(character, recipe.value.castOutfits)
   recipe.value.builder.negative = character.negative
   notify(t.value.builder.coreApplied)
 }

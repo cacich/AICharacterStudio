@@ -30,7 +30,7 @@ Studio 的網址是 `http://127.0.0.1:8190`。Go 檢查 Host；帶 Origin 的請
 
 | 操作 | 主要輸入 | 作用／結果 |
 | --- | --- | --- |
-| `character` | `game`（作品名稱）、`name`、`trigger`，編輯時附 `id`，另可附外觀與 `generationLoras` | 建立／更新角色，回 ID。 |
+| `character` | `game`（作品名稱）、`name`、`trigger`，編輯時附 `id`，另可附外觀、`generationLoras` 與[造型設定 `outfitPresets`](../04-assets-and-refs/character-outfits.md) | 建立／更新角色，回 ID。 |
 | `import` | `character,name,bytes,source`；可附 `origin,parent,license,referenceType` | 驗證 Base64 圖片，建立角色圖或姿勢／服裝參考，回 ID。 |
 | `review` | `character,ids`、要改的審核欄位 | 更新一批圖片狀態、caption、評分、標記等，回受影響 ID。 |
 | `deleteImages` | `character,ids` | 清理圖片列及任務結果引用，回 `deleted,pendingFiles`。 |

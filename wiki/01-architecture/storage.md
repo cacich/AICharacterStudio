@@ -39,7 +39,7 @@ Civitai 安裝使用 `desktop_meta(kind=lora)` 保存來源資料、`sourceVersi
 
 | `kind` | 關聯與重要欄位 |
 | --- | --- |
-| `character` | 自己的 ID 作為擁有者；`game`（作品名稱）、`name`、`trigger`、外觀與 `generationLoras`。`desktopGeneral` 標記自由創作，`desktopWork` 標記作品格（多人場景產出的歸屬），跨作品的「多人構圖」格另加 `desktopMixed`。 |
+| `character` | 自己的 ID 作為擁有者；`game`（作品名稱）、`name`、`trigger`、外觀、`generationLoras` 與[造型清單及選擇 `outfitPresets`](../04-assets-and-refs/character-outfits.md)。`desktopGeneral` 標記自由創作，`desktopWork` 標記作品格（多人場景產出的歸屬），跨作品的「多人構圖」格另加 `desktopMixed`。 |
 | `image` | `character` 指向角色；`name,path,thumb,source,sha256,dhash,lineage`、caption／審核；生成圖另帶 `job,parameters,recipePath`。 |
 | `reference` | 全域的服裝、姿勢或對話附件；以自身 ID 引用，服裝／姿勢用來源類別及 SHA-256 去重。與外部作品索引分開。 |
 | `snapshot` | 指向 manifest／ZIP；保存 trigger、權重、圖片／驗證 ID 和摘要。 |
@@ -77,4 +77,4 @@ Civitai 安裝使用 `desktop_meta(kind=lora)` 保存來源資料、`sourceVersi
 
 參考作品沒有刪除操作，原圖由使用者在 `external_artworks/` 自行刪除、搬移或換檔。每次參考資源掃描（`references`）會刪掉不再對應任何現有作品（相對檔名、修改時間、大小）的縮圖快取，以及寫到一半、超過一小時的暫存檔；關鍵字搜尋只清索引列，縮圖留到下次掃描。
 
-生成對話保存在 `desktop_meta(kind=sessions)`，包含方案快照、需求摘要、輪次與待提交的內容。帶提交識別碼的成功排程在同一筆交易寫入 `desktop_meta(kind=roundReceipt)`，保存來源對話、請求摘要與任務 ID。刪除對話會移除對應的提交紀錄。見[對話方案、生成與成品檢視](../03-generation/collaborative-generation.md)。
+生成對話保存在 `desktop_meta(kind=sessions)`，包含方案快照、需求摘要、輪次與待提交的內容。配方的 `castOutfits` 依角色 ID 保存所選造型的 ID、名稱與提示詞，明確選擇不指定時保存 null。舊配方省略時沿用角色預設。帶提交識別碼的成功排程在同一筆交易寫入 `desktop_meta(kind=roundReceipt)`，保存來源對話、請求摘要與任務 ID。刪除對話會移除對應的提交紀錄。見[對話方案、生成與成品檢視](../03-generation/collaborative-generation.md)。
