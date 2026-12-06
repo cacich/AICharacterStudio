@@ -8,6 +8,10 @@ keywords: [歷史, 變更紀錄, 更新]
 
 最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
 
+## 2026-12-06｜匯入的 Krea 2 工作流也套用負向提示詞
+
+先前的 NAG 只接在內建 Krea 2 Turbo 配方與下載的 Krea 2 檔案。匯入的自訂工作流以 CFG 1 採樣、負向接 `ConditioningZeroOut`，配方雖然記了負向文字與強度，實際執行的節點圖沒有 NAG，負向完全沒有作用（此前用這些工作流生成的圖都是如此）。現在 worker 綁定工作流時，在補接的 LoRA 之後、CFG 1 的採樣器或 `BasicGuider` 前自動插入 NAG，同一模型來源的多段採樣共用一個；工作流本身已有 NAG 節點時只填入文字與強度；ComfyUI 缺少 NAG 節點時任務直接失敗。工作流檔案不修改，之後新匯入的 Krea 2 工作流也自動套用。現有 7 個 Krea 2 工作流都確認每個採樣器接上 NAG，並實際出圖驗證單階段與兩段採樣加放大。新增 `scripts/test-workflow-nag.py`。另修正生成頁 Krea 2 負向段落把模型表格截斷的排版。[圖片生成](03-generation/generation.md) · [工作流管理](03-generation/workflows.md) · [維運](06-operations/operations.md) · [原始碼地圖](01-architecture/source-map.md) · [已知問題與待確認事項](06-operations/issues.md)
+
 ## 2026-12-06｜移除生成選角卡片內的標籤
 
 為避免多個外觀標籤超出卡片、遮到下一列角色，移除卡片內的標籤列。選角與換角仍可用上方的標籤篩選或搜尋。[圖片生成](03-generation/generation.md)

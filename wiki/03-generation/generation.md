@@ -140,6 +140,7 @@ keywords: [圖片生成, 圖生圖, 文生圖, 遮罩, 多人場景]
 | Anima | `text`、`reference`、`img2img`、`inpaint`；非文字模式讀角色來源圖，姿勢槽只接受文字或參考圖模式。`inpaint` 以柔邊遮罩把重繪結果貼回原圖。 |
 | 放大（不重畫） | 由大圖的「放大 ×2／×4」排入，只接受角色的圖片，見[只放大不重畫](upscale.md)。 |
 | Krea 2 Turbo | 內建配方接受 `text`、`img2img`、K2 權重與可選第二階段精修。圖生圖由 Krea 2 的 VAE 編碼來源圖，重繪幅度控制第一階段。負向提示詞見下方「Krea 2 的負向提示詞」。 |
+| MOSS Image Heal | 內建配方接受 `text`。排程驗證會拒絕啟用的 LoRA。 |
 
 ### Krea 2 的負向提示詞
 
@@ -154,7 +155,15 @@ Krea 2 Turbo 蒸餾成 CFG 1，CFG 1 時 KSampler 不計算負向分支，負向
 負向強度是 NAG 的 `phi`，預設 4、範圍 0–20，其餘參數用套件預設（`tau` 2.5、`alpha` 0.25、全程套用）。手動配方在 CFG 1 時顯示「負向強度」滑桿，送出的參數是 `negativeStrength`。換到 Krea 2 時，負向框若是空的，會自動填入能力表裡 Krea 2 的預設負向字串（解剖、手部、臉部常見錯誤），每張圖需要時再自行追加；已經寫了內容的不會被覆蓋。
 
 實測（本機、1024²、8 步）：同一個種子下，負向「big wings」讓翅膀明顯縮小、「black hair, brown hair」讓髮色變淺；每張多花約 50% 時間（約 15 秒變約 23 秒）。
-| MOSS Image Heal | 內建配方接受 `text`。排程驗證會拒絕啟用的 LoRA。 |
+
+匯入的自訂工作流在執行時套用同一套做法，規則在 [desktop_workflow.py](../../backend/desktop_workflow.py) 的 `attach_nag()`，於 `bind()` 補接 LoRA 之後呼叫：
+
+- 只處理 Krea 2 工作流：配方底模是 Krea 2 Turbo，或節點圖有 `type` 為 `krea2` 的 `CLIPLoader`。配方沒有負向文字或負向強度為 0 時不動節點圖。
+- 找出 CFG 為 1 的採樣器（有 `model` 與 `latent_image` 輸入的節點）與 `BasicGuider`，在它們的模型輸入前插入 NAG。同一個模型來源的多個採樣階段共用一個 NAG，負向文字用正向那一路的 CLIP 另外編碼。採樣器原本的負向（多半是 `ConditioningZeroOut`）保持不變。CFG 不是 1 的工作流不插入，負向照一般 CFG 運作。
+- 工作流本身已經有 NAG 節點時不再插入，只把配方的負向文字與強度填進它。
+- ComfyUI 沒有載入 NAG 節點時，任務直接失敗並提示安裝，不會默默忽略負向。
+
+這些接線只存在該次任務的節點圖，匯入的 JSON 保留原樣，之後新匯入的 Krea 2 工作流也會自動套用。手動配方選用工作流時的「負向強度」滑桿同樣有效。
 
 ### 生成方式需要的圖
 

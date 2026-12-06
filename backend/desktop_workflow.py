@@ -3,6 +3,79 @@
 import copy
 from pathlib import PureWindowsPath
 
+# Krea 2 的負向提示詞：CFG 1 時由 ComfyUI-Krea2-NAG 的節點套用（與 scripts/workflow.py 相同的參數）
+NAG_NODES = ("Krea2NormalizedAttentionGuidance", "Krea2EditNormalizedAttentionGuidance")
+NAG_SCALE = 4.0
+NAG_SETTINGS = {"tau": 2.5, "alpha": 0.25, "sigma_start": 1000.0, "sigma_end": 0.0}
+
+
+def attach_nag(api, recipe, schema):
+    """讓匯入的 Krea 2 工作流也套用負向提示詞，回傳節點圖有沒有改動。
+
+    Krea 2 Turbo 以 CFG 1 採樣，採樣器不算負向分支，工作流裡的負向條件多半接 ConditioningZeroOut，
+    配方的負向文字填進去也沒作用。執行時在 CFG 1 的採樣器（或 Guider）前插入 NAG 節點，
+    負向文字另外用正向那一路的 CLIP 編碼後接到 nag_negative；同一個模型來源的多個採樣階段共用一個 NAG。
+    工作流本來就有 NAG 節點時不再插入，只把配方的負向文字與強度填進它。不改工作流檔案，之後匯入的工作流也一樣套用。
+    """
+    text = str(recipe.get("negative") or "").strip()
+    scale = float(recipe.get("nag_scale", NAG_SCALE))
+    krea = recipe.get("base_model") == "krea2-turbo" or any(
+        n["class_type"] == "CLIPLoader" and n["inputs"].get("type") == "krea2" for n in api.values())
+    if not text or not krea:
+        return False
+    existing = [n for n in api.values() if n["class_type"] in NAG_NODES]
+    if existing:
+        for node in existing:
+            node["inputs"]["phi"] = scale
+            source = node["inputs"].get("nag_negative")
+            encoder = api.get(str(source[0])) if isinstance(source, list) else None
+            if encoder and isinstance(encoder["inputs"].get("text"), str):
+                encoder["inputs"]["text"] = text
+        return True
+    if scale <= 0:
+        return False
+
+    def unity(value):
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value - 1) < 1e-6
+
+    consumers = [n["inputs"] for n in api.values() if isinstance(n["inputs"].get("model"), list)
+                 and ("latent_image" in n["inputs"] or n["class_type"].endswith("Guider"))
+                 and (n["class_type"] == "BasicGuider" or unity(n["inputs"].get("cfg")))]
+    if not consumers:
+        return False  # CFG 不是 1：一般 CFG 已經會用負向條件
+    if NAG_NODES[0] not in schema:
+        raise ValueError("Krea 2 的負向提示詞需要 ComfyUI-Krea2-NAG 節點，請安裝後重新啟動 ComfyUI。")
+    clip = None
+    for inputs in consumers:
+        link = inputs.get("positive") or inputs.get("conditioning")
+        seen = []
+        while isinstance(link, list) and str(link[0]) in api and str(link[0]) not in seen:
+            seen.append(str(link[0]))
+            node = api[str(link[0])]
+            if "TextEncode" in node["class_type"] and isinstance(node["inputs"].get("clip"), list):
+                clip = node["inputs"]["clip"]
+                break
+            link = next((v for k, v in node["inputs"].items()
+                         if k in ("conditioning", "conditioning_1", "positive") and isinstance(v, list)), None)
+        if clip:
+            break
+    if clip is None:
+        raise ValueError("Krea 2 工作流找不到正向提示詞的文字編碼器，無法套用負向提示詞。")
+    next_id = max((int(k) for k in api if k.isdecimal()), default=0) + 1
+    encoder = str(next_id)
+    api[encoder] = dict(class_type="CLIPTextEncode", inputs=dict(text=text, clip=clip))
+    next_id += 1
+    patched = {}
+    for inputs in consumers:
+        source = tuple(inputs["model"])
+        if source not in patched:
+            patched[source] = str(next_id)
+            api[str(next_id)] = dict(class_type=NAG_NODES[0], inputs=dict(
+                model=inputs["model"], nag_negative=[encoder, 0], phi=scale, **NAG_SETTINGS))
+            next_id += 1
+        inputs["model"] = [patched[source], 0]
+    return True
+
 
 def fresh_sampling_inputs(api, submission):
     """Scope latent-to-sampler cache entries to this job while sharing model loading."""
@@ -322,4 +395,7 @@ def bind(doc, recipe, schema, *, character_lora=None, additional_loras=()):
         f["image"] = img
     if not any(n["class_type"] == "SaveImage" for n in api.values()):
         raise ValueError("工作流需要 SaveImage 輸出節點")
+    # 在補接的 LoRA 之後才插入 NAG，模型串的順序和內建配方相同
+    if attach_nag(api, recipe, schema):
+        canvas = None
     return api, canvas
