@@ -489,7 +489,7 @@ const en: Messages = {
     },
     confirm: {
       title: (n) => (n === 1 ? 'Permanently delete 1 image?' : `Permanently delete ${n} images?`),
-      note: 'The files are removed from disk and cannot be recovered.',
+      note: 'This permanently deletes the image files. Completed generation and tagging jobs with no remaining images will also lose their history, recipes, and logs. This cannot be undone.',
       favorites: (n) => `${n} of them are favorites`,
       inDataset: (n) => `${n} of them are marked for the dataset`,
       cancel: 'Cancel',

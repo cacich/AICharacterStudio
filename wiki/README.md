@@ -86,4 +86,5 @@ keywords: [索引, 導覽, 關鍵字]
 - [任務監控、即時預覽與歷史](06-operations/jobs.md) — 查看任務進度、預覽與歷史重現。
 - [模型記憶體](06-operations/model-memory.md) — 查看與釋放 ComfyUI 佔用的模型記憶體。
 - [跨頁資料同步與驗收](06-operations/catalog-sync.md) — 查保留與刪除保護、各入口的同步時機與驗收方式。
+- [桌面效能與大量圖片驗證](06-operations/desktop-performance.md) — 量測大量圖片、任務歷史、模型校驗與載入。
 - [已知問題與待確認事項](06-operations/issues.md) — 查已知限制與仍待確認的行為。

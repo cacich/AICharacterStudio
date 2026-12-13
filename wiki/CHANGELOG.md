@@ -8,6 +8,36 @@ keywords: [歷史, 變更紀錄, 更新]
 
 最新的一筆放在最上方。每次工作記一筆，包含日期、使用者或維護者可觀察到的改變、原因，以及更新頁面的連結。功能現況請讀[總索引](README.md)。
 
+## 2026-12-13｜工作站後端更新與驗收
+
+工作站已套用支援任務摘要、排程喚醒與常駐程序調整的後端。為了避免更新時中斷下載，補上[單獨啟停 Studio 與驗收步驟](06-operations/operations.md)，並釐清[服務狀態 API](02-interfaces/api.md) 計入哪些任務，以及如何另查下載狀態。
+
+## 2026-12-13｜大量圖片換圖、歷史清理與模型載入
+
+圖片與任務增加後，載入整面卡片及反覆重建對話和歷史會拖慢換圖。圖庫、挑片列與歷史清單改成按可見範圍繪製，提前載入鄰近列的縮圖，快速切換時先顯示縮圖。標記支援版本核對、整批回報與失敗重試。失效立繪可重新指定，快照分頁仍檢查完整選取。啟動先取任務摘要，對話按文件同步。模型校驗與服務啟動並行，排程與完成事件可即時喚醒等待中的程序。
+
+永久刪圖同步清理相關歷史，避免空任務與檔案持續累積。同一批仍有作品時保留配方，最後一張刪除時才清掉已完成的任務、空結果與可確認歸屬的檔案。訓練快照、對話文字與其他作品保留。新增舊歷史盤點及隔離測試。
+
+- 架構與流程　[架構](01-architecture/architecture.md)、[跨功能資料流](01-architecture/flows.md)、[儲存](01-architecture/storage.md)、[原始碼導覽](01-architecture/source-map.md)
+- 桌面與介面　[API](02-interfaces/api.md)、[啟動與設定](02-interfaces/settings.md)、[完成通知](02-interfaces/notifications.md)、[大圖檢視](02-interfaces/image-zoom.md)、[背景選圖](02-interfaces/background-picker.md)
+- 生成　[圖片生成](03-generation/generation.md)、[手動配方](03-generation/manual-recipe.md)、[協作](03-generation/collaborative-generation.md)、[生成檢查](03-generation/generation-capabilities.md)、[已下載模型](03-generation/checkpoint-models.md)、[LoRA 提案](03-generation/lora-proposals.md)
+- 角色與素材　[角色管理](04-assets-and-refs/characters.md)、[試產對照](04-assets-and-refs/character-test.md)、[素材整理](04-assets-and-refs/assets.md)、[我的產出](04-assets-and-refs/outputs.md)、[參考資源](04-assets-and-refs/references.md)、[參考作品討論](04-assets-and-refs/reference-discussion.md)
+- 訓練　[訓練素材](05-training/training-assets.md)、[資料集快照](05-training/datasets.md)、[LoRA](05-training/loras.md)
+- 維護與驗證　[任務歷史](06-operations/jobs.md)、[跨頁同步](06-operations/catalog-sync.md)、[模型記憶體](06-operations/model-memory.md)、[桌面效能驗證](06-operations/desktop-performance.md)、[建置與操作](06-operations/operations.md)、[待確認事項](06-operations/issues.md)、[總索引](README.md)
+
+## 2026-12-13｜角色立繪固定寬度並左右循環，挑片納入已整理的產出
+
+為避免角色增加時立繪越來越窄，[角色陣容](04-assets-and-refs/characters.md)改為固定寬度，兩側顯示漸淡的相鄰立繪，滑鼠停在邊緣即可連續移動。循環沿用[篩選結果](04-assets-and-refs/roster-filters.md)，箭頭與[功能大廳](02-interfaces/lobby.md)共用。詳見[動態效果](02-interfaces/motion.md)與[原始碼導覽](01-architecture/source-map.md)。
+
+[我的產出與挑片](04-assets-and-refs/outputs.md)取消預設只挑未整理的限制，讓已保留的產出也能重新查看。挑片列依瀏覽位置載入縮圖，避免一次讀取整列。同步核對[縮圖與顯示版](01-architecture/storage.md)、[立繪設定待確認事項](06-operations/issues.md)與[桌面驗證腳本](06-operations/operations.md)。
+
+## 2026-12-12｜移除 NAG，Krea 2 在 CFG 1 時只用正向提示詞
+
+為避免預設負向詞改變構圖，以及舊配方再次啟用 NAG，移除安裝、啟動與生成接線，停用 ComfyUI 的相關節點。手動配方、AI 協作與角色試產同步調整。舊工作流在預覽、匯出與執行時略過這些節點，歷史版本與成品保持原樣。
+
+- 生成與操作更新涵蓋[圖片生成](03-generation/generation.md)、[模型能力表](03-generation/generation-capabilities.md)、[手動配方](03-generation/manual-recipe.md)、[已下載的模型](03-generation/checkpoint-models.md)、[工作流管理](03-generation/workflows.md)、[助手上下文](03-generation/assistant-context.md)、[試產對照](04-assets-and-refs/character-test.md)。
+- 服務與資料更新涵蓋[系統架構](01-architecture/architecture.md)、[原始碼索引](01-architecture/source-map.md)、[跨功能流程](01-architecture/flows.md)、[儲存結構](01-architecture/storage.md)、[API](02-interfaces/api.md)、[建置與驗證](06-operations/operations.md)、[待確認事項](06-operations/issues.md)。
+
 ## 2026-12-06｜匯入的 Krea 2 工作流也套用負向提示詞
 
 先前的 NAG 只接在內建 Krea 2 Turbo 配方與下載的 Krea 2 檔案。匯入的自訂工作流以 CFG 1 採樣、負向接 `ConditioningZeroOut`，配方雖然記了負向文字與強度，實際執行的節點圖沒有 NAG，負向完全沒有作用（此前用這些工作流生成的圖都是如此）。現在 worker 綁定工作流時，在補接的 LoRA 之後、CFG 1 的採樣器或 `BasicGuider` 前自動插入 NAG，同一模型來源的多段採樣共用一個；工作流本身已有 NAG 節點時只填入文字與強度；ComfyUI 缺少 NAG 節點時任務直接失敗。工作流檔案不修改，之後新匯入的 Krea 2 工作流也自動套用。現有 7 個 Krea 2 工作流都確認每個採樣器接上 NAG，並實際出圖驗證單階段與兩段採樣加放大。新增 `scripts/test-workflow-nag.py`。另修正生成頁 Krea 2 負向段落把模型表格截斷的排版。[圖片生成](03-generation/generation.md) · [工作流管理](03-generation/workflows.md) · [維運](06-operations/operations.md) · [原始碼地圖](01-architecture/source-map.md) · [已知問題與待確認事項](06-operations/issues.md)

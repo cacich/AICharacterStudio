@@ -16,10 +16,12 @@ keywords: [手動配方, 提示詞模板, 批次變體, seed]
 
 ## 使用流程
 
-1. 選模型、角色與採樣參數，再開 Prompt Builder。模型清單在三個內建模型下方列出「已下載的模型」，選了之後多一項「CLIP 跳過層數」，LoRA 挑選視窗可以只看相容的 LoRA。[已下載的模型與模型家族](checkpoint-models.md)可填寫 Quality、Identity、Appearance、Outfit、Expression、Action、Environment、Camera、Shot、Lighting、Style、Negative 十二欄。套用角色設定時，Identity 會帶入角色核心及[目前造型](../04-assets-and-refs/character-outfits.md)的提示詞，Negative 帶入角色負向提示詞。換到 Krea 2（內建或已下載的 Krea 2 家族檔案）時，負向框若是空的會填入 Krea 2 的預設負向字串；CFG 為 1 時採樣參數多一項「負向強度」（預設 4），控制 NAG 推離負向內容的力道，0 表示不使用負向提示詞。[Krea 2 的負向提示詞](generation.md)
-2. 可將目前各欄存成具名模板。載入模板時優先沿用編輯中的 Identity。按組合後，系統按欄位順序重寫主提示詞；只有 Negative 有內容時才更新負向提示詞。
+1. 選模型、角色與採樣參數，再開 Prompt Builder。模型清單在三個內建模型下方列出「已下載的模型」，選了之後多一項「CLIP 跳過層數」，LoRA 挑選視窗可以只看相容的 LoRA。詳見[已下載的模型與模型家族](checkpoint-models.md)。套用角色設定時，Identity 會帶入角色核心及[目前造型](../04-assets-and-refs/character-outfits.md)的提示詞。支援負向文字時，Negative 才會帶入角色負向詞。Krea 2 在 CFG 1 時隱藏負向欄，開啟第二階段也不會自動填詞。[Krea 2 的負向提示詞](generation.md)
+2. 可將目前各欄存成具名模板。載入模板時優先沿用編輯中的 Identity。按組合後，系統按欄位順序重寫主提示詞；只有 Negative 可用且有內容時才更新負向提示詞。
 3. 在變體面板輸入各張要追加的文字與任務數，設定每批張數。送出時把每個變體接在主提示詞後，按「變體任務數 × 每批張數」展開，為每張建立一筆任務。
 4. 手動配方送到 `POST /api/desktop`（`op=queueRound`）後，依回傳的 job ID 建立本輪結果。可以從生成頁或任務監控查看每張進度。送出期間按鈕停用，連按只會排入一輪；送出失敗時左下角顯示原因，按鈕恢復可用。生成方式缺少必要的圖時不會送出，見[圖片生成](generation.md)的「生成方式需要的圖」。
+
+從工作站圖庫挑選圖片時，[選圖器](../../desktop/ui/src/components/generate/GenImagePicker.vue)只繪製可見列和鄰近縮圖。切換來源和搜尋仍以完整清單篩選。
 
 生成方式的選項下方會列出這個方式需要的圖（例如「需要：來源圖」）。會送進採樣器的圖片格標「送進生成」，必要而還沒放的格子標「必要」並以提醒色框出。放了圖、但目前的生成方式用不到的格子，改列在「只給助手看的圖」；風格參考在 Anima 可以直接按「當來源圖（圖生圖）」或「當動作參考」拿來生成。
 
@@ -41,7 +43,7 @@ keywords: [手動配方, 提示詞模板, 批次變體, seed]
 
 ## 程式入口
 
-[手動配方畫面](../../desktop/ui/src/components/generate/GenManual.vue)、[提示詞編輯器](../../desktop/ui/src/components/generate/GenBuilder.vue)、[變體展開與送出](../../desktop/ui/src/data/generateStore.ts)、[模板同步](../../desktop/ui/src/data/catalog.ts)、[後端操作](../../backend/desktop_api.py)。
+[手動配方畫面](../../desktop/ui/src/components/generate/GenManual.vue)、[提示詞編輯器](../../desktop/ui/src/components/generate/GenBuilder.vue)、[配方轉換](../../desktop/ui/src/data/generationRecipe.ts)、[變體展開與送出](../../desktop/ui/src/data/generationQueue.ts)、[模板同步](../../desktop/ui/src/data/sessionSync.ts)、[後端操作](../../backend/desktop_api.py)。
 
 提示詞模板的變更會更新其他分頁的模板清單。已選工作流保留版本 ID，若該版本已移除，需重新選擇再排程。
 

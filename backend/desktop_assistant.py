@@ -217,7 +217,7 @@ INTENTS = ("free", "character", "edit", "reproduce", "on-image", "style", "pose"
 CAPABILITY_RULES = """capability describes the selected generation model: modes lists each generation mode with the images it requires and may use, ranges gives the limits for numeric params, lora and negativePrompt say whether those are used, promptStyle says how prompts for this model are written, and otherModels lists the alternatives. Stay inside it.
 When capability.family is present the model is a downloaded checkpoint of that family and variant: write for that family only (its promptStyle), never use the quality, score, aesthetic or year tags of another family, and only suggest LoRAs of the same family.
 Never choose a mode that capability.modes does not list. A text-only model cannot take any image input: carry composition, pose and outfit in words. To do that, split the source prompt into style and quality, subject, outfit, action, scene, camera and light; keep the layers the user wants kept and rewrite the others; then add the composition you can see in the reference image (subject placement, view height, shot size), because source prompts rarely state it.
-Write both prompts the way capability.promptStyle describes (form, order, prefix, rules); start from its negativeDefault when the negative prompt is used. When the source prompt was written for another model, convert it rather than copying it: drop that model's quality tags, weights and LoRA trigger words and describe their visible effect in words. Keep the trigger words of LoRAs that remain enabled exactly as given. When capability.negativePrompt says it is not used, do not depend on it and state exclusions positively.
+Write both prompts the way capability.promptStyle describes (form, order, prefix, rules); start from its negativeDefault when the negative prompt is used. When the source prompt was written for another model, convert it rather than copying it: drop that model's quality tags, weights and LoRA trigger words and describe their visible effect in words. Keep the trigger words of LoRAs that remain enabled exactly as given. When capability.negativePrompt is not used, return an empty negative string and state exclusions positively.
 purpose is what the user chose: intent, the mode and denoise the recipe already has, and fidelity (pixel: the source image carries the composition; skeleton: a pose reference carries it; approx: only words). Keep purpose.mode unless the user asks for something that needs another mode. generationInputs lists the images that are sampler inputs; every other attached image is only for you to look at.
 To use an attached image as the sampler source return inputs:{"source":"<its label from imageOrder>"} together with a mode that requires a source image. A mode whose required image you do not provide falls back to text to image. params may also set denoise and referenceStrength inside capability.ranges; a lower denoise keeps more of the source image. When the user asks for a result closer to or further from the source, adjust denoise accordingly and say so in note.
 If purpose.intent is missing, return intent as one of free, character, edit, on-image, style, pose for what the user asked: on-image when only the subject or light changes and composition, background and scene stay; style when the background, scene or composition should change too."""
@@ -232,7 +232,7 @@ def generation_facts(context, s):
     cap, profile = capabilities["models"].get(model), profiles.get(model)
     if not cap or not profile:
         return None
-    family = None
+    family = family_id = None
     if model == "checkpoint":
         # 已下載的 checkpoint：能力表是通用的，提示詞寫法、尺寸上限依檔案的家族與變體（configs/model-families.json）
         from model_families import checkpoint_settings, label, prompt_style, variant_label
@@ -241,8 +241,10 @@ def generation_facts(context, s):
             name, family, variant = info["name"], info["family"], info["variant"]
         except (ValueError, OSError, AttributeError):
             name, family, variant = str(context.get("checkpoint") or profile["label"]), "unknown", None
+        family_id = family
         settings = checkpoint_settings(root, family, variant)
-        cap = dict(cap, promptStyle=prompt_style(root, family, variant))
+        style = capabilities["models"]["krea2-turbo"]["promptStyle"] if family == "krea2" else prompt_style(root, family, variant)
+        cap = dict(cap, promptStyle=style)
         profile = dict(profile, label=f"{name} ({variant_label(root, family, variant)})", maxSize=settings["maxSize"])
         family = {"family": label(root, family), "variant": variant_label(root, family, variant),
                   "note": "LoRAs load only when their family matches this family (unknown families are allowed)."}
@@ -252,6 +254,10 @@ def generation_facts(context, s):
         names = {key: image[key] or (mode.get("source", "source") + " image") for key in mode["inputs"]}
         modes[name] = {"requires": [names[k] for k, need in mode["inputs"].items() if need == "required"],
                        "mayUse": [names[k] for k, need in mode["inputs"].items() if need == "optional"]}
+    from generation_check import uses_negative
+    current = context.get("current")
+    default_cfg = settings["cfg"] if family_id else profile["cfg"]
+    cfg = current.get("cfg", default_cfg) if isinstance(current, dict) else default_cfg
     limits = capabilities["limits"]
     size = [limits["width"]["range"][0], profile["maxSize"]]
     return {
@@ -259,7 +265,7 @@ def generation_facts(context, s):
         "ranges": {"steps": limits["steps"]["range"], "cfg": limits["cfg"]["range"], "width": size, "height": size,
                    "denoise": limits["denoise"]["range"], "referenceStrength": limits["reference_strength"]["range"]},
         "lora": bool(cap["lora"]),
-        "negativePrompt": "used" if cap["negative"] == "always" else "used only when the second stage is on",
+        "negativePrompt": "used" if uses_negative(capabilities, model, family_id, cfg) else "not used",
         "promptStyle": cap.get("promptStyle"),
         "otherModels": {profiles[key]["label"]: list(other["modes"]) for key, other in capabilities["models"].items()
                         if key != model and key in profiles and key != "checkpoint"},
@@ -480,6 +486,8 @@ def invoke(p, s):
         keys = ("preserved", "changed", "expanded")
         complete = isinstance(direction, dict) and all(isinstance(direction.get(k), str) and direction[k].strip() for k in keys)
         reply = dict(reply, direction={k: direction[k].strip() for k in keys} if complete else None)
+    if facts and facts["negativePrompt"] == "not used":
+        reply["negative"] = ""
     return dict(builtin=builtin, workflowId=workflow_id, useStyleAsSource=reply.get("useStyleAsSource") is True, kind="plan", positive=reply["positive"], negative=str(reply.get("negative", "")),
                 note=str(reply.get("note", "")), params=reply.get("params") or {},
                 graph=context.get("selectedGraph"), direction=reply.get("direction"), brief=str(reply.get("brief") or "")[:2000],
@@ -554,7 +562,7 @@ CHARACTER_COMPARE = """You check whether test renders of a character match its r
 score: an integer from 0 to 100 for how closely the renders match the references in identity.
 summary: two or three sentences in the description language naming what already matches and the most important differences.
 issues: up to eight objects {field, problem, change, suggestion, concerns}. field is one of core, negative, hair, eyes, face, body, outfit, items. problem is one short sentence in the description language describing the visible mismatch. change is a short phrase in the description language saying what the suggestion changes in that field (for example "add visible left eye, shorten the forelock"). suggestion is the complete replacement text for that field that would fix the mismatch while keeping its correct details: English comma-separated diffusion tags for core and negative; for the other fields keep the language already used in that field, or the description language when it is empty. concerns lists the zero-based indexes of the user concerns this issue fixes, or is empty. Only list fields that need a change.
-Only core, negative, body, outfit and items feed the test render prompt; hair, eyes and face are reference descriptions that do not change renders. So fix every visible identity mismatch through core (or negative, outfit, items, body), and change hair, eyes or face only when that description itself is wrong.
+Only core, body, outfit and items feed the test render prompt. The test ignores negative, hair, eyes and face. Do not suggest changes to negative. Fix every visible identity mismatch through core (or outfit, items, body), and change hair, eyes or face only when that description itself is wrong.
 userConcerns lists points the user thinks look wrong in the renders; it may be empty. Check each one against the images yourself instead of assuming it is right. concerns: one object per user concern, in the same order, {verdict, finding}. verdict is confirmed when the renders visibly differ from the references in that way, partly when only some renders or only part of the point differ, and rejected when the renders already match the references there or the point cannot be seen. finding explains in the description language what you saw. Every confirmed or partly confirmed concern must be fixed by at least one issue.
 Do not invoke tools or modify files."""
 

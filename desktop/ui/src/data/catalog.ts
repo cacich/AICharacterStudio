@@ -5,18 +5,21 @@ import {generationModelLabel, type ModelKey} from '../shared/generationModels'
 import { CHECKPOINT_BASE, compatible } from '../shared/modelFamilies'
 import { monitorCatalog, onCatalogChange } from '../shared/catalogSync'
 import { isConnectionError, markFailure, markOnline, onRetryConnection } from './connection'
-import { nextTick, reactive, watch } from 'vue'
-import { read, act, counts, StudioRequestError, type RecordRow } from './workstation'
-import { rows, recordsOf, row, names, metadata, imageUrl, externalUrl, setArtworkVersions, desk, fail, thumb, toGraph, sourceCode, statusCode, appearanceMap } from './production'
+import { markRaw, nextTick, reactive, watch } from 'vue'
+import { read, act, counts, type RecordRow } from './workstation'
+import { rows, recordsOf, row, names, imageUrl, forgetImage, externalUrl, setArtworkVersions, desk, fail, thumb, toGraph, sourceCode, statusCode, appearanceMap } from './production'
 import { characterLoraStack, useCharactersStore } from './charactersStore'
-import { useAssetsStore, type TrainAsset, type OutputBatch } from './assetsStore'
+import { outputMarks, useAssetsStore, type TrainAsset, type OutputBatch } from './assetsStore'
 import { useDatasetsStore } from './datasetsStore'
 import { useLorasStore } from './lorasStore'
 import { useRefsStore, type RefWorkflow } from './refsStore'
 import { useWorkflowsStore } from './workflowsStore'
 import { useJobsStore,HARDWARE,type Job } from './jobsStore'
 import type { JobGraph } from './jobGraph'
-import { useGenerateStore, type Session } from './generateStore'
+import { state as generation, type Session } from './generationState'
+import { applyDocuments, mergePreferences, trackSessions } from './sessionSync'
+import { editEpoch, flushStudioChanges, later } from './studioChanges'
+export { flushStudioChanges, serialize } from './studioChanges'
 import { watchDownloads } from './downloadTasks'
 export const graphs=reactive<Record<string,any>>({})
 export const flowModes=reactive<Record<string,any>>({})
@@ -102,7 +105,7 @@ export function loadFlows(flows:any[]){
    const checkpoint=flowCheckpoint(f.graph)
    flowModes[key]={model:checkpoint?'checkpoint':/krea/i.test(params.model)?'krea':/moss/i.test(params.model)?'moss':'anima',...(checkpoint?{checkpoint:checkpoint.id}:{}),mode:f.techniques.includes('inpaint')?'inpaint':f.techniques.includes('img2img')?'img2img':Object.values<any>(f.graph).some(n=>/reference/i.test(n.class_type))?'reference':'text',stage2:f.techniques.includes('hires'),id:f.id,params,imageSlots:f.imageSlots}
    flowModes[key].canEncodeSource = f.canEncodeSource
-   w.extras[f.id]={group,format:d.format,origin:d.origin||'import',createdAt:f.created*1000,note:d.note||'',uses:uses.get(f.id) || 0,file:d.name+'.json',outputKey:key,params,samples:[]}
+   w.extras[f.id]={group,exportJson:f.exportJson,format:d.format,origin:d.origin||'import',createdAt:f.created*1000,note:d.note||'',uses:uses.get(f.id) || 0,file:d.name+'.json',outputKey:key,params,samples:[]}
    if(d.default)w.defaults[group]=f.id
    return {id:f.id,name:d.name,version:d.version,fingerprint:f.fingerprint,setting:f.setting}
  })
@@ -141,20 +144,6 @@ export function animaLoraRegistered(file: string): boolean | null {
  return files.some(f => f.id === file && f.base !== 'krea2-turbo' && (typeof f.animaReady === 'boolean' ? f.animaReady : f.official || registered.has(f.id)))
 }
 const assetWatches = new Map<string,{record:RecordRow; asset:TrainAsset; stop:()=>void}>()
-const dirty=new Map<string,{timer:number; flush:()=>void}>()
-function later(key:string,fn:()=>Promise<any>){
- const prev=dirty.get(key);if(prev)clearTimeout(prev.timer)
- const flush=()=>{dirty.delete(key);void serialize(key,fn)}
- dirty.set(key,{timer:window.setTimeout(flush,220),flush})
-}
-function flushChanges(){for(const item of [...dirty.values()]){clearTimeout(item.timer);item.flush()}}
-window.addEventListener('visibilitychange',()=>{if(document.hidden)flushChanges()})
-const saves=new Map<string,Promise<any>>()
-export function serialize(key:string,fn:()=>Promise<any>) {
- const next=(saves.get(key)||Promise.resolve()).catch(()=>{}).then(fn)
- saves.set(key,next);next.catch(fail).finally(()=>{if(saves.get(key)===next)saves.delete(key)})
- return next
-}
 const assetDrafts = new Map<string,Partial<TrainAsset>>()
 function assets() {
  const a=useAssetsStore().state
@@ -192,7 +181,6 @@ function assets() {
    let baseline = snapshot()
    Object.assign(asset, assetDrafts.get(asset.id))
    const stop = watch(fields, () => {
-     editEpoch++
      const next = snapshot()
      later('asset:'+asset.id, async () => {
        const patch:Record<string,any> = {}, expectedFields:Record<string,any> = {}
@@ -220,6 +208,58 @@ function assets() {
  }
  counts.assets=images.length;counts.generate=images.filter(r=>r.data.job).length
 }
+function portraitFields(d: RecordRow['data'], mine: RecordRow[]) {
+  const visible = mine.filter(x => x.data.cull !== 'trash' && x.status !== 'Rejected')
+  // 使用者設定的立繪優先。還沒設定時才補一張，而且一律取最早的圖，新產生的圖不會把立繪換掉。
+  const earliest = (list: typeof mine) => list.reduce<(typeof mine)[number] | undefined>((a, b) => !a || b.created < a.created ? b : a, undefined)
+  const portrait = mine.find(x => x.id === d.portraitId)
+    ?? earliest(visible.filter(x => !x.data.job))
+    ?? earliest(visible.filter(x => x.data.favorite || x.data.cull === 'keep'))
+    ?? earliest(visible)
+  const id = portrait?.id ?? ''
+  const portraitRatio = portrait?.data.width && portrait.data.height ? portrait.data.width / portrait.data.height : undefined
+  const focus = d.portraitId === id && d.portraitFocus && Number.isFinite(d.portraitFocus.x) && Number.isFinite(d.portraitFocus.y) ? { x: d.portraitFocus.x, y: d.portraitFocus.y } : undefined
+  return {art:urlKey(id),portraitRatio,portraitFocus:focus}
+}
+
+// Most incremental image writes only change curation fields. Keep the exact batch objects,
+// training watchers, generated rounds, and LoRA sample lists unless something else changed.
+function isMarkChange(before: RecordRow | undefined, after: RecordRow) {
+  if (!before || before.kind !== 'image' || !before.data.job || assetWatches.has(before.id) ||
+      before.character !== after.character || before.status !== after.status || before.created !== after.created) return false
+  const fields = new Set([...Object.keys(before.data), ...Object.keys(after.data)])
+  for (const key of fields) {
+    if (key === 'cull' || key === 'cullVersion' || key === 'favorite') continue
+    const a = before.data[key], b = after.data[key]
+    if (a !== b && (typeof a !== 'object' || JSON.stringify(a) !== JSON.stringify(b))) return false
+  }
+  return outputMarks.byId.value.has(after.id)
+}
+
+function applyImageMarks(changes: RecordRow[]) {
+  const owners = new Set<string>()
+  for (const record of changes) {
+    const image = outputMarks.byId.value.get(record.id)!
+    image.state = record.data.cull || 'new'
+    image.cullVersion = record.data.cullVersion || ''
+    image.favorite = !!record.data.favorite
+    owners.add(record.character)
+  }
+  const affected = useCharactersStore().state.characters.filter(c => owners.has(c.id))
+  const auto = new Map<string, RecordRow[]>()
+  for (const c of affected) {
+    const id = row(c.id)?.data.portraitId
+    const portrait = id && row(id)
+    if (!portrait || portrait.kind !== 'image' || portrait.character !== c.id) auto.set(c.id, [])
+  }
+  if (!auto.size) return
+  for (const record of recordsOf('image')) auto.get(record.character)?.push(record)
+  for (const c of affected) {
+    const mine = auto.get(c.id)
+    const record = row(c.id)
+    if (mine && record) Object.assign(c, portraitFields(record.data, mine))
+  }
+}
 function characters(){
  const all=recordsOf('character')
  const state=useCharactersStore().state
@@ -233,17 +273,8 @@ function characters(){
  state.characters=all.map(r=>{
   const d = r.data
   const mine = imagesByCharacter.get(r.id) || []
-  const visible = mine.filter(x => x.data.cull !== 'trash' && x.status !== 'Rejected')
-  // 使用者設定的立繪優先。還沒設定時才補一張，而且一律取最早的圖，新產生的圖不會把立繪換掉。
-  const earliest = (list: typeof mine) => list.reduce<(typeof mine)[number] | undefined>((a, b) => !a || b.created < a.created ? b : a, undefined)
-  const portrait = mine.find(x => x.id === d.portraitId)
-    ?? earliest(visible.filter(x => !x.data.job))
-    ?? earliest(visible.filter(x => x.data.favorite || x.data.cull === 'keep'))
-    ?? earliest(visible)
-  const id = portrait?.id ?? ''
-  const portraitRatio = portrait?.data.width && portrait.data.height ? portrait.data.width / portrait.data.height : undefined
-  const focus = d.portraitId === id && d.portraitFocus && Number.isFinite(d.portraitFocus.x) && Number.isFinite(d.portraitFocus.y) ? { x: d.portraitFocus.x, y: d.portraitFocus.y } : undefined
-  return {id:r.id,name:d.name,game:d.game,trigger:d.trigger,tags:tagList(d.tags),corePrompt:d.core||'',outfitPresets:d.outfitPresets,negative:d.negative||'',bodyPromptPosition:d.bodyPromptPosition,kreaLoras:characterLoraStack(d.generationLoras?.['krea2-turbo']),appearance:Object.fromEntries(Object.entries(appearanceMap).map(([k,v])=>[k,d[v]||''])) as any,source:d.source||'',hue:0,art:urlKey(id),portraitRatio,portraitFocus:focus,favorite:!!d.favorite,updatedAt:d.updatedAt||ms(r),...(d.desktopWork?{work:true}:{}),...(d.desktopMixed?{mixed:true}:{})}
+  const portrait = portraitFields(d, mine)
+  return {id:r.id,name:d.name,game:d.game,trigger:d.trigger,tags:tagList(d.tags),corePrompt:d.core||'',outfitPresets:d.outfitPresets,negative:d.negative||'',bodyPromptPosition:d.bodyPromptPosition,kreaLoras:characterLoraStack(d.generationLoras?.['krea2-turbo']),appearance:Object.fromEntries(Object.entries(appearanceMap).map(([k,v])=>[k,d[v]||''])) as any,source:d.source||'',hue:0,...portrait,favorite:!!d.favorite,updatedAt:d.updatedAt||ms(r),...(d.desktopWork?{work:true}:{}),...(d.desktopMixed?{mixed:true}:{})}
  })
  state.characters.push(...drafts)
  names.splice(0,names.length,...all.map(r=>r.data.name));counts.characters=all.length
@@ -330,9 +361,29 @@ function jobRow(r:RecordRow):Job {
  const d=r.data
  return {id:r.id,type:d.task,mode:d.mode||'',character:charName(r.character),model:modelLabel(d.baseModel,d.checkpoint),workflow:d.workflowLabel||d.mode||d.task,loras:loraList(d),status:(r.status==='interrupted'?'stopped':r.status) as Job['status'],createdAt:ms(r),step:d.step||0,total:d.totalSteps||d.steps||0,elapsed:d.elapsed||0,vramPeak:d.peakVramMiB||0,seed:d.seed??0,cfg:d.cfg??0,sampler:d.sampler||'',width:d.width||0,height:d.height||0,prompt:d.prompt||'',outputs:Array.isArray(d.result)?d.result.length:0,hue:0,nodes:[],links:[],node:d.node,error:d.error,train:d.task==='train'?{epoch:d.epoch||0,epochs:d.epochs||0,lr:d.currentLR||d.lr||0,loss:(d.losses||[]).map((v:any)=>Array.isArray(v)?v[1]:v?.loss??v).filter(Number.isFinite)}:undefined}
 }
-async function jobs(){
- const state=useJobsStore().state;const list=recordsOf('job').map(jobRow)
- const running=list.find(j=>j.status==='running')||null
+// Snapshot merging preserves references for unchanged records. Keep immutable finished
+// rows out of Vue's deep proxies and invalidate their labels when the catalog changes.
+let historyRows = new WeakMap<RecordRow, Job>()
+async function jobs(labelsChanged: boolean) {
+ if (labelsChanged) historyRows = new WeakMap()
+ const state = useJobsStore().state
+ const list = recordsOf('job')
+ const queue: Job[] = []
+ const history: Job[] = []
+ let running: Job | null = null
+ for (const record of list) {
+   if (record.status === 'running') running ??= jobRow(record)
+   else if (record.status === 'queued') queue.push(jobRow(record))
+   else {
+     let item = historyRows.get(record)
+     if (!item) {
+       item = markRaw(jobRow(record))
+       historyRows.set(record, item)
+     }
+     history.push(item)
+   }
+ }
+ if (state.running && running?.id !== state.running.id) delete graphs[state.running.id]
  if(running&&running.type==='generate'){
   let graph=graphs[running.id]
   if(!graph?.nodes.length)graph=graphs[running.id]=toGraph(await desk('jobGraph',{id:running.id}))
@@ -340,113 +391,13 @@ async function jobs(){
   running.nodes=graph.nodes.map((n:any)=>({...n,time:d.nodeSeconds?.[n.id]||0,preview:d.preview&&n.id===String(d.node)?'image':undefined,state:n.id===String(d.node)?'running':(d.completedNodes||[]).includes(n.id)?'done':'pending',value:n.id===String(d.node)?d.step||0:0,max:d.totalSteps||1}))
   running.links=graph.links
  }
- state.running=running;state.queue=list.filter(j=>j.status==='queued').reverse();state.history=list.filter(j=>!['queued','running'].includes(j.status));counts.jobs=list.length
-}
-// Persist authored conversation state. Progress, image handles and culling are projections of records.
-function sessionValue(session: Session) {
-  const value: Session = JSON.parse(JSON.stringify(session))
-  value.thinking = false
-  for (const round of value.rounds) for (const image of round.images) if (image.jobId) {
-    Object.assign(image, {id:image.jobId, art:0, done:false, progress:0, kept:false})
-    delete image.jobStatus
-    delete image.failure
-  }
-  return {session:value}
-}
-let hydrating = false
-let editEpoch = 0
-const serverValues = new Map<string, any>()
-const localValues = new Map<string,string>()
-const gstate = () => useGenerateStore().state
-function documents() {
-  const g = gstate()
-  return new Map<string,any>([
-    ...[g.draft,...g.sessions].map(s => ['sessions/'+s.id,sessionValue(s)] as [string,any]),
-    ['templates/all',{items:g.templates}], ['assistants/all',{items:g.assistants}],
-  ])
-}
-function applyDocuments(initial: boolean) {
-  const g = gstate()
-  hydrating = true
-  try {
-    for (const [kind, entries] of Object.entries<any>({sessions:prefs.sessions||{},templates:prefs.templates||{},assistants:prefs.assistants||{}})) {
-      for (const [id, value] of Object.entries<any>(entries)) {
-        const key = kind+'/'+id
-        if (JSON.stringify(serverValues.get(key)) === JSON.stringify(value)) continue
-        const session = id === 'draft' ? g.draft : g.sessions.find(x=>x.id===id)
-        if (kind === 'sessions') {
-          if (session?.thinking || useGenerateStore().submitting.has(id)) continue
-          const saved = JSON.parse(JSON.stringify(value.session)) as Session
-          saved.thinking = false
-          if (session) {
-            for (const field of Object.keys(session)) if (!(field in saved)) delete (session as any)[field]
-            Object.assign(session, saved)
-          } else g.sessions.push(saved)
-        } else if (kind === 'assistants') g.assistants = JSON.parse(JSON.stringify(value.items))
-        else g.templates = JSON.parse(JSON.stringify(value.items))
-        serverValues.set(key, value)
-      }
-    }
-    for (const session of [...g.sessions]) {
-      const key = 'sessions/'+session.id
-      if (serverValues.has(key) && !prefs.sessions?.[session.id]) {
-        g.sessions = g.sessions.filter(x => x.id !== session.id)
-        serverValues.delete(key)
-        if (g.activeId === session.id) g.activeId = null
-      }
-    }
-    if (initial) {
-      const selected = sessionStorage.getItem('studio-generation-session')
-      if (g.sessions.some(s=>s.id === selected)) g.activeId = selected
-      if (!prefs.assistants?.all) g.assistants = g.assistants.map(a=>({...a,connected:false}))
-    }
-    localValues.clear()
-    for (const [key,value] of documents()) localValues.set(key,JSON.stringify(value))
-  } finally { hydrating = false }
-}
-function trackSessions(){
- const g = gstate()
- applyDocuments(true)
- watch(()=>g.activeId, id=>{
-   if (id) sessionStorage.setItem('studio-generation-session',id)
-   else sessionStorage.removeItem('studio-generation-session')
- })
- watch(() => [...documents()].map(([key,value])=>[key,JSON.stringify(value)] as const), entries=>{
-   if (hydrating) return
-   const keys = new Set(entries.map(([key])=>key))
-   for (const [key,json] of entries) {
-     if (localValues.get(key) === json) continue
-     localValues.set(key,json); editEpoch++
-     const [kind,id] = key.split('/')
-     later(key, async () => {
-       const patch = JSON.parse(json)
-       const base = serverValues.get(key) || {}
-       try {
-         await metadata(kind,id,patch,{base})
-         serverValues.set(key,patch)
-       } catch (err) {
-         // Preserve a conflicting conversation as an independent draft; a deleted ID must stay deleted.
-         if (kind === 'sessions' && err instanceof StudioRequestError && err.status === 409) {
-           const copy = patch.session
-           copy.id = crypto.randomUUID(); copy.title = (copy.title || catalogText.value.conversation) + catalogText.value.conflict
-           delete copy.pendingRound
-           g.sessions.push(copy)
-         }
-         if (err instanceof StudioRequestError && err.status === 409) window.dispatchEvent(new Event('studio-refresh'))
-         throw err
-       }
-     })
-   }
-   for (const key of [...localValues.keys()]) if (!keys.has(key)) {
-     localValues.delete(key); editEpoch++
-     const entry = dirty.get(key)
-     if (entry) { clearTimeout(entry.timer); dirty.delete(key) }
-     void serialize(key,async () => {
-       try { await desk('removeSession',{id:key.slice(9), base:serverValues.get(key)||{}}); serverValues.delete(key) }
-       catch (err) { serverValues.delete(key); window.dispatchEvent(new Event('studio-refresh')); throw err }
-     }).catch(()=>{})
-   }
- })
+ state.running = running
+ state.queue = queue.reverse()
+ const previous = state.history
+ if (previous.length !== history.length || history.some((job, i) => job !== previous[i])) {
+   state.history = markRaw(history)
+ }
+ counts.jobs = list.length
 }
 // Sampling nodes contribute their configured steps; the other graph nodes count once.
 function workflowProgress(job: RecordRow, graph?: JobGraph) {
@@ -474,7 +425,7 @@ const claimingReviews = new Set<string>()
  */
 const awaitingOutputs = new Set<string>()
 function rounds(){
- const g=useGenerateStore().state
+ const g=generation
  for(const s of [g.draft,...g.sessions] as Session[])for(const r of s.rounds)for(const im of r.images){
  const job=im.jobId && row(im.jobId)
  if (!job) {
@@ -507,7 +458,8 @@ function rounds(){
      const key=session.id+'/'+round.id
      if (claimingReviews.has(key)) continue
      claimingReviews.add(key)
-     void desk('claimRoundReview',{session:session.id, round:round.id}).then(claimed => {
+     void import('./generateStore').then(async ({ useGenerateStore }) => {
+       const claimed = await desk('claimRoundReview',{session:session.id, round:round.id})
        if (claimed && session.rounds.includes(round)) {
          round.reviewed=true
          useGenerateStore().reviewRound(session,round,round.reviewRequest!)
@@ -532,6 +484,7 @@ async function updateCatalog(domains:Set<string>) {
   const full = domains.has('*')
   const has = (...keys:string[]) => full || keys.some(k=>domains.has(k))
   const needMeta = full || [...domains].some(k=>k.startsWith('meta.') && !['meta.characterTest','meta.roundReceipt','meta.reviewClaim'].includes(k))
+  const metaKinds = [...domains].filter(key => key.startsWith('meta.')).map(key => key.slice(5))
   const needFiles = has('lora','model','loraFiles')
   const needArt = has('artFiles','loraFiles','lora','model')
   const needFlows = has('workflow')
@@ -544,11 +497,14 @@ async function updateCatalog(domains:Set<string>) {
   for (const kind of recordKinds) query.append('kind',kind)
   // Older services return an array and continue to use kind-filtered reads.
   const sync = !progressOnly && (readAll || Boolean(cursor))
-  const recordQuery = sync ? new URLSearchParams({scope:'all',sync:'1'}) : query
+  const recordQuery = sync ? new URLSearchParams({scope:'all',sync:'1',jobs:'summary'}) : query
   if (sync && cursor) recordQuery.set('since',cursor)
   const [response,m,f,arts,flows,ckpts] = await Promise.all([
     readAll || progressOnly || recordKinds.length ? bootStep('records', read<RecordRow[] | CatalogSnapshot>('/api/records?' + recordQuery)) : undefined,
-    needMeta ? bootStep('state', desk('state')) : undefined, needFiles ? bootStep('loras', desk('loras')) : undefined,
+    needMeta ? bootStep('state', desk('state', {
+      kinds: full ? undefined : metaKinds,
+      knownSessions: !full && metaKinds.includes('sessions') ? prefs.sessionHashes ?? {} : {},
+    })) : undefined, needFiles ? bootStep('loras', desk('loras')) : undefined,
     needArt ? bootStep('references', desk('references')) : undefined, needFlows ? bootStep('workflows', desk('flowList')) : undefined,
     // 已下載的 checkpoint 和 LoRA 檔案一起更新；讀不到（例如舊版服務）時沿用上一次的清單
     needFiles ? desk('checkpoints').catch(() => undefined) as Promise<CheckpointFile[] | undefined> : undefined,
@@ -559,6 +515,7 @@ async function updateCatalog(domains:Set<string>) {
   }
   let records = rows.value
   const changed = new Set<string>()
+  const marks: RecordRow[] = []
   const snapshot = response && !Array.isArray(response) ? response : undefined
   const incoming = Array.isArray(response) ? response : undefined
   if (snapshot) {
@@ -572,6 +529,10 @@ async function updateCatalog(domains:Set<string>) {
       }
       for (const r of snapshot.records) {
         const old = row(r.id)
+        if (r.kind === 'image' && !full && isMarkChange(old, r)) {
+          marks.push(r)
+          continue
+        }
         if (old && old.kind !== r.kind) changed.add(old.kind)
         if (r.kind === 'job' && old && JSON.stringify(jobLoraUsage(old)) !== JSON.stringify(jobLoraUsage(r))) changed.add('jobLoras')
         if (r.kind !== 'job' || !old || old.character !== r.character || old.data.workflowId !== r.data.workflowId) changed.add(r.kind)
@@ -605,16 +566,26 @@ async function updateCatalog(domains:Set<string>) {
     if (signatures.get(kind)!==signature) changed.add(kind)
     signatures.set(kind,signature)
   }
+  const previousImages = changed.has('image') || full ? recordsOf('image') : []
   rows.value = records
+  for (const image of previousImages) {
+    if (row(image.id)) continue
+    forgetImage(image.id)
+    assetDrafts.delete(image.id)
+    outputMarks.failed.delete(image.id)
+    outputMarks.conflicts.delete(image.id)
+    outputMarks.pending.delete(image.id)
+  }
   // 讀過圖片紀錄後，還找不到的成品才算真的被移除
   if (!progressOnly && (snapshot || readAll || recordKinds.includes('image'))) awaitingOutputs.clear()
-  if (m) prefs=m
+  if (m) prefs = mergePreferences(prefs, m)
   if (f) files=f
   if (arts) { artItems=arts; setArtworkVersions(arts) }
   if (flows) savedFlows=flows
   const checkpointsChanged = Array.isArray(ckpts) && JSON.stringify(ckpts) !== JSON.stringify(checkpointFiles)
   if (checkpointsChanged) checkpointFiles.splice(0, checkpointFiles.length, ...ckpts!)
   if (full || changed.has('character') || changed.has('image') || has('image') && assetDrafts.size) { characters(); assets() }
+  else if (marks.length) applyImageMarks(marks)
   if (full || changed.has('snapshot') || changed.has('character')) snapshots()
   if (needFiles || needMeta && has('meta.lora') || ['job','jobLoras','model','image','lora'].some(k=>changed.has(k))) loras()
   // 已存工作流認不認得成某個 checkpoint 要看已安裝的檔案：清單變了也重新分類
@@ -624,10 +595,16 @@ async function updateCatalog(domains:Set<string>) {
   if (!needFiles && (changed.has('model') || changed.has('lora'))) pendingDomains.add('loraFiles')
   if (!needFlows && changed.has('workflow')) pendingDomains.add('workflow')
   if (!ready) {
-    trackSessions(); ready=true
-    for(const session of gstate().sessions) useGenerateStore().recoverSubmission(session)
-  } else if (needMeta) applyDocuments(false)
-  for (const session of [gstate().draft,...gstate().sessions]) {
+    const recover = Object.values(prefs.sessions ?? {}).some((doc: any) => doc.session?.pendingRound)
+      ? (await import('./generationQueue')).recoverSubmission : undefined
+    trackSessions(prefs)
+    ready = true
+    if (recover) for (const session of generation.sessions) recover(session)
+  } else if (m && (m.sessions || m.assistants || m.templates)) {
+    // 只套用這次讀到的種類，避免用前次讀取的舊文件蓋過剛送出的編輯。
+    applyDocuments(m.sessions ? { ...m, sessions: prefs.sessions } : m)
+  }
+  if (m?.sessions || needFlows || changed.has('job') || checkpointsChanged) for (const session of [generation.draft,...generation.sessions]) {
     const recipe=session.recipe
     if (!recipe.workflowId) recipe.workflowId=flowModes[recipe.workflow]?.id
     if (recipe.workflowId) {
@@ -637,8 +614,8 @@ async function updateCatalog(domains:Set<string>) {
   }
   const jobsUpdated = progressOnly || changed.has('character') || changed.has('job') ||
     (snapshot ? snapshot.records.some(r=>r.kind==='job') : recordKinds.includes('job'))
-  if (full || jobsUpdated) await jobs()
-  if (full || jobsUpdated || needMeta || changed.has('image')) rounds()
+  if (full || jobsUpdated || checkpointsChanged) await jobs(checkpointsChanged || changed.has('character'))
+  if (full || jobsUpdated || m?.sessions || changed.has('image')) rounds()
   if (snapshot) cursor = snapshot.cursor
   else if (incoming && !progressOnly) cursor = ''
 }
@@ -656,15 +633,6 @@ function requestCatalog(domains:readonly string[]):Promise<void> {
 }
 export const refreshCatalog = (full=true) => requestCatalog([full ? '*' : 'records'])
 
-export async function flushStudioChanges() {
- do {
-   await nextTick()
-   flushChanges()
-   await Promise.all([...saves.values()])
-   await nextTick()
- } while (dirty.size || saves.size)
- return true
-}
 /** 啟動時的每一步，給啟動畫面顯示「正在載入什麼」 */
 export type BootStep = 'connect' | 'records' | 'state' | 'loras' | 'references' | 'workflows' | 'prepare'
 /** 步驟開始（done 為 false）與完成（done 為 true，count 是讀到的筆數，算得出來才有） */
@@ -683,9 +651,10 @@ function bootStep<T>(step: BootStep, work: Promise<T>): Promise<T> {
 }
 export async function initialize(report?: BootReport){
  Object.assign(window,{studioFlush:flushStudioChanges})
+ let initialVersions: Record<string, string | number>
  bootReport = report ?? null
  try {
-   await bootStep('connect', desk('catalogVersions'))
+   initialVersions = await bootStep('connect', desk('catalogVersions', {files:true}))
    await refreshCatalog()
    report?.('prepare', false)
  } finally { bootReport = null }
@@ -708,7 +677,7 @@ export async function initialize(report?: BootReport){
  const monitor = monitorCatalog((active, hasVersions)=>{
    void tick(!(cursor && hasVersions) && (active > 0 || previous > 0))
    previous = active
- }, (reachable, error)=>{ if (reachable || !isConnectionError(error)) markOnline(); else markFailure() })
+ }, (reachable, error)=>{ if (reachable || !isConnectionError(error)) markOnline(); else markFailure() }, initialVersions)
  onRetryConnection(monitor.retry)
  window.setInterval(()=>void tick(false),8000)
  window.addEventListener('studio-refresh',()=>refreshCatalog().catch(fail))

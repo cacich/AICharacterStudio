@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import type { PortraitFocus } from '../../data/charactersStore'
 import { text as t } from '../../i18n/sections/characters'
 import { artwork } from '../refs/art'
-import { portraitFit, rosterGeometry, SKEW_TAN } from './shared'
+import { portraitFit, rosterGeometry, rosterSize, SKEW_TAN } from './shared'
 import { closeDialog } from '../../composables/motion'
 
 /**
@@ -36,8 +36,7 @@ const strip = (() => {
     return { frame: frame / height, art: art / height }
   }
   const height = Math.max(320, window.innerHeight * 0.62)
-  const frame = Math.min(124, Math.max(84, window.innerWidth * 0.066))
-  const wide = Math.min(400, Math.max(300, window.innerWidth * 0.23))
+  const { frame, wide } = rosterSize(window.innerWidth)
   return { frame: frame / height, art: Math.max(wide * 1.25 + height * 0.18, height * 0.7) / height }
 })()
 

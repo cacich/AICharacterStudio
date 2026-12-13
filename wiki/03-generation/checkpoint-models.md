@@ -31,7 +31,7 @@ keywords: [已下載的模型, 模型家族, checkpoint, LoRA 相容, CLIP 跳�
 
 1. 在手動配方選一個已下載的模型。步數、CFG、採樣器、排程、尺寸與 CLIP 跳過層數換成這個家族（變體）的建議值；在同一個家族與變體的模型之間切換時，保留調過的值。
 2. 加入 LoRA。挑選視窗可以只看和目前模型相容的 LoRA。這類模型的 LoRA 不必另外登錄，放在 `shared_models/loras` 底下就能用；模型強度與 CLIP 強度都可以調。
-3. 生成方式可選文生圖、圖生圖、局部重繪，負向提示詞一律生效。
+3. 生成方式可選文生圖、圖生圖、局部重繪。Krea 2 家族在 CFG 1 時只使用正向提示詞，其他 CFG 值可填一般負向文字。[Krea 2 的負向提示詞](generation.md)
 4. 用 AI 協作時，助手會收到這個模型的家族與該家族的提示詞寫法（標籤的順序、品質詞、預設的負向提示詞），並被告知不要沿用別的家族的品質詞或 LoRA 觸發詞。助手不會自己把模型換成已下載的模型。
 
 各家族的建議值與提示詞寫法取自官方模型卡，來源網址記在設定檔的 `source`。
@@ -57,10 +57,10 @@ keywords: [已下載的模型, 模型家族, checkpoint, LoRA 相容, CLIP 跳�
 
 ## 資料與其他功能的關聯
 
-- 桌面操作 `checkpoints` 列出可用的模型（檔案、顯示名稱、家族、變體、大小、是否有 Civitai 紀錄）；`loras` 操作的每個檔案多了 `family`。下載完成後目錄會自動重新讀取，新模型不必手動重新整理。
+- 桌面操作 `checkpoints` 列出可用的模型（檔案、顯示名稱、家族、變體、大小、是否有 Civitai 紀錄）；`loras` 操作的每個檔案多了 `family`。下載完成後目錄會自動重新讀取，新模型不必手動重新整理。 手動新增、替換或移除 `shared_models/checkpoints` 內的 `.safetensors`、`.sft` 檔案，會由檔案版本檢查通知更新。
 - 從 Civitai 下載時，`desktop_meta(kind=civitaiCheckpoint)` 另記 `base`、`name`、`family`、`variant`；舊紀錄在列出清單時補上。
 - 生成任務的 `baseModel` 是 `checkpoint`，另帶 `checkpoint`（`shared_models/checkpoints` 底下的相對路徑）、`family`、`variant`、`clipSkip`。家族以後端從檔案重新判斷的為準，前端送來的只是參考。能力與數值範圍見[模型能力表與生成前檢查](generation-capabilities.md)。
-- worker 載入選定的模型後，依序套用 CLIP 跳過層數、LoRA、正負提示詞、採樣與解碼。有 Civitai 雜湊的檔案第一次使用時核對一次，之後依大小與修改時間沿用結果。
+- worker 載入選定的模型後，依序套用 CLIP 跳過層數、LoRA、正負提示詞、採樣與解碼。有 Civitai 雜湊的檔案第一次使用時核對一次，之後依大小與修改時間沿用結果。 命中快取仍會比對目前預期的摘要，檔案在計算期間被改動會中止。[模型載入與校驗](../06-operations/model-memory.md)
 - Krea 2 下載檔有些只包含擴散權重。工作站從檔頭辨認 Krea 2，分別檢查文字編碼器和 VAE，缺哪一項就從本機 Krea 2 模型組載入並核對該檔案的 SHA-256。已內嵌的元件沿用模型本身；配套檔還沒安裝時，排入前會列出缺少的檔案。選用自訂工作流時由該工作流決定載入方式。
 
 ## 限制與已知問題
@@ -73,4 +73,4 @@ keywords: [已下載的模型, 模型家族, checkpoint, LoRA 相容, CLIP 跳�
 
 ## 程式入口
 
-[model-families.json](../../configs/model-families.json)、[model_families.py](../../backend/model_families.py)、[modelFamilies.ts](../../desktop/ui/src/shared/modelFamilies.ts)、[studio.py](../../backend/studio.py)（`checkpoint_model`、`checkpoint_lora`）、[worker.py](../../backend/worker.py)、[workflow.py](../../scripts/workflow.py)、[desktop_api.py](../../backend/desktop_api.py)、[desktop_assistant.py](../../backend/desktop_assistant.py)、[generateStore.ts](../../desktop/ui/src/data/generateStore.ts)、[GenManual.vue](../../desktop/ui/src/components/generate/GenManual.vue)、[GenLoraPicker.vue](../../desktop/ui/src/components/generate/GenLoraPicker.vue)、[RefResource.vue](../../desktop/ui/src/components/refs/RefResource.vue)、[checkpointModels.ts](../../desktop/ui/src/i18n/sections/checkpointModels.ts)、[test-checkpoint-models.py](../../scripts/test-checkpoint-models.py)。
+[model-families.json](../../configs/model-families.json)、[model_families.py](../../backend/model_families.py)、[modelFamilies.ts](../../desktop/ui/src/shared/modelFamilies.ts)、[studio.py](../../backend/studio.py)（`checkpoint_model`、`checkpoint_lora`）、[worker.py](../../backend/worker.py)、[workflow.py](../../scripts/workflow.py)、[desktop_api.py](../../backend/desktop_api.py)、[desktop_assistant.py](../../backend/desktop_assistant.py)、[generationRecipe.ts](../../desktop/ui/src/data/generationRecipe.ts)、[GenManual.vue](../../desktop/ui/src/components/generate/GenManual.vue)、[GenLoraPicker.vue](../../desktop/ui/src/components/generate/GenLoraPicker.vue)、[RefResource.vue](../../desktop/ui/src/components/refs/RefResource.vue)、[checkpointModels.ts](../../desktop/ui/src/i18n/sections/checkpointModels.ts)、[test-checkpoint-models.py](../../scripts/test-checkpoint-models.py)。

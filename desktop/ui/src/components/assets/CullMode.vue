@@ -1,19 +1,24 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useAssetsStore, type OutputBatch, type OutputImage, type OutputState } from '../../data/assetsStore'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
+import { outputMarks as marks, useAssetsStore, type OutputBatch, type OutputImage, type OutputState } from '../../data/assetsStore'
 import { messages } from '../../i18n'
-import { artwork, mockPicture, tileArt } from '../refs/art'
+import AssetPreview from './AssetPreview.vue'
+import MarkStatus from './MarkStatus.vue'
+import { mockPicture } from '../refs/art'
 import { live } from '../../data/workstation'
+import { escapeOwnedByOverlay } from '../../composables/escape'
+import { isReducedMotion } from '../../composables/useSettings'
+import AssetThumbnail from './AssetThumbnail.vue'
 import OutputViewer, { type ViewerImage } from '../OutputViewer.vue'
 
 const props = defineProps<{ items: { image: OutputImage; batch: OutputBatch }[] }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; show: [id: string] }>()
 
 const m = messages
 const { setState, toggleFavorite } = useAssetsStore()
 
-const index = ref(Math.max(0, props.items.findIndex((item) => item.image.state === 'new')))
-const current = computed(() => props.items[Math.min(index.value, props.items.length - 1)])
+const index = ref(0)
+const current = computed(() => props.items[index.value])
 
 /** 釘住一張當對照，之後換圖時會並排顯示 */
 const pinnedId = ref<string | null>(null)
@@ -24,10 +29,23 @@ const tally = computed(() => {
   for (const item of props.items) count[item.image.state]++
   return count
 })
-const finished = computed(() => props.items.length > 0 && tally.value.new === 0)
+// 重新檢視已整理的作品時，不要讓完成提示一直蓋住圖片。
+const finished = ref(false)
+watch(() => tally.value.new, (count, previous) => {
+  finished.value = previous > 0 && count === 0
+})
+
+// 跨頁刪圖或更新排序時維持目前的作品，刪到最後一張才退出。
+watch(() => props.items, (items, before) => {
+  if (!items.length) return emit('close')
+  const id = before[index.value]?.image.id
+  const at = items.findIndex(item => item.image.id === id)
+  index.value = at < 0 ? Math.min(index.value, items.length - 1) : at
+  if (!pinned.value) pinnedId.value = null
+})
 
 function go(delta: number) {
-  index.value = Math.min(props.items.length - 1, Math.max(0, index.value + delta))
+  if (props.items.length) index.value = Math.min(props.items.length - 1, Math.max(0, index.value + delta))
 }
 
 /** 標記後自動跳到下一張 */
@@ -49,11 +67,18 @@ function viewAt(id: string) {
   if (i >= 0 && id !== pinnedId.value) index.value = i
 }
 
+function showMark(id: string) {
+  const at = props.items.findIndex(item => item.image.id === id)
+  if (at < 0) emit('show', id)
+  else index.value = at
+}
+
 function togglePin() {
   pinnedId.value = pinnedId.value ? null : (current.value?.image.id ?? null)
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (escapeOwnedByOverlay(e)) return
   if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || (e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"], dialog[open]')) return
   if (document.querySelector('.shell.is-muted')) return
   const key = e.key.toLowerCase()
@@ -73,16 +98,68 @@ function onKeydown(e: KeyboardEvent) {
 /* 底部縮圖列跟著目前這張捲動 */
 const strip = ref<HTMLElement>()
 
-watch(
-  index,
-  async () => {
-    await nextTick()
-    strip.value?.querySelector('.is-on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
-  },
-  { immediate: true },
-)
+// 圖片長寬比各異。用累計寬度定位可視區，拖動捲軸也能直接跳到未曾載入的圖。
+const stripLeft = ref(0)
+const stripWidth = ref(0)
+const offsets = computed(() => {
+  const x = [0]
+  for (const item of props.items) {
+    // 尺寸只隨圖片紀錄更換，不必逐張訂閱可變的標記。
+    const image = toRaw(item.image)
+    const ratio = image.width > 0 && image.height > 0 ? image.width / image.height : 1
+    x.push(x[x.length - 1] + Math.round(58 * ratio * 64) / 64 + 4)
+  }
+  return x
+})
+function atX(x: number) {
+  const steps = offsets.value
+  let lo = 0, hi = steps.length - 1
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if (steps[mid] > x) hi = mid - 1
+    else lo = mid
+  }
+  return lo
+}
+const stripWindow = computed(() => {
+  const total = props.items.length
+  const first = atX(stripLeft.value - 400)
+  const last = Math.min(total, atX(stripLeft.value + stripWidth.value + 400) + 1)
+  const start = total <= 64 ? 0 : first
+  const end = total <= 64 ? total : last
+  const x = offsets.value
+  return {
+    before: x[start] - 4, after: x[total] - x[end] - 4,
+    cells: props.items.slice(start, end).map((item, n) => ({
+      item, i: n + start, load: n + start >= first && n + start < last,
+    })),
+  }
+})
+function onScroll() {
+  if (strip.value) stripLeft.value = strip.value.scrollLeft
+}
+const observer = new ResizeObserver(() => {
+  if (strip.value) stripWidth.value = strip.value.clientWidth
+})
+onBeforeUnmount(() => observer.disconnect())
+watch(index, async (i, old) => {
+  await nextTick()
+  const host = strip.value, x = offsets.value
+  if (!host || i >= props.items.length) return
+  const left = (x[i] + x[i + 1] - 4 - host.clientWidth) / 2 + parseFloat(getComputedStyle(host).paddingLeft)
+  const instant = isReducedMotion() || Math.abs(i - old) > 1
+  host.scrollTo({ left, behavior: instant ? 'instant' : 'smooth' })
+  onScroll()
+})
 
-onMounted(() => window.addEventListener('keydown', onKeydown, true))
+onMounted(() => {
+  if (!props.items.length) return emit('close')
+  if (strip.value) {
+    stripWidth.value = strip.value.clientWidth
+    observer.observe(strip.value)
+  }
+  window.addEventListener('keydown', onKeydown, true)
+})
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
 </script>
 
@@ -108,14 +185,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
     <div class="cm__stage" :class="{ 'is-split': pinned }">
       <figure v-if="pinned" class="cm__shot is-pinned">
         <div class="cm__img is-zoomable" role="button" tabindex="0" :aria-label="pinned.image.file" @click="viewingId = pinned.image.id" @keydown.enter="viewingId = pinned.image.id" :class="`is-${pinned.image.state}`" :style="{ '--ar': pinned.image.width / pinned.image.height }">
-          <i :style="{ background: artwork(pinned.image.hue, pinned.image.art) }" />
+          <AssetPreview :image="pinned.image" />
         </div>
         <figcaption>{{ m.assets.cull.pinned }} · {{ pinned.image.file }}</figcaption>
       </figure>
 
       <figure v-if="current" class="cm__shot">
         <div class="cm__img is-zoomable" role="button" tabindex="0" :aria-label="current.image.file" @click="viewingId = current.image.id" @keydown.enter="viewingId = current.image.id" :class="`is-${current.image.state}`" :style="{ '--ar': current.image.width / current.image.height }">
-          <i :style="{ background: artwork(current.image.hue, current.image.art) }" />
+          <AssetPreview :image="current.image" :covered="!!viewingId" />
           <span v-if="current.image.state !== 'new'" class="cm__stamp">{{ m.assets.states[current.image.state] }}</span>
           <span v-if="current.image.favorite" class="cm__star">
             <svg viewBox="0 0 14 14" width="16" height="16" fill="currentColor"><path d="M7 1.4l1.7 3.5 3.9.6-2.8 2.7.7 3.9L7 10.2l-3.5 1.9.7-3.9L1.4 5.5l3.9-.6z" /></svg>
@@ -149,10 +226,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
       </p>
     </div>
 
-    <div ref="strip" class="cm__strip">
+    <div ref="strip" class="cm__strip" @scroll.passive="onScroll">
+      <span v-if="stripWindow.before > 0" :style="{ flex: '0 0 ' + stripWindow.before + 'px' }" />
       <button
-        v-for="(item, i) in items"
+        v-for="{ item, i, load } in stripWindow.cells"
         :key="item.image.id"
+        :data-image-id="item.image.id"
+        :data-mark="marks.pending.has(item.image.id) ? 'saving' : marks.failed.has(item.image.id) ? 'failed' : undefined"
+        v-memo="[item.image, item.image.state, i, i === index, item.image.id === pinnedId, load, marks.pending.has(item.image.id), marks.failed.has(item.image.id)]"
         type="button"
         :class="[`is-${item.image.state}`, { 'is-on': i === index, 'is-pin': item.image.id === pinnedId }]"
         :style="{ '--ar': item.image.width / item.image.height }"
@@ -160,9 +241,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
         :aria-current="i === index"
         @click="index = i"
       >
-        <i :style="{ background: tileArt(item.image.hue, item.image.art) }" />
+        <AssetThumbnail v-if="i === index || load" :image="item.image" />
       </button>
+      <span v-if="stripWindow.after > 0" :style="{ flex: '0 0 ' + stripWindow.after + 'px' }" />
     </div>
+    <MarkStatus @show="showMark" />
     <OutputViewer v-if="viewingId" :images="viewerImages" :id="viewingId" @select="viewAt" @close="viewingId = ''" />
   </div>
 </template>
@@ -445,6 +528,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
 
 /* ---------- 底部縮圖列 ---------- */
 .cm__strip {
+  overflow-anchor: none;
   flex: none;
   display: flex;
   gap: 4px;
@@ -467,9 +551,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
     translate 0.2s var(--ease-out);
 }
 
-.cm__strip i {
+.cm__strip i, .cm__strip img {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .cm__strip button.is-keep {
@@ -480,7 +567,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
   border-bottom-color: var(--bad);
 }
 
-.cm__strip button.is-trash i {
+.cm__strip button.is-trash :is(i, img) {
   filter: grayscale(0.85) brightness(0.55);
 }
 

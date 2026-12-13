@@ -1,6 +1,7 @@
 """One durable queue item at a time. The Go listener owns the GPU queue."""
 
 from model_config import model_config
+from concurrent.futures import ThreadPoolExecutor
 import asyncio
 import aiohttp
 import json
@@ -20,7 +21,7 @@ from samplers import split_sampler
 from studio import initialize, ROOT, WORK, get, update, save, inside, digest, image_record, generation_references, anima_weights, anima_lora, KREA_LORAS, upscale_request, UPSCALE, CHECKPOINT, checkpoint_model
 
 sys.path.insert(0, str(ROOT / "scripts"))
-from workflow import build, BASE, REF, PROFILE, GENERATION_MODELS, NAG_SCALE
+from workflow import build, BASE, REF, PROFILE, GENERATION_MODELS
 from gpu_lock import local_lock
 
 # 只放大：分塊大小與重疊（輸入像素）
@@ -95,7 +96,7 @@ class Job:
             timeout=190,
         )
 
-    def watch_progress(self, ready):
+    def watch_progress(self, ready, finished):
         async def listen():
             node_started=time.monotonic()
             async with aiohttp.ClientSession() as session:
@@ -136,6 +137,7 @@ class Job:
                             "execution_success",
                             "execution_interrupted",
                         ):
+                            finished.set()
                             break
 
         try:
@@ -146,10 +148,17 @@ class Job:
             ready.set()
 
     def generate(self):
-        self.service("start")
-        p = self.p
-        if p.get("baseModel") == UPSCALE:
+        if self.p.get("baseModel") == UPSCALE:
+            self.service("start")
             return self.upscale()
+        # Start the service under its existing GPU/lifecycle locks while checking the local files.
+        # SQLite and all recipe building stay on the worker thread.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            startup = pool.submit(self.service, "start")
+            return self.generate_image(startup)
+
+    def generate_image(self, startup):
+        p = self.p
         mode = p.get("mode", "text")
         base_model = p.get("baseModel", "anima")
         profile = GENERATION_MODELS[base_model]
@@ -164,7 +173,6 @@ class Job:
         recipe = {
             "base_model": base_model,
             "prompt": p["prompt"],
-            "negative": p.get("negative", ""),
             "mode": mode,
             "seed": int(p["seed"])
             if str(p.get("seed", "")).strip() not in ("", "-1")
@@ -182,9 +190,6 @@ class Job:
             "scheduler": scheduler or "simple",
             "output": f"studio/{self.char}/{self.id}",
         }
-        if base_model == "krea2-turbo" or (checkpoint and checkpoint["family"] == "krea2"):
-            # Krea 2 在 CFG 1 時由 NAG 套用負向提示詞，強度即 NAG 的 phi
-            recipe["nag_scale"] = check_num(p, "negativeStrength", NAG_SCALE, 0, 20)
         if base_model == "krea2-turbo" and p.get("refinement"):
             stage = p["refinement"]
             recipe["refinement"] = {
@@ -210,6 +215,7 @@ class Job:
             sources = [dict(path="checkpoints/" + checkpoint["id"], sha256=checkpoint["sha256"])]
             sources.extend(checkpoint["companions"].values())
         refs = generation_references(p, self.char)
+        recipe["negative"] = p.get("negative", "")
         if mode == "reference" or "outfit" in refs:
             sources.append(registered[REF])
         recipe["loras"] = []
@@ -242,6 +248,9 @@ class Job:
                 (lora["name"], check_num(lora, "strength", 1, -3, 3))
             )
         self.verify([source for source in sources if source.get("sha256")] if checkpoint else sources)
+        startup.result()
+        if self.cancel.exists():
+            raise InterruptedError("已取消生成")
         lineage = []
         for slot, row in refs.items():
             ref = row["data"]
@@ -295,6 +304,7 @@ class Job:
         db.execute(
             "create table if not exists verified_models(path text primary key, size integer, mtime integer, sha256 text)"
         )
+        pending = {}
         for model in sources:
             file = ROOT / "shared_models" / model["path"]
             stat = file.stat()
@@ -302,19 +312,37 @@ class Job:
                 "select sha256 from verified_models where path=? and size=? and mtime=?",
                 (str(file), stat.st_size, stat.st_mtime_ns),
             ).fetchone()
-            sha = row[0] if row else digest(file)
-            if sha.lower() != model["sha256"].lower():
+            expected = model["sha256"].lower()
+            if row:
+                if row[0].lower() != expected:
+                    raise ValueError("模型 SHA-256 不符：" + file.name)
+                continue
+            if file in pending and pending[file][1] != expected:
                 raise ValueError("模型 SHA-256 不符：" + file.name)
-            with db:
-                db.execute(
-                    "insert or replace into verified_models values(?,?,?,?)",
-                    (str(file), stat.st_size, stat.st_mtime_ns, sha),
-                )
+            pending[file] = (stat, expected)
+        if not pending:
+            return
+
+        def check(file):
+            before, expected = pending[file]
+            sha = digest(file)
+            current = file.stat()
+            if (sha.lower() != expected or before.st_size != current.st_size
+                    or before.st_mtime_ns != current.st_mtime_ns):
+                raise ValueError("模型 SHA-256 不符：" + file.name)
+            return (str(file), current.st_size, current.st_mtime_ns, sha)
+
+        # Bound cold I/O, keep all database writes on this thread, and never cache partial validation.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            verified = list(pool.map(check, pending))
+        with db:
+            db.executemany("insert or replace into verified_models values(?,?,?,?)", verified)
 
     def run(self, api, canvas, lineage, seed=None):
         """送出圖給 ComfyUI、等候完成，把輸出登錄成這個角色的生成圖片。"""
         ready = threading.Event()
-        threading.Thread(target=self.watch_progress, args=(ready,), daemon=True).start()
+        finished = threading.Event()
+        threading.Thread(target=self.watch_progress, args=(ready, finished), daemon=True).start()
         ready.wait(3)
         r = requests.post(
             URL + "/prompt",
@@ -329,6 +357,7 @@ class Job:
             raise ValueError(r.text)
         pid = r.json()["prompt_id"]
         self.report(prompt_id=pid, **({} if seed is None else {"seed": seed}))
+        final_checks = 0
         while True:
             if self.cancel.exists():
                 requests.post(
@@ -341,8 +370,16 @@ class Job:
             rec = requests.get(URL + "/history/" + pid, timeout=15).json().get(pid)
             if rec:
                 break
+            # ComfyUI publishes execution_success just before persisting history. Check the
+            # actual result, with a short bounded grace period and the usual fallback if WS drops.
+            if finished.is_set():
+                if final_checks < 5:
+                    final_checks += 1
+                    time.sleep(0.04)
+                    continue
+                finished.clear()
             self.report()
-            time.sleep(1)
+            finished.wait(1)
         (self.folder / "console.log").write_text(
             json.dumps(rec["status"], indent=2, ensure_ascii=False), encoding="utf8"
         )

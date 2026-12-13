@@ -686,6 +686,7 @@ onBeforeUnmount(() => {
     <Transition name="rzoom">
       <div v-if="zoomed && selected" class="rzoom" @click.self="zoomed = false">
         <ImageZoomStage :key="selected.id" :src="live ? externalUrl(selected.id) : undefined" :alt="selected.file"
+          :thumbnail="live ? externalUrl(selected.id, 'thumb') : undefined" :ratio="selected.width / selected.height"
           :placeholder="live ? undefined : { background: artwork(selected.hue, selected.seed), ratio: selected.width / selected.height }"
           @backdrop="zoomed = false" />
         <button class="rzoom__close" type="button" @click="zoomed = false">{{ m.refs.close }}</button>

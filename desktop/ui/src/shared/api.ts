@@ -19,6 +19,16 @@ export interface CatalogSnapshot {
 export function mergeCatalogRows(current: RecordRow[], snapshot: CatalogSnapshot): RecordRow[] {
   if (snapshot.reset) return snapshot.records
   if (!snapshot.records.length && !snapshot.deleted.length) return current
+  if (!snapshot.deleted.length) {
+    const updates = new Map(snapshot.records.map(record => [record.id, record]))
+    const merged = current.map(record => {
+      const next = updates.get(record.id)
+      if (!next || next.created !== record.created) return record
+      updates.delete(record.id)
+      return next
+    })
+    if (!updates.size) return merged
+  }
   const replaced = new Set([...snapshot.deleted, ...snapshot.records.map(r => r.id)])
   return [...current.filter(r => !replaced.has(r.id)), ...snapshot.records].sort((a,b) => b.created-a.created || a.id.localeCompare(b.id))
 }

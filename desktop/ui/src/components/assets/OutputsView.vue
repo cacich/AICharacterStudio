@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import '../../shared/assetTiles.css'
+import { useGridWindow } from '../../shared/useGridWindow'
 import OutputViewer from '../OutputViewer.vue'
 import { live } from '../../data/workstation'
 import AssetDetailsPanel from "./AssetDetailsPanel.vue"
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { handoff } from '../../data/handoff'
 import { outputDraft } from '../../data/referenceRemix'
-import { OUTPUT_STATES, useAssetsStore, type OutputBatch, type OutputImage, type OutputState } from '../../data/assetsStore'
+import { OUTPUT_STATES, outputMarks as marks, useAssetsStore, type OutputBatch, type OutputImage, type OutputState } from '../../data/assetsStore'
 import { messages } from '../../i18n'
 import FilterMenu from '../../shared/components/FilterMenu.vue'
 import { timestamp } from '../jobs/format'
 import { fail } from '../../data/production'
 import AssetThumbnail from './AssetThumbnail.vue'
-import { artwork, mockPicture } from '../refs/art'
+import AssetPreview from './AssetPreview.vue'
+import MarkStatus from './MarkStatus.vue'
+import { mockPicture } from '../refs/art'
 import AssetConfirm from './AssetConfirm.vue'
 import CullMode from './CullMode.vue'
 import AssetMoveDialog from './AssetMoveDialog.vue'
@@ -35,13 +38,12 @@ const props = defineProps<{
 const emit = defineEmits<{ notify: [text: string]; cull: [open: boolean] }>()
 
 const m = messages
-const { state, setState, toggleFavorite, deleteOutputs, promote, moveOutputs } = useAssetsStore()
+const { state, setState, setMany, toggleFavorite, deleteOutputs, promote, moveOutputs } = useAssetsStore()
 
 type Item = { image: OutputImage; batch: OutputBatch }
 
 /* ---------- 篩選 ---------- */
 const FACETS = ['state', 'character', 'model', 'workflow', 'lora'] as const
-type Facet = (typeof FACETS)[number]
 const MENUS = ['character', 'model', 'workflow', 'lora'] as const
 
 const filters = reactive({
@@ -54,49 +56,56 @@ const filters = reactive({
   lora: [] as string[],
 })
 
-const pick: Record<Facet, (item: Item) => string[]> = {
-  state: (i) => [i.image.state],
-  character: (i) => [i.batch.character],
-  model: (i) => [i.batch.model],
-  workflow: (i) => [i.batch.workflow],
-  lora: (i) => i.batch.loras.map((l) => l.name),
-}
-
-const items = computed<Item[]>(() => state.batches.flatMap((batch) => batch.images.map((image) => ({ image, batch }))))
+// 角色、模型、工作流與 LoRA 在同一批圖片間相同。一次算好，避免每個選單逐張拆解配方。
+const groups = computed(() => state.batches.map(batch => ({
+  values: { character: [batch.character], model: [batch.model], workflow: [batch.workflow], lora: batch.loras.map(l => l.name) },
+  items: batch.images.map(image => ({ image, batch })),
+})))
+const items = computed<Item[]>(() => groups.value.flatMap(group => group.items))
 const tokens = computed(() => filters.q.toLowerCase().split(/\s+/).filter(Boolean))
-
-function passes(item: Item, skip?: Facet) {
-  if (filters.fav && !item.image.favorite) return false
-  if (tokens.value.length) {
-    const text = `${item.image.file}\n${item.batch.character}\n${item.batch.prompt}\n${item.batch.model}`.toLowerCase()
-    if (!tokens.value.every((t) => text.includes(t))) return false
-  }
-  return FACETS.every((key) => {
-    const chosen: string[] = filters[key]
-    return key === skip || !chosen.length || pick[key](item).some((v) => chosen.includes(v))
+const searched = computed(() => {
+  const terms = tokens.value
+  if (!terms.length && !filters.fav) return groups.value
+  return groups.value.map(({ values, items }) => {
+    const batch = items[0]?.batch
+    const common = terms.length && batch ? [batch.character, batch.prompt, batch.model].join('\n').toLowerCase() : ''
+    const remaining = terms.filter(t => !common.includes(t))
+    return { values, items: items.filter(({ image }) => (!filters.fav || image.favorite)
+      && (!remaining.length || remaining.every(t => image.file.toLowerCase().includes(t)))) }
   })
-}
+})
+const matched = computed(() => {
+  const active = MENUS.filter(key => filters[key].length)
+  return searched.value.map(group => ({
+    ...group, missed: active.filter(key => !group.values[key].some(value => filters[key].includes(value))),
+  }))
+})
+const candidates = computed(() => matched.value.filter(group => !group.missed.length).flatMap(group => group.items))
+const filtered = computed(() => {
+  const states = new Set(filters.state)
+  return states.size ? candidates.value.filter(item => states.has(item.image.state)) : candidates.value
+})
 
-const filtered = computed(() => items.value.filter((item) => passes(item)))
-
-function facet(key: Facet) {
-  const tally = new Map<string, number>()
-  for (const item of items.value) {
-    if (!passes(item, key)) continue
-    for (const v of pick[key](item)) tally.set(v, (tally.get(v) ?? 0) + 1)
-  }
-  return tally
-}
-
-const stateCounts = computed(() => facet('state'))
-
+const stateCounts = computed(() => {
+  const counts = new Map<OutputState, number>()
+  for (const { image } of candidates.value) counts.set(image.state, (counts.get(image.state) ?? 0) + 1)
+  return counts
+})
 const menuOptions = computed(() => {
-  const out = {} as Record<(typeof MENUS)[number], { value: string; count: number }[]>
-  for (const key of MENUS) {
-    const tally = facet(key)
-    const all = new Set(items.value.flatMap((item) => pick[key](item)))
-    out[key] = [...all].map((value) => ({ value, count: tally.get(value) ?? 0 })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value))
+  const states = new Set(filters.state)
+  const tally = { character: new Map<string, number>(), model: new Map<string, number>(),
+    workflow: new Map<string, number>(), lora: new Map<string, number>() }
+  // 每個選單只忽略自己的篩選條件，仍列出目前為零的選項。
+  for (const group of matched.value) {
+    const count = states.size ? group.items.filter(item => states.has(item.image.state)).length : group.items.length
+    for (const key of MENUS) {
+      const n = group.missed.length === 0 || (group.missed.length === 1 && group.missed[0] === key) ? count : 0
+      for (const value of group.values[key]) tally[key].set(value, (tally[key].get(value) ?? 0) + n)
+    }
   }
+  const out = {} as Record<(typeof MENUS)[number], { value: string; count: number }[]>
+  for (const key of MENUS) out[key] = [...tally[key]].map(([value, count]) => ({ value, count }))
+    .sort((a,b) => b.count - a.count || a.value.localeCompare(b.value))
   return out
 })
 
@@ -118,7 +127,7 @@ function clearFilters() {
 /* ---------- 批次 ---------- */
 /** 這一批還沒決定的全部淘汰 */
 function dropRest(batch: OutputBatch) {
-  for (const image of batch.images) if (image.state === 'new') setState(image, 'trash')
+  return setMany(batch.images.filter(image => image.state === 'new'), 'trash')
 }
 
 /* ---------- 待刪除 ---------- */
@@ -153,7 +162,7 @@ async function toggleTrash(image: OutputImage) {
 }
 
 function restoreAll() {
-  for (const image of trash.value) setState(image, 'new')
+  return setMany(trash.value, 'new')
 }
 
 async function emptyTrash() {
@@ -206,7 +215,10 @@ async function confirmMoveOutputs(target: string) {
 
 /* ---------- 選取與右側面板 ---------- */
 const selectedId = ref<string | null>(null)
-const selected = computed(() => items.value.find((item) => item.image.id === selectedId.value) ?? null)
+const selected = computed(() => selectedId.value ? items.value.find(item => item.image.id === selectedId.value) ?? null : null)
+const { scroller, grid, visible, space, reset, windowed } = useGridWindow(filtered,
+  () => selectedId.value ? filtered.value.findIndex(item => item.image.id === selectedId.value) : -1)
+watch(filters, reset)
 
 const viewing = ref(false)
 const viewerImages = computed(() => filtered.value.map(item => live ? item.image : { ...item.image, originalUrl: mockPicture(item.image.hue, item.image.art, item.image.width, item.image.height) }))
@@ -257,33 +269,33 @@ function viewInTraining(item: Item) {
 }
 
 /* ---------- 挑片 ---------- */
-const cullIds = ref<string[]>([])
+// 固定進入時的範圍，挑片中改標記或收藏不會讓目前的圖從清單消失。
+const cullIds = shallowRef<Set<string>>()
 
-function startCull(list: OutputImage[]) {
+function startCull(list = filtered.value.map(item => item.image)) {
   if (!list.length) return
   deleteMode.value = false
-  cullIds.value = list.map((image) => image.id)
+  cullIds.value = new Set(list.map(image => image.id))
   selectedId.value = null
   emit('cull', true)
 }
 
-/** 要挑的清單；直接開啟網址（沒有指定清單）時，挑目前條件下還沒整理的圖 */
+/** 直接開啟挑片網址時，沿用作品牆的完整清單。 */
 const cullItems = computed(() => {
-  if (cullIds.value.length) {
-    const wanted = new Set(cullIds.value)
-    return items.value.filter((item) => wanted.has(item.image.id))
-  }
-  const fresh = filtered.value.filter((item) => item.image.state === 'new')
-  return fresh.length ? fresh : filtered.value
+  const wanted = cullIds.value
+  return wanted ? items.value.filter(item => wanted.has(item.image.id)) : filtered.value
 })
 
-function closeCull() {
-  cullIds.value = []
-  emit('cull', false)
+function showMark(id: string) {
+  if (props.cull) emit('cull', false)
+  if (!filtered.value.some(item => item.image.id === id)) clearFilters()
+  deleteMode.value = false
+  selectedId.value = id
 }
 
-/** 目前條件下還沒整理的圖 */
-const freshInView = computed(() => filtered.value.filter((item) => item.image.state === 'new').map((item) => item.image))
+watch(() => props.cull, open => {
+  if (!open) cullIds.value = undefined
+})
 
 /* ---------- 鍵盤與 Esc ---------- */
 function onKeydown(e: KeyboardEvent) {
@@ -311,7 +323,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 <template>
   <div class="ao">
-    <div class="ao__main" data-popover-bounds>
+    <div class="ao__main" data-popover-bounds :inert="cull" :class="{ 'is-covered': cull }">
       <div class="ao__bar">
         <div class="ao__row">
           <label class="rsearch">
@@ -330,11 +342,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <button type="button" class="btn ao__delete-mode" :aria-pressed="deleteMode" @click="toggleDeleteMode">
             <span>{{ deleteMode ? m.assets.exitDeleteMode : m.assets.deleteMode }}</span>
           </button>
-          <button class="btn btn--solid ao__cull" type="button" :disabled="!freshInView.length" @click="startCull(freshInView)">
+          <button class="btn btn--solid ao__cull" type="button" :disabled="!filtered.length" @click="startCull()">
             <span>
               <svg viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 7.5 5.5 11 12 3.5" /></svg>
               {{ m.assets.startCull }}
-              <b>{{ freshInView.length }}</b>
+              <b>{{ filtered.length }}</b>
             </span>
           </button>
         </div>
@@ -364,8 +376,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <!-- 待刪除：先累積，確定後一次清空。排在篩選列右側，不蓋在圖上 -->
           <div v-if="trash.length" class="abar abar--inline is-danger">
             <b>{{ m.assets.trashBar(trash.length) }}</b>
-            <button class="btn" type="button" @click="restoreAll"><span>{{ m.assets.restoreAll }}</span></button>
-            <button class="btn btn--danger-solid" type="button" @click="confirmTrash"><span>{{ m.assets.emptyTrash }}</span></button>
+            <button class="btn" type="button" :disabled="!!marks.pending.size" @click="restoreAll"><span>{{ m.assets.restoreAll }}</span></button>
+            <button class="btn btn--danger-solid" type="button" :disabled="!!marks.pending.size" @click="confirmTrash"><span>{{ m.assets.emptyTrash }}</span></button>
           </div>
         </div>
 
@@ -380,16 +392,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </div>
       </div>
 
-      <div class="ao__scroll">
-        <div class="ao__tiles output-wall" :data-delete-mode="deleteMode || undefined">
+      <div ref="scroller" class="ao__scroll">
+        <div ref="grid" class="ao__tiles output-wall" :style="space" :data-delete-mode="deleteMode || undefined">
           <div
-            v-for="{ image } in filtered"
+            v-for="{ image } in visible"
             :key="image.id"
             class="otile"
+            :data-mark="marks.pending.has(image.id) ? 'saving' : marks.failed.has(image.id) ? 'failed' : undefined"
             :class="[`is-${image.state}`, { 'is-selected': image.id === selectedId, 'is-fav': image.favorite }]"
           >
             <button class="otile__open" type="button" :aria-label="image.file" :aria-pressed="deleteMode ? image.state === 'trash' : image.id === selectedId" @click="select(image)">
-              <AssetThumbnail :image="image" :data-asset-id="image.id" />
+              <AssetThumbnail :image="image" :preload="windowed && !cull" :data-asset-id="image.id" />
             </button>
             <span v-if="image.state !== 'new'" class="otile__state">{{ m.assets.states[image.state] }}</span>
             <span v-if="image.promoted" class="otile__promoted" :title="m.assets.panel.promoted">
@@ -453,7 +466,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </header>
       <div class="ao__panelbody">
         <button type="button" :aria-label="m.refs.actions.zoom" :title="m.refs.actions.zoom" @click="viewing = true" class="ao__shot" :class="`is-${selected.image.state}`" :style="{ '--ar': selected.image.width / selected.image.height }">
-          <i :style="{ background: artwork(selected.image.hue, selected.image.art) }" />
+          <AssetPreview :image="selected.image" :covered="viewing" />
         </button>
 
         <div class="ao__states" role="radiogroup">
@@ -519,7 +532,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <div class="ao__batchmeta">{{ timestamp(selected.batch.createdAt) }} · {{ m.assets.batch.images(selected.batch.images.length) }}</div>
         <div class="ao__batchbtns">
           <button class="btn" type="button" @click="startCull(selected.batch.images)"><span>{{ m.assets.batch.cull }}</span></button>
-          <button class="btn" type="button" :disabled="!selected.batch.images.some(image => image.state === 'new')" @click="dropRest(selected.batch)"><span>{{ m.assets.batch.dropRest }}</span></button>
+          <button class="btn" type="button" :disabled="!!marks.pending.size || !selected.batch.images.some(image => image.state === 'new')" @click="dropRest(selected.batch)"><span>{{ m.assets.batch.dropRest }}</span></button>
           <button class="btn" type="button" @click="movingBatch = selected.batch"><span>{{ tt.move.outputsOpen }}</span></button>
         </div>
         <p v-if="selected.batch.loras.length" class="ao__loras">
@@ -539,7 +552,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
     <OutputViewer v-if="viewing && selectedId" :images="viewerImages" :id="selectedId" @select="selectedId = $event" @close="viewing = false" />
 
-    <CullMode v-if="cull" :items="cullItems" @close="closeCull" />
+    <MarkStatus v-if="!cull" @show="showMark" />
+    <CullMode v-if="cull" :items="cullItems" @close="emit('cull', false)" @show="showMark" />
 
     <AssetMoveDialog
       v-if="movingBatch"
@@ -565,6 +579,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   min-height: 0;
 }
 
+.otile[data-mark]::after, .cm__strip button[data-mark]::before {
+  position: absolute;
+  content: '…';
+  top: 2px;
+  left: 2px;
+  line-height: 18px;
+  padding: 0 6px;
+  background: var(--card);
+  color: var(--text);
+  font-weight: bold;
+  pointer-events: none;
+}
+.otile[data-mark="failed"]::after, .cm__strip button[data-mark="failed"]::before {
+  content: '!';
+  background: var(--bad);
+  color: white;
+}
+/* 挑片蓋住作品牆時，保留捲動容器，暫停整棵子樹的排版與繪製。 */
+.ao__main.is-covered { content-visibility: hidden; transition-property: none; }
 .ao__main {
   position: relative;
   flex: 1;
@@ -669,6 +702,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 /* ---------- 批次 ---------- */
 .ao__scroll {
+  overflow-anchor: none;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

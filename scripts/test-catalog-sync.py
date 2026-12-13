@@ -369,7 +369,12 @@ def check(root, desktop, native=False):
             expect(gen.locator(".ground__shot")).to_have_count(0)
             assert not original_file.exists()
             assert deletions == [0,1] and not errors, (deletions,errors)
-            print("PASS permanent deletion reconciles the existing conversation")
+            assert not studio.db.execute("select id from records where id=?", (job_id,)).fetchone()
+            saved = dispatch({"op": "state", "kinds": ["sessions"]}, studio)["sessions"]
+            assert saved and any("請提供方案" in json.dumps(doc, ensure_ascii=False) for doc in saved.values())
+            assert all(not doc["session"].get("rounds") and job_id not in json.dumps(doc)
+                       for doc in saved.values())
+            print("PASS permanent deletion prunes finished history and keeps the conversation text")
             outputs.evaluate("location.hash='/generate'")
             session=outputs.locator(".gses__list li").first
             expect(session).to_be_visible()
@@ -441,6 +446,14 @@ def check(root, desktop, native=False):
         (root/"shared_models/loras"/"test.safetensors").touch()
         second=versions()
         assert before["artFiles"]!=first["artFiles"]!=second["artFiles"] and first["loraFiles"]!=second["loraFiles"]
+        checkpoints = root / "shared_models/checkpoints"
+        checkpoints.mkdir(exist_ok=True)
+        for suffix in ("sft", "safetensors"):
+            weight = checkpoints / f"test.{suffix}"
+            weight.write_bytes(b"model")
+            assert versions()["loraFiles"] != second["loraFiles"]
+            weight.unlink()
+            assert versions()["loraFiles"] == second["loraFiles"]
         # A keep followed by trash must invalidate the earlier confirmation even if the status is trash again.
         with studio.db:
             studio.save("image",char,{"job":job_id,"cull":"trash","cullVersion":"old"},"Generated",image_id)
@@ -481,4 +494,4 @@ if __name__ == "__main__":
     parser.add_argument("--native",action="store_true")
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="studio-sync-") as tmp:
-        check(Path(tmp), ROOT / ("Windows版/web" if args.packaged else "desktop/ui/dist"), args.native)
+        check(Path(tmp).resolve(), ROOT / ("Windows版/web" if args.packaged else "desktop/ui/dist"), args.native)

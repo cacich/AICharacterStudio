@@ -6,14 +6,15 @@ import { closeDialog } from '../../composables/motion'
 import { live, act } from '../../data/workstation'
 import { fail, owner, sourceCode } from '../../data/production'
 import { refreshCatalog } from '../../data/catalog'
-import { watch, computed, onMounted, reactive, ref } from 'vue'
+import { watch, computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ASSET_SOURCES, useAssetsStore, type AssetSource, type TrainAsset } from '../../data/assetsStore'
 import { useCharactersStore } from '../../data/charactersStore'
 import { checkSelection, selectable, useDatasetsStore } from '../../data/datasetsStore'
 import { LORA_TYPES, type LoraType } from '../../data/lorasStore'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/snapshot'
-import { tileArt } from '../refs/art'
+import AssetThumbnail from '../assets/AssetThumbnail.vue'
+import { wallLayout, visibleRows } from '../refs/wallRows'
 import { text as et } from '../../i18n/sections/empty'
 import EmptyState from '../../shared/components/EmptyState.vue'
 
@@ -95,6 +96,25 @@ function passes(asset: TrainAsset, skip?: Facet) {
 
 const shown = computed(() => pool.value.filter((asset) => passes(asset)))
 
+const scroller = ref<HTMLElement>()
+const wall = ref<HTMLElement>()
+const width = ref(0)
+const height = ref(0)
+const top = ref(0)
+const layout = computed(() => wallLayout(shown.value, width.value, 158))
+const cells = computed(() => visibleRows(layout.value.rows, top.value, top.value + height.value)
+  .flatMap(line => line.cells.map(cell => ({ ...cell, y: line.y, h: line.h }))))
+const observer = new ResizeObserver(() => {
+  width.value = wall.value?.clientWidth ?? 0
+  height.value = scroller.value?.clientHeight ?? 0
+})
+onMounted(() => {
+  observer.observe(wall.value!)
+  observer.observe(scroller.value!)
+})
+onBeforeUnmount(() => observer.disconnect())
+watch(filters, () => { if (scroller.value) scroller.value.scrollTop = 0 })
+
 /** 空狀態的「清除篩選」：搜尋字與所有篩選條件一起清掉（已選的圖與訓練對象不動） */
 function clearFilters() {
   Object.assign(filters, { q: '', fav: false, rating: 0, character: [], source: [] })
@@ -120,17 +140,18 @@ function toggleIn<T>(list: T[], value: T) {
 
 /* ---------- 挑選：一開始什麼都沒選 ---------- */
 const picked = ref<string[]>([])
+const pickedSet = computed(() => new Set(picked.value))
 const validation = ref<string[]>([])
 watch(pool, list=>{
   const valid=new Set(list.filter(hasCaption).map(a=>a.id))
   picked.value=picked.value.filter(id=>valid.has(id))
-  validation.value=validation.value.filter(id=>picked.value.includes(id))
+  validation.value=validation.value.filter(id=>pickedSet.value.has(id))
 })
 const hasCaption = (asset: TrainAsset) => asset.caption.trim().length > 0
 
 function toggle(asset: TrainAsset) {
   if (!hasCaption(asset)) return
-  if (picked.value.includes(asset.id)) {
+  if (pickedSet.value.has(asset.id)) {
     picked.value = picked.value.filter((id) => id !== asset.id)
     validation.value = validation.value.filter((id) => id !== asset.id)
     return
@@ -141,7 +162,10 @@ function toggle(asset: TrainAsset) {
 }
 
 function selectShown() {
-  for (const asset of shown.value) if (hasCaption(asset) && !picked.value.includes(asset.id)) toggle(asset)
+  const already = pickedSet.value
+  const added = shown.value.filter(asset => hasCaption(asset) && !already.has(asset.id))
+  picked.value = picked.value.concat(added.map(asset => asset.id))
+  validation.value = validation.value.concat(added.filter(asset => asset.validation).map(asset => asset.id))
 }
 
 function clearPicked() {
@@ -150,14 +174,23 @@ function clearPicked() {
 }
 
 const pickable = computed(() => shown.value.filter(hasCaption).length)
-const selected = computed(() => pool.value.filter((asset) => picked.value.includes(asset.id)))
+const selected = computed(() => pool.value.filter((asset) => pickedSet.value.has(asset.id)))
 const valSet = computed(() => new Set(validation.value))
 const counts = computed(() => ({ val: validation.value.length, train: picked.value.length - validation.value.length }))
 const bySource = computed(() => ASSET_SOURCES.map((source) => ({ source, count: selected.value.filter((asset) => asset.source === source).length })))
 
 /* ---------- 檢查與建立 ---------- */
-const check = computed(() => checkSelection(selected.value, valSet.value))
-const blocked = computed(() => check.value.pairs.some((pair) => pair.crossSplit))
+const pageSize = 60
+const page = ref(0)
+watch([selected, valSet], () => { page.value = 0 })
+const offset = computed(() => page.value * pageSize)
+const check = computed(() => checkSelection(selected.value, valSet.value, offset.value, pageSize))
+const blocked = computed(() => check.value.blocked)
+const pages = computed(() => Math.ceil((check.value.pairCount + check.value.lowRes.length) / pageSize))
+const lowRes = computed(() => {
+  const first = offset.value - check.value.pairCount
+  return check.value.lowRes.slice(Math.max(0, first), Math.max(0, first + pageSize))
+})
 
 const missing = computed(() => {
   const list: string[] = []
@@ -189,7 +222,7 @@ async function saveSnapshot(): Promise<string> {
     train: counts.value.train,
     val: counts.value.val,
     repeats: { official: repeatCount(form.repeats.official), others: repeatCount(form.repeats.others), own: repeatCount(form.repeats.own), corrected: repeatCount(form.repeats.corrected) },
-    nearDupes: check.value.pairs.length,
+    nearDupes: check.value.pairCount,
     lowRes: check.value.lowRes.length,
   })
   return snapshot.id
@@ -323,41 +356,43 @@ async function create() {
         <button class="btn" type="button" :disabled="!picked.length" @click="clearPicked"><span>{{ t.clear }}</span></button>
       </div>
 
-      <div class="sb__grid">
-        <div
-          v-for="asset in shown"
-          :key="asset.id"
-          class="otile sbtile"
-          :class="{ 'is-picked': picked.includes(asset.id), 'is-val': valSet.has(asset.id), 'is-locked': !hasCaption(asset) }"
-          :style="{ '--ar': asset.width / asset.height }"
-        >
-          <button
-            class="otile__open"
-            type="button"
-            :aria-label="asset.file"
-            :aria-pressed="picked.includes(asset.id)"
-            :disabled="!hasCaption(asset)"
-            :title="hasCaption(asset) ? asset.file : t.noCaption"
-            @click="toggle(asset)"
+      <div ref="scroller" class="sb__grid" @scroll.passive="top = scroller?.scrollTop ?? 0">
+        <div ref="wall" class="sb__wall" :style="{ height: layout.height + 'px' }">
+          <div
+            v-for="{ art: asset, x, y, w, h } in cells"
+            :key="asset.id"
+            class="otile sbtile"
+            :class="{ 'is-picked': pickedSet.has(asset.id), 'is-val': valSet.has(asset.id), 'is-locked': !hasCaption(asset) }"
+            :style="{ left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }"
           >
-            <i :style="{ background: tileArt(asset.hue, asset.art) }" />
-          </button>
-          <span class="ttile__source" :class="`is-${asset.source}`">{{ m.assets.sources[asset.source] }}</span>
-          <span v-if="!hasCaption(asset)" class="sbtile__lock">{{ m.assets.ready.noCaption }}</span>
-          <span v-if="picked.includes(asset.id)" class="sbtile__tick">
-            <svg viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 7.500 5.500 11 12 3.500" /></svg>
-          </span>
-          <!-- 選了之後才出現：這張分到訓練集還是驗證集 -->
-          <button
-            v-if="picked.includes(asset.id)"
-            class="sbtile__val"
-            type="button"
-            :aria-pressed="valSet.has(asset.id)"
-            :title="t.asValidation"
-            @click="toggleIn(validation, asset.id)"
-          >
-            {{ valSet.has(asset.id) ? m.assets.ready.validation : t.asValidation }}
-          </button>
+            <button
+              class="otile__open"
+              type="button"
+              :aria-label="asset.file"
+              :aria-pressed="pickedSet.has(asset.id)"
+              :disabled="!hasCaption(asset)"
+              :title="hasCaption(asset) ? asset.file : t.noCaption"
+              @click="toggle(asset)"
+            >
+              <AssetThumbnail :image="asset" />
+            </button>
+            <span class="ttile__source" :class="`is-${asset.source}`">{{ m.assets.sources[asset.source] }}</span>
+            <span v-if="!hasCaption(asset)" class="sbtile__lock">{{ m.assets.ready.noCaption }}</span>
+            <span v-if="pickedSet.has(asset.id)" class="sbtile__tick">
+              <svg viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 7.500 5.500 11 12 3.500" /></svg>
+            </span>
+            <!-- 選了之後才出現：這張分到訓練集還是驗證集 -->
+            <button
+              v-if="pickedSet.has(asset.id)"
+              class="sbtile__val"
+              type="button"
+              :aria-pressed="valSet.has(asset.id)"
+              :title="t.asValidation"
+              @click="toggleIn(validation, asset.id)"
+            >
+              {{ valSet.has(asset.id) ? m.assets.ready.validation : t.asValidation }}
+            </button>
+          </div>
         </div>
 
         <!-- 完全沒有可選的圖：先去核准素材；有圖但都被篩掉：清除搜尋與篩選 -->
@@ -400,18 +435,23 @@ async function create() {
       <div v-if="picked.length" class="sb__checks" :class="{ 'is-blocked': blocked }">
         <h4>
           {{ m.lora.bench.checks }}
-          <span v-if="check.pairs.length">{{ m.lora.bench.nearDupes(check.pairs.length) }}</span>
+          <span v-if="check.pairCount">{{ m.lora.bench.nearDupes(check.pairCount) }}</span>
           <span v-if="check.lowRes.length">{{ m.lora.bench.lowRes(check.lowRes.length) }}</span>
         </h4>
-        <p v-if="!check.pairs.length && !check.lowRes.length" class="sb__clean">{{ m.lora.bench.clean }}</p>
+        <div v-if="pages > 1" class="sb__pages">
+          <button type="button" :disabled="!page" :aria-label="t.prevPage" @click="page--">‹</button>
+          {{ page + 1 }} / {{ pages }}
+          <button type="button" :disabled="page + 1 >= pages" :aria-label="t.nextPage" @click="page++">›</button>
+        </div>
+        <p v-if="!check.pairCount && !check.lowRes.length" class="sb__clean">{{ m.lora.bench.clean }}</p>
         <ul v-else>
-          <li v-for="pair in check.pairs" :key="pair.a.id">
+          <li v-for="pair in check.pairs" :key="pair.a.id + '/' + pair.b.id">
             <code>{{ pair.a.file }}</code>
             <code>≈ {{ pair.b.file }}</code>
             <em>{{ m.lora.bench.distance(pair.distance) }}</em>
             <b v-if="pair.crossSplit">{{ m.lora.bench.crossSplit }}</b>
           </li>
-          <li v-for="asset in check.lowRes" :key="asset.id">
+          <li v-for="asset in lowRes" :key="asset.id">
             <code>{{ asset.file }}</code>
             <em>{{ asset.width }} × {{ asset.height }}</em>
           </li>
@@ -619,26 +659,31 @@ async function create() {
 .sb__grid {
   flex: 1;
   min-height: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  gap: 6px;
   padding: 16px 20px 40px;
   overflow-y: auto;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
 }
-
-.sbtile {
-  width: calc(158px * var(--ar));
-  height: 158px;
+.sb__wall { position: relative; transition-property: none }
+.sb__wall > .sbtile { position: absolute; transition-property: outline-width }
+.sbtile .otile__open img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: filter .2s;
 }
+.sb__pages { display: flex; gap: 10px; align-items: center; font-size: 13px }
+.sb__pages button { width: 28px; border: 1px solid var(--line); font-size: 18px }
 
 /* 還沒選的圖稍微退後，選了才亮起來 */
-.sbtile .otile__open i {
+.sbtile .otile__open :is(i, img) {
   filter: saturate(0.75) brightness(0.86);
 }
 
-.sbtile:hover .otile__open i,
-.sbtile.is-picked .otile__open i {
+.sbtile:hover .otile__open :is(i, img),
+.sbtile.is-picked .otile__open :is(i, img) {
   filter: none;
 }
 
@@ -655,7 +700,7 @@ async function create() {
   cursor: not-allowed;
 }
 
-.sbtile.is-locked .otile__open i {
+.sbtile.is-locked .otile__open :is(i, img) {
   filter: grayscale(0.9) brightness(0.5);
   scale: 1 !important;
 }
@@ -715,10 +760,6 @@ async function create() {
   background: #f2b84b;
 }
 
-/* 空狀態（EmptyState）在換行排列的格子裡佔滿一整列 */
-.sb__empty {
-  flex: 1 1 100%;
-}
 
 /* ---------- 右：摘要 ---------- */
 .sb__summary {

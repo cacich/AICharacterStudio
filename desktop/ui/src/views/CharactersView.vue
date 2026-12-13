@@ -170,6 +170,7 @@ async function leaveFile(withHero = true) {
 
   // 陣容這時是以「滑出去」的樣子出現的。先把主角捲進畫面、量好位置（順便讓瀏覽器算好起點），再讓其餘的滑回來
   roster.value?.reveal(leaving.id)
+  await nextTick()
   const to = from ? (roster.value?.measure(leaving.id) ?? null) : null
   roster.value?.settle()
   away.value = false

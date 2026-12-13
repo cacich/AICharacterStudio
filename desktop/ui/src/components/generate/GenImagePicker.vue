@@ -3,6 +3,7 @@ import ReferenceGallery, { type GallerySelection } from '../../shared/components
 import {live} from '../../data/workstation'
 import {desk,fileBytes,row,imageUrl,externalUrl,thumb as registerImage} from '../../data/production'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { useGridWindow } from '../../shared/useGridWindow'
 import { useAssetsStore } from '../../data/assetsStore'
 import { gallerySlot, SLOT_STRENGTH, splitTags, useGenerateStore, type PickSource, type SlotImage } from '../../data/generateStore'
 import { useRefsStore } from '../../data/refsStore'
@@ -116,6 +117,8 @@ const matches = (item: Item) => {
 /** 每個分頁符合搜尋的數量 */
 const counts = computed(() => Object.fromEntries(TABS.map((tab) => [tab, sources.value[tab].filter(matches).length])) as Record<PickSource, number>)
 const items = computed(() => sources.value[ui.tab].filter(matches))
+const { scroller, grid, visible, space, reset } = useGridWindow(items)
+watch(() => [ui.q, ui.tab], reset)
 const selected = computed(() => sources.value[ui.tab].find((item) => item.id === ui.selected) ?? null)
 
 /** 示意的上傳：不讀檔案，直接放一張色塊進來 */
@@ -214,7 +217,7 @@ const onLeave = (el: Element, done: () => void) => flipLeave(el, done, FLIP, pic
 
           <ReferenceGallery v-if="gallery && galleryKind" :kind="galleryKind" picker @pick="galleryPick" />
           <div v-else class="gpick__body">
-            <div class="gpick__main">
+            <div ref="scroller" class="gpick__main">
               <!-- 上傳（示意）：拖進來或按按鈕都直接放一張色塊 -->
               <div
                 v-if="ui.tab === 'upload'"
@@ -229,9 +232,9 @@ const onLeave = (el: Element, done: () => void) => flipLeave(el, done, FLIP, pic
                 <button class="btn" type="button" @click="fakeUpload"><span>{{ t.picker.uploadPick }}</span></button>
               </div>
 
-              <div v-if="items.length" class="gpick__grid">
+              <div v-if="items.length" ref="grid" class="gpick__grid" :style="space">
                 <button
-                  v-for="item in items"
+                  v-for="item in visible"
                   :key="item.id"
                   type="button"
                   :class="{ 'is-on': item.id === ui.selected }"
@@ -352,6 +355,7 @@ const onLeave = (el: Element, done: () => void) => flipLeave(el, done, FLIP, pic
 }
 
 .gpick__main {
+  overflow-anchor: none;
   min-height: 0;
   padding: 16px 12px 24px 26px;
   overflow-y: auto;

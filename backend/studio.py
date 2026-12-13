@@ -401,7 +401,11 @@ def generation_references(p, char):
     if found:
         raise ValueError(message(found, profiles))
     # 不會擋下、但設定不會生效的項目記在任務上
+    p.pop("negativeStrength", None)
+    p.pop("nag_scale", None)
     ignored = [issue["code"] for issue in issues]
+    if "negative-ignored" in ignored:
+        p["negative"] = ""
     if ignored:
         p["warnings"] = ignored
     else:
@@ -650,6 +654,12 @@ def action(op, p, *, use_character_defaults=True):
         for field, old in expected.items():
             if current.get(field) != old and current.get(field) != p.get(field):
                 raise CatalogConflict("角色欄位已由其他分頁修改：" + field)
+        portrait = p.get("portraitId")
+        if portrait and (portrait != current.get("portraitId") or "portraitFocus" in p):
+            if not key or not isinstance(portrait, str) or not db.execute(
+                "select 1 from records where kind='image' and id=? and character=?", (portrait, key)
+            ).fetchone():
+                raise CatalogConflict("立繪圖片已移動或刪除，請重新選擇")
         p = {**current, **p}
         for field, label in (("game", "作品名稱"), ("name", "角色名稱"), ("trigger", "Trigger Word")):
             check_text(p.get(field), label)
@@ -693,10 +703,10 @@ def action(op, p, *, use_character_defaults=True):
     if op == "deleteImages" and "trashVersions" in p:
         if not isinstance(p["trashVersions"], dict):
             raise ValueError("待刪除確認資料無效")
-        return queue_deletion(db, char, p.get("ids"), p["trashVersions"])
+        return queue_deletion(db, char, p.get("ids"), p["trashVersions"], workspace=WORK)
     character = get(char, "character")
     if op == "deleteImages":
-        return queue_deletion(db, char, p.get("ids"))
+        return queue_deletion(db, char, p.get("ids"), workspace=WORK)
     if op == "import":
         group = p.get("source", "Official")
         if group not in ("Official", "Others", "Synthetic", "Corrected"):
@@ -776,7 +786,9 @@ def action(op, p, *, use_character_defaults=True):
     if op == "snapshot":
         return snapshot(char, p)
     if op == "workflow":
-        doc = p["json"]
+        import copy
+        from desktop_workflow import strip_guidance
+        doc = copy.deepcopy(p["json"])
         if not isinstance(doc, dict):
             raise ValueError("工作流須是 JSON 物件")
         if isinstance(doc.get("nodes"), list) and "links" in doc:
@@ -790,6 +802,7 @@ def action(op, p, *, use_character_defaults=True):
             fmt = "api"
         else:
             raise ValueError("無法辨識 ComfyUI workflow 格式")
+        strip_guidance(doc)
         key = uuid.uuid4().hex
         target = inside(f"characters/{char}/workflows/{key}.json")
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -999,7 +1012,7 @@ def serve_requests():
                     result = execute_request(request["op"], request["payload"])
                 finally:
                     connection.close()
-            reply = "+" + json.dumps({"result": result})
+            reply = "+" + json.dumps({"result": result}, ensure_ascii=False, separators=(",", ":"))
         except Exception as exc:
             reply = "-" + json.dumps(error_reply(exc))
         print(reply, flush=True)

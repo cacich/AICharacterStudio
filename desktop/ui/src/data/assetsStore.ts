@@ -1,6 +1,8 @@
 import { replaceTrigger } from './tags'
+import { createOutputMarks } from './outputMarks'
+import { text as imageStatus } from '../i18n/sections/imageStatus'
 import { live, act } from './workstation'
-import { desk, names, owner, reload, sourceCode } from './production'
+import { desk, names, owner, reload, row, sourceCode } from './production'
 /** 產出挑片與訓練素材的共用狀態。清空待刪項目時才會刪檔。 */
 import { reactive } from 'vue'
 
@@ -264,10 +266,12 @@ const state = reactive({
 /** 加入資料集的條件：已核准，且沒有核心特徵錯誤 */
 export const canInclude = (asset: TrainAsset) => asset.status === 'approved' && !asset.coreError
 
+export const outputMarks = createOutputMarks(() => state.batches)
 export async function setOutputState(id: string, next: OutputState) {
-  const version = live ? await desk('cull', { id, state: next, returnVersion:true }) : ''
-  const image = state.batches.flatMap(batch => batch.images).find(item => item.id === id)
-  if (image) { image.state = next; image.cullVersion = version }
+  const image = outputMarks.byId.value.get(id)
+  if (!image || !await outputMarks.setState(image, next)) {
+    throw Error(outputMarks.failed.has(id) ? imageStatus.value.failed(1) : imageStatus.value.conflict(1))
+  }
 }
 
 export function useAssetsStore() {
@@ -278,14 +282,13 @@ export function useAssetsStore() {
     allOutputs,
     batchOf: (image: OutputImage) => state.batches.find((b) => b.id === image.batch)!,
 
-    async setState(image: OutputImage, next: OutputState) {
-      await setOutputState(image.id, next)
-    },
+    setState: outputMarks.setState,
+    setMany: outputMarks.setMany,
     async toggleFavorite(item: { favorite: boolean;id?:string }) {
       const next = !item.favorite
       // Training assets persist their edited fields through the asset watcher.
       if (live && item.id && !state.assets.some(a=>a===item))
-        await act("review",{character:owner(item.id),ids:[item.id],favorite:next})
+        await act("review", { character: owner(item.id), ids: [item.id], favorite: next, expectedFields: {favorite: row(item.id)?.data.favorite ?? null} })
       item.favorite = next
     },
     /** 永久刪除產出圖片；空掉的批次一併移除 */

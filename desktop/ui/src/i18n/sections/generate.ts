@@ -150,8 +150,6 @@ export interface GenerateText {
     stage2: string
     prompt: string
     negativeOff: string
-    negativeStrength: string
-    negativeStrengthHint: string
     version: (v: number) => string
     images: string
     loras: string
@@ -381,9 +379,7 @@ export const text = defineSection<GenerateText>({
       modes: { text: '文生圖', reference: '參考圖生成', img2img: '圖生圖', inpaint: '局部重繪' },
       stage2: '第二階段',
       prompt: '提示詞',
-      negativeOff: '單階段不使用負向提示詞',
-      negativeStrength: '負向強度',
-      negativeStrengthHint: 'Krea 2 在 CFG 1 時以 NAG 套用負向提示詞，數值越大越遠離負向內容；0 表示不使用負向提示詞',
+      negativeOff: 'CFG 為 1 時只使用正向提示詞',
       version: (v) => `v${v}`,
       images: '圖片素材',
       loras: 'LoRA 組合',
@@ -676,9 +672,7 @@ export const text = defineSection<GenerateText>({
       modes: { text: '文生图', reference: '参考图生成', img2img: '图生图', inpaint: '局部重绘' },
       stage2: '第二阶段',
       prompt: '提示词',
-      negativeOff: '单阶段不使用负向提示词',
-      negativeStrength: '负向强度',
-      negativeStrengthHint: 'Krea 2 在 CFG 1 时以 NAG 应用负向提示词，数值越大越远离负向内容；0 表示不使用负向提示词',
+      negativeOff: 'CFG 为 1 时只使用正向提示词',
       version: (v) => `v${v}`,
       images: '图片素材',
       loras: 'LoRA 组合',
@@ -971,9 +965,7 @@ export const text = defineSection<GenerateText>({
       modes: { text: 'Text to image', reference: 'Reference', img2img: 'Image to image', inpaint: 'Inpaint' },
       stage2: 'Second stage',
       prompt: 'Prompt',
-      negativeOff: 'Single stage ignores the negative prompt',
-      negativeStrength: 'Negative strength',
-      negativeStrengthHint: 'At CFG 1, Krea 2 applies the negative prompt through NAG. Higher values push further away from it; 0 turns the negative prompt off.',
+      negativeOff: 'Only the positive prompt is used at CFG 1',
       version: (v) => `v${v}`,
       images: 'Image inputs',
       loras: 'LoRA stack',
@@ -1266,9 +1258,7 @@ export const text = defineSection<GenerateText>({
       modes: { text: 'テキストから', reference: '参考画像から', img2img: '画像から', inpaint: '部分描き直し' },
       stage2: '第 2 ステージ',
       prompt: 'プロンプト',
-      negativeOff: '1 ステージではネガティブを使いません',
-      negativeStrength: 'ネガティブの強さ',
-      negativeStrengthHint: 'Krea 2 は CFG 1 のときネガティブプロンプトを NAG で適用します。大きいほどネガティブの内容から離れ、0 でネガティブを使いません。',
+      negativeOff: 'CFG が 1 の場合はポジティブプロンプトのみ使います',
       version: (v) => `v${v}`,
       images: '画像素材',
       loras: 'LoRA の組み合わせ',

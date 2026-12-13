@@ -95,6 +95,14 @@ export function useCharacterStats() {
  */
 export const rosterGeometry = reactive({ frame: 0, height: 0, art: 0 })
 
+/** 立繪寬度只隨視窗切換，陣容與立繪預覽共用同一組尺寸。 */
+export function rosterSize(width: number) {
+  const compact = width <= 900
+  const frame = compact ? 144 : 208
+  const wide = compact ? Math.min(280, width * 0.72) : Math.min(400, Math.max(300, width * 0.23))
+  return { frame, wide, gap: 10 }
+}
+
 /**
  * 立繪圖層的樣式：配合 style.css 的 `.pfit`，把選定的位置擺到容器中央，又不露出圖外的空白。
  * 需要圖的寬高比；不知道比例或是預覽的示意圖時，退回置中裁切。

@@ -1,5 +1,6 @@
 """Match reference metadata against ComfyUI's local files and known download sources."""
 
+from functools import lru_cache
 from model_config import model_config
 import os
 from pathlib import Path
@@ -98,9 +99,17 @@ def k2_archive(root):
         commit = subprocess.check_output(command + ["rev-parse", "HEAD"], **opts).decode().strip()
         if not re.fullmatch("[0-9a-f]{40}", commit):
             return {}
-        tree = subprocess.check_output(command + ["ls-tree", "-rz", "--name-only", commit], **opts).decode("utf8")
+        return _archive_entries(archive, commit)
     except (OSError, subprocess.SubprocessError, UnicodeError):
         return {}
+
+
+@lru_cache(maxsize=1)
+def _archive_entries(archive, commit):
+    # A Git tree is immutable. Recheck HEAD on each scan, but expand it once per revision.
+    command = ["git", "--git-dir=" + str(archive), "ls-tree", "-rz", "--name-only", commit]
+    tree = subprocess.check_output(command, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"},
+                                   stderr=subprocess.DEVNULL, timeout=8).decode("utf8")
     result = {}
     for path in tree.split("\0"):
         match = re.fullmatch(r"[^/]+/Krea-2/(\d+)_[^/]+/(\d+)/([^/]+\.safetensors)", path, re.I)
@@ -119,12 +128,12 @@ def k2_archive(root):
 
 
 def k2_sources(root):
-    catalog = k2_archive(root)
+    catalog = k2_archive(root).copy()
     for item in model_config(root, "krea-loras.json"):
         name = basename(item["path"])
         entry = catalog.setdefault(name.casefold(), dict(name=name, page=item["url"].replace("/resolve/", "/blob/", 1),
                                                          url=item["url"]))
-        entry["sha256"] = item["sha256"]
+        catalog[name.casefold()] = dict(entry, sha256=item["sha256"])
     alias = catalog.get("m87_lora_v1.safetensors")
     if alias and alias["page"].endswith("2761579?modelVersionId=3107943"):
         catalog["m87_lora-v1.safetensors"] = dict(alias, name="m87_lora-v1.safetensors", candidate=True)

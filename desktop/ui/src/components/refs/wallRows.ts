@@ -21,3 +21,34 @@ export function wallRows<T extends { width: number; height: number }>(arts: T[],
   return rows
 }
 
+/** Keep a common coordinate system for the reference and character galleries. */
+export function wallLayout<T extends { width: number; height: number }>(arts: T[], width: number, rowHeight: number) {
+  const gap = 6
+  let y = 0
+  const rows = wallRows(arts, width, rowHeight).map(row => {
+    let x = 0
+    const cells = row.cells.map(({ art, w }) => {
+      const cell = { art, x, w }
+      x += w + gap
+      return cell
+    })
+    const placed = { y, h: row.h, cells }
+    y += row.h + gap
+    return placed
+  })
+  return { rows, height: Math.max(0, y - gap) }
+}
+
+export function visibleRows<T extends { y: number; h: number }>(rows: T[], top: number, bottom: number) {
+  const margin = 600
+  let first = 0, hi = rows.length
+  while (first < hi) {
+    const mid = (first + hi) >>> 1
+    if (rows[mid].y + rows[mid].h <= top - margin) first = mid + 1
+    else hi = mid
+  }
+  let end = first
+  while (end < rows.length && rows[end].y < bottom + margin) end++
+  return rows.slice(first, end)
+}
+

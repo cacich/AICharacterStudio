@@ -28,9 +28,15 @@ type catalogProcess struct {
 var catalogSlots = make(chan struct{}, 2)
 var idleCatalog = make(chan *catalogProcess, cap(catalogSlots))
 
+// Large scans can run for longer than the interactive request budget on a new library.
+// Keep their interpreters and caches separate so marking or saving never waits for a scan.
+var indexSlots = make(chan struct{}, 2)
+var idleIndex = make(chan *catalogProcess, cap(indexSlots))
+
 func startCatalogProcess() (*catalogProcess, error) {
 	cmd := exec.Command(python, filepath.Join(root, "backend", "studio.py"), "serve")
 	cmd.Stderr = os.Stderr
+	cmd.Env = append(os.Environ(), "PYTHONIOENCODING=utf-8")
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -51,6 +57,10 @@ func startCatalogProcess() (*catalogProcess, error) {
 func callCatalog(ctx context.Context, op string, payload []byte) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, catalogTimeout)
 	defer cancel()
+	return callPooled(ctx, op, payload, catalogSlots, idleCatalog)
+}
+
+func callPooled(ctx context.Context, op string, payload []byte, slots chan struct{}, idle chan *catalogProcess) ([]byte, error) {
 	message, err := json.Marshal(struct {
 		Op      string          `json:"op"`
 		Payload json.RawMessage `json:"payload"`
@@ -61,18 +71,18 @@ func callCatalog(ctx context.Context, op string, payload []byte) ([]byte, error)
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
-	case catalogSlots <- struct{}{}:
+	case slots <- struct{}{}:
 	}
 	var worker *catalogProcess
 	select {
-	case worker = <-idleCatalog:
+	case worker = <-idle:
 	default:
 	}
 	defer func() {
 		if worker != nil {
-			idleCatalog <- worker
+			idle <- worker
 		}
-		<-catalogSlots
+		<-slots
 	}()
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -121,6 +131,8 @@ func callPython(ctx context.Context, op, desktopOp string, body []byte) ([]byte,
 		return callCatalog(ctx, op, body)
 	case "desktop":
 		switch desktopOp {
+		case "loras", "references":
+			return callPooled(ctx, op, body, indexSlots, idleIndex)
 		case "meta":
 			// Organizing a weight can hash the installed library and fetch aliases.
 			var fields struct {
@@ -131,7 +143,7 @@ func callPython(ctx context.Context, op, desktopOp string, body []byte) ([]byte,
 				break
 			}
 			return callCatalog(ctx, op, body)
-		case "state", "jobGraph", "cull", "catalogVersions", "hardware":
+		case "state", "jobGraph", "cull", "cullBatch", "catalogVersions", "hardware", "checkpoints", "flowList":
 			return callCatalog(ctx, op, body)
 		}
 	}

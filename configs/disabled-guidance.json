@@ -1,0 +1,9 @@
+{
+  "disabled_nodes": [
+    "Krea2NormalizedAttentionGuidance",
+    "Krea2EditNormalizedAttentionGuidance",
+    "NAGuidance",
+    "WanVideoNAG",
+    "LTX2_NAG"
+  ]
+}

@@ -24,12 +24,21 @@ export const reload = () => window.dispatchEvent(new Event('studio-refresh'))
 export const fail = (err:unknown) => window.dispatchEvent(new CustomEvent('studio-error',{detail:String(err)}))
 const pictures = new Map<number,string>()
 const handles = new Map<string,number>()
+// 不重用已釋放的編號，舊畫面的圖片不應指向後來加入的作品。
+let nextHandle = -1
 export function thumb(url:string) {
   if (!url) return 0
-  if (!handles.has(url)) { const id=-(handles.size+1);handles.set(url,id);pictures.set(id,url) }
+  if (!handles.has(url)) { const id=nextHandle--;handles.set(url,id);pictures.set(id,url) }
   return handles.get(url)!
 }
 export function photo(key:number) { return pictures.get(key) }
+export function forgetImage(id: string) {
+  const url = imageUrl(id)
+  const handle = handles.get(url)
+  if (handle === undefined) return
+  handles.delete(url)
+  pictures.delete(handle)
+}
 /**
  * 小格子用的圖：工作站圖片有縮圖（最大 400px）就改用縮圖，參考作品改用縮圖端點，其餘照原網址。
  * 原圖多是 4K PNG，畫在一兩百像素的格子裡時，瀏覽器每張都要先解碼整張原圖（一張約 70ms），整頁會停格。

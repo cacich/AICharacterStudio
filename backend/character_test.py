@@ -99,7 +99,6 @@ def queue(s, char, p):
     """排入新的一輪：三個固定視角共用一個 seed。勾「換一組 seed」或第一輪才換 seed。"""
     character = s.get(char, "character")["data"]
     prompt = s.check_text(p.get("prompt"), "Prompt").rstrip(" ,.\n")
-    negative = str(p.get("negative") or "")[:2000]
     fields = _clean_fields(p.get("fields"))
     data = _read(s.db, char)
     last = data["rounds"][-1] if data["rounds"] else None
@@ -112,7 +111,7 @@ def queue(s, char, p):
     for view in VIEWS:
         params = dict(character=char, task="generate", mode="text", baseModel="krea2-turbo", seed=seed,
                       width=view["width"], height=view["height"], steps=8, cfg=1,
-                      prompt=prompt + ", " + view["prompt"], negative=negative, loras=[])
+                      prompt=prompt + ", " + view["prompt"], negative="", loras=[])
         s.apply_character_defaults(params, profile)
         jobs.append(s.action("enqueue", params, use_character_defaults=False))
     applied = p.get("applied") if isinstance(p.get("applied"), dict) else None
@@ -124,7 +123,7 @@ def queue(s, char, p):
             changes.append({"field": item["field"], "text": str(item.get("text") or "")[:200]})
     data["rounds"].append(dict(
         id=uuid.uuid4().hex[:8], seed=seed, jobs=jobs, views=[v["key"] for v in VIEWS],
-        prompt=prompt, negative=negative, fields=fields, changes=changes[:8],
+        prompt=prompt, negative="", fields=fields, changes=changes[:8],
         at=int(time.time() * 1000), compare=None, comparing=None, compareError=None, applied=[],
     ))
     data["rounds"] = data["rounds"][-MAX_ROUNDS:]

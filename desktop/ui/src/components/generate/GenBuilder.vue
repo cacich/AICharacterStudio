@@ -17,7 +17,7 @@ function applyCore() {
   const character = gen.character.value
   if (!character) return notify(t.value.builder.needCharacter)
   recipe.value.builder.identity = characterPrompt(character, recipe.value.castOutfits)
-  recipe.value.builder.negative = character.negative
+  if (gen.usesNegative.value) recipe.value.builder.negative = character.negative
   notify(t.value.builder.coreApplied)
 }
 
@@ -25,7 +25,7 @@ function applyCore() {
 function compose() {
   const b = recipe.value.builder
   recipe.value.positive = joinTags(BUILDER_KEYS.filter((key) => key !== 'negative').flatMap((key) => splitTags(b[key])))
-  if (b.negative.trim()) recipe.value.negative = joinTags(splitTags(b.negative))
+  if (gen.usesNegative.value && b.negative.trim()) recipe.value.negative = joinTags(splitTags(b.negative))
   notify(t.value.builder.composed)
 }
 
@@ -69,7 +69,7 @@ function loadTemplate(template: Template) {
       </div>
 
       <div class="gbuild__fields">
-        <label v-for="key in BUILDER_KEYS" :key="key" class="gen-field" :class="{ 'is-wide': key === 'quality' || key === 'identity' || key === 'negative', 'is-neg': key === 'negative' }">
+        <label v-for="key in BUILDER_KEYS.filter(k => k !== 'negative' || gen.usesNegative.value)" :key="key" class="gen-field" :class="{ 'is-wide': key === 'quality' || key === 'identity' || key === 'negative', 'is-neg': key === 'negative' }">
           <span>{{ TITLES[key] }}<small>{{ t.builder.fields[key] }}</small></span>
           <textarea v-model="recipe.builder[key]" class="gen-area" rows="2" spellcheck="false" />
         </label>

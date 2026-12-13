@@ -356,7 +356,8 @@ def main():
         assert sum(im.get("id") == "outfit-test" for im in visual_inputs[-1]) == 1
         expect(page.locator(".gmsg--user").last.get_by_role("img")).to_have_attribute("alt","雨衣")
         expect(page.locator(".gprop").last.locator(".gprop__summary")).to_contain_text("雨衣")
-        reference = page.locator(".gprop").last.get_by_role("button", name="放大檢視參考圖 · fixture.png")
+        reference = page.locator(".gprop").last.locator("button.gprop__reference")
+        expect(reference).to_have_accessible_name("放大檢視參考圖 · fixture.png")
         reference.click()
         original = result_viewer.get_by_role("img", name="fixture.png")
         expect(original).to_have_attribute("src", "/api/artworks/image?name=fixture.png&v=1")

@@ -27,7 +27,7 @@ keywords: [完成通知, Windows 通知, 右下角通知, 通知設定, 背景�
 
 ## 資料與其他功能的關聯
 
-- 任務完成的判斷讀桌面任務清單（正式模式由 [catalog.ts](../../desktop/ui/src/data/catalog.ts) 每 8 秒及收到事件時更新）。之前看到在排隊或執行中、後來變成完成或失敗的任務才通知；開啟工作室之後才建立、在兩次更新之間就跑完的任務也會通知。取消或停止的任務不通知，開啟前就已結束的任務不通知。
+- 任務完成的判斷讀桌面任務清單（正式模式由 [catalog.ts](../../desktop/ui/src/data/catalog.ts) 每 8 秒及收到事件時更新）。之前看到在排隊或執行中、後來變成完成或失敗的任務才通知；開啟工作室之後才建立、在兩次更新之間就跑完的任務也會通知。取消或停止的任務不通知，開啟前就已結束的任務不通知。 工作進度改變時沿用已結束的任務清單，只有執行中任務、排隊名單或歷史狀態變化才重查通知。刪除歷史後會清掉相應的通知去重紀錄。
 - Windows 通知由頁面以 `chrome.webview.postMessage('notify:' + JSON)` 交給 [Windows 外殼](../../desktop/host/Program.cs)，內容為 `keys`、`title`、`body`、`error`、`backgroundOnly`。多個分頁都會偵測到同一件事，外殼依 `keys`（例如 `job:<jobId>`）去重，只跳一次。第一次通知時會在系統匣建立工作室圖示，點通知或圖示會把視窗帶到前景。
 - 設定存在 `localStorage` 的 `character-studio-ui:settings`（`notify` 欄位），多個分頁共用並即時同步。
 

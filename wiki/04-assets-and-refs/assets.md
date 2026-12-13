@@ -22,7 +22,9 @@ keywords: [素材整理, 我的產出, 訓練素材, 圖庫]
 
 ## 資料與其他功能的關聯
 
-桌面共用目錄透過 `GET /api/records?scope=all` 讀取圖片。前端從 `catalog.ts` 建立產出批次和訓練圖片兩個集合；兩邊皆可源自 `records(kind=image)`。產出以 `data.job` 分批，訓練素材另有來源、核准、caption 與驗證狀態。入口不寫入資料。
+桌面共用目錄透過 `GET /api/records?scope=all&sync=1&jobs=summary` 讀取圖片。前端從 `catalog.ts` 建立產出批次和訓練圖片兩個集合；兩邊皆可源自 `records(kind=image)`。產出以 `data.job` 分批，訓練素材另有來源、核准、caption 與驗證狀態。入口不寫入資料。
+
+兩個圖庫都以[共用網格](../../desktop/ui/src/shared/useGridWindow.ts)按可見列繪製。捲出畫面不會取消勾選。一般產出只改收藏或挑片狀態時，就地更新對應項目與受影響的自動立繪，保留其他批次及訓練素材的編輯狀態。
 
 ## 限制與已知問題
 

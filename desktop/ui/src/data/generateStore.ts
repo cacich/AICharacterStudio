@@ -1,515 +1,48 @@
-import { loraPath, loraStem, loraKey, plainLoraName } from './loraNames'
-import { generationModels } from '../shared/generationModels'
-import { blocking, capabilities, checkItem, inputParam, inputSlots, modesOf, type InputSlot, type Issue } from '../shared/generationCapabilities'
-import { issueText } from '../i18n/sections/generationIssues'
+import { blocking, capabilities, inputParam, inputSlots, type InputSlot, type Issue } from '../shared/generationCapabilities'
 import { splitTags, joinTags } from './tags'
-import {generationCommand} from './chatGeneration'
-import {animaLoraRegistered, availableLoras, checkpointFiles, findCheckpoint, flowModes, flushStudioChanges, loraFileOf, type CheckpointFile} from './catalog'
-import { CHECKPOINT_BASE, checkpointDefaults, compatible, familyLabel, familyOfBase, isKnown, variantLabel } from '../shared/modelFamilies'
+import { generationCommand } from './chatGeneration'
+import { availableLoras, checkpointFiles, findCheckpoint, flowModes, type CheckpointFile } from './catalog'
+import { familyOfBase } from '../shared/modelFamilies'
 import { externalUrl, imageUrl, thumb } from './production'
-import type { GallerySelection } from '../shared/components/ReferenceGallery.vue'
-import { live, StudioRequestError } from './workstation'
-import { desk, row, owner, photo, fail } from './production'
-// 正式工作室透過後端保存對話與排程，預覽入口以本機示例呈現同一套操作。
-
-import { computed, nextTick, reactive, watchEffect } from 'vue'
-import { usePersisted } from '../composables/usePersisted'
-import { text, type BuilderKey, type ReasonKey, type ReferencePreset, type TaskKind } from '../i18n/sections/generate'
+import { live } from './workstation'
+import { desk, row, photo, fail } from './production'
+import { computed, watchEffect } from 'vue'
+import { text, type ReasonKey, type ReferencePreset } from '../i18n/sections/generate'
 import { text as extraText } from '../i18n/sections/generateExtra'
-import { handoff, type GenerateDraft } from './handoff'
-import { castOutfit, characterLoraStack, characterPrompt, useCharactersStore, type CastOutfits, type Character } from './charactersStore'
+import { handoff } from './handoff'
+import { castOutfit, characterLoraStack, characterPrompt, useCharactersStore, type CastOutfits } from './charactersStore'
 import { useLorasStore } from './lorasStore'
 import { useRefsStore } from './refsStore'
 import { artworkDraft, artworkImage, endReference, outputDraft } from './referenceRemix'
+import {
+  type ModelId, backendModel, type GenMode, MODELS, KREA_PRESET, type SlotKey, type SlotImage, SLOT_STRENGTH,
+  type IntentId, type Fidelity, type Recipe, nextUid, ensureCheckpointSettings, blankBuilder, type VersionParams,
+  type ParamChange, type LoraSuggestion, type PromptVersion, type Round, type Intent, type SessionSetup,
+  type Session, type AssistantRequest, type AssistantReply, type CarriedPart, type PlanNote, type FixId,
+  type SwapOutfit, genPrefs, workflowLabels, initialRecipe, DRAFT_ID, blankSession, state, ws, nextItemId,
+  versionOf, submitting,
+} from './generationState'
+import {
+  modelFamilyOf, checkpointName, modelDefOf, selectCheckpoint, modelOfWorkflow, sameLora, proposalFile,
+  castOf, syncCharacterLora, usesNegative, generationSlots, checkpointParams, seedOf, loraProblem,
+  recipeIssues, setModel, setMode, setWorkflow, addLora, applyDraft,
+} from './generationRecipe'
+import {
+  finishSubmission, queueImages, recoverSubmission,
+} from './generationQueue'
 
-/* ---------- 模型 ---------- */
-/** checkpoint：已下載的模型（shared_models/checkpoints），選了哪個檔案記在 settings.checkpoint.checkpoint */
-export type ModelId = 'anima' | 'moss' | 'krea' | 'checkpoint'
-const backendModel = {anima:'anima', krea:'krea2-turbo', moss:'moss-heal', checkpoint:'checkpoint'} as const
-/** 內建模型；已下載的模型另外依檔案列出 */
-export const MODEL_IDS: ModelId[] = ['anima', 'moss', 'krea']
-export type GenMode = 'text' | 'reference' | 'img2img' | 'inpaint'
-export const SAMPLERS = ['er_sde', 'euler', 'euler_ancestral', 'dpmpp_2m']
-export const SCHEDULERS = ['simple', 'beta', 'normal', 'karras']
-
-export interface ModelDef {
-  id: ModelId
-  name: string
-  /** 對應 LoRA 一覽的基底模型；null 表示這個模型不能掛 LoRA */
-  loraBase: string | null
-  modes: GenMode[]
-  /** LoRA 另外有 CLIP 強度 */
-  clip: boolean
-  maxSize: number
-  defaults: { steps: number; cfg: number; sampler: string; scheduler: string; width: number; height: number }
-}
-
-export const MODELS: Record<ModelId, ModelDef> = {
-  anima: {
-    id: 'anima',
-    name: generationModels[backendModel.anima].label,
-    loraBase: 'Anima',
-    modes: modesOf(backendModel.anima) as GenMode[],
-    clip: false,
-    maxSize: generationModels[backendModel.anima].maxSize,
-    defaults: { steps: generationModels[backendModel.anima].steps, cfg: generationModels[backendModel.anima].cfg, sampler: generationModels[backendModel.anima].sampler, scheduler: 'simple', width: 832, height: 1216 },
-  },
-  moss: {
-    id: 'moss',
-    name: generationModels[backendModel.moss].label,
-    loraBase: null,
-    modes: modesOf(backendModel.moss) as GenMode[],
-    clip: false,
-    maxSize: generationModels[backendModel.moss].maxSize,
-    defaults: { steps: generationModels[backendModel.moss].steps, cfg: generationModels[backendModel.moss].cfg, sampler: generationModels[backendModel.moss].sampler, scheduler: 'simple', width: 1024, height: 1024 },
-  },
-  krea: {
-    id: 'krea',
-    name: generationModels[backendModel.krea].label,
-    loraBase: 'Krea 2',
-    modes: modesOf(backendModel.krea) as GenMode[],
-    clip: true,
-    maxSize: generationModels[backendModel.krea].maxSize,
-    defaults: { steps: generationModels[backendModel.krea].steps, cfg: generationModels[backendModel.krea].cfg, sampler: generationModels[backendModel.krea].sampler, scheduler: 'simple', width: 1024, height: 1024 },
-  },
-  // 已下載的模型：這裡是家族不明時的通用值；實際的名稱、尺寸上限與預設值依選的檔案（modelDefOf）
-  checkpoint: {
-    id: 'checkpoint',
-    name: generationModels[backendModel.checkpoint].label,
-    loraBase: CHECKPOINT_BASE,
-    modes: modesOf(backendModel.checkpoint) as GenMode[],
-    clip: true,
-    maxSize: checkpointDefaults(null, null).maxSize,
-    defaults: (({ steps, cfg, sampler, scheduler, width, height }) => ({ steps, cfg, sampler, scheduler, width, height }))(checkpointDefaults(null, null)),
-  },
-}
-
-/** 這份配方選的已下載模型；不是 checkpoint 或檔案已不在清單時回傳 undefined */
-export function checkpointOf(r: Pick<Recipe, 'model' | 'settings'>): CheckpointFile | undefined {
-  return r.model === 'checkpoint' ? findCheckpoint(r.settings.checkpoint?.checkpoint) : undefined
-}
-
-/** 這份配方的模型實際的家族（判斷不出來或內建的 MOSS 以外都可能是 unknown） */
-export function modelFamilyOf(r: Pick<Recipe, 'model' | 'settings'>): string | null {
-  if (r.model !== 'checkpoint') return null
-  return checkpointOf(r)?.family ?? r.settings.checkpoint?.family ?? null
-}
-
-/** 已下載模型的顯示名稱：檔案名稱加家族（變體） */
-export const checkpointName = (c: Pick<CheckpointFile, 'name' | 'family' | 'variant'>) => (isKnown(c.family) ? `${c.name} · ${variantLabel(c.family, c.variant)}` : c.name)
-
-/**
- * 配方的模型定義：內建模型就是 MODELS；已下載的模型依選的檔案換上名稱、家族的尺寸上限與預設值。
- * 檔案已不在清單時沿用配方記下的名稱與家族，交給排程判斷。
- */
-export function modelDefOf(r: Pick<Recipe, 'model' | 'settings'>): ModelDef {
-  if (r.model !== 'checkpoint') return MODELS[r.model]
-  const s = r.settings.checkpoint
-  const found = checkpointOf(r)
-  const family = found?.family ?? s?.family ?? null
-  const variant = found?.variant ?? s?.variant ?? null
-  const defaults = checkpointDefaults(family, variant)
-  const name = found ? checkpointName(found) : s?.checkpointName ?? s?.checkpoint?.split('/').pop() ?? MODELS.checkpoint.name
-  return { ...MODELS.checkpoint, name, maxSize: defaults.maxSize, defaults: { steps: defaults.steps, cfg: defaults.cfg, sampler: defaults.sampler, scheduler: defaults.scheduler, width: defaults.width, height: defaults.height } }
-}
-
-/** Krea 的五組 LoRA 預設：名稱、模型強度、CLIP 強度 */
-export const KREA_PRESET: [name: string, weight: number, clip: number][] = [
-  ['masterpieces-v51', 0.7, 1],
-  ['Krea_2_in_real', 0.6, 0],
-  ['houtei9_style', 0.7, 0],
-  ['Krea2Rella', 0.3, 0],
-  ['refusal_reduction_v2', 1, 1],
-]
-
-/** 常用比例與對應的尺寸（約一百萬像素） */
-export const RATIOS: { label: string; width: number; height: number }[] = [
-  { label: '1:1', width: 1024, height: 1024 },
-  { label: '2:3', width: 832, height: 1216 },
-  { label: '3:2', width: 1216, height: 832 },
-  { label: '3:4', width: 896, height: 1152 },
-  { label: '4:3', width: 1152, height: 896 },
-  { label: '9:16', width: 768, height: 1344 },
-  { label: '16:9', width: 1344, height: 768 },
-]
-
-/* ---------- 配方 ---------- */
-export type SlotKey = 'style' | 'pose' | 'character' | 'outfit' | 'source'
-export type PickSource = 'refs' | 'assets' | 'outputs' | 'upload'
-
-/** 放進插槽的一張圖（示意：只有色塊的色相與種子） */
-export interface SlotImage {
-  recordId?: string
-  annotated?: boolean
-  sourceArtworkId?: string
-  artworkId?: string
-  hue: number
-  seed: number
-  /** 寬 ÷ 高 */
-  ratio: number
-  label: string
-  from: PickSource
-  /** 影響程度；動作參考的這個值就是姿勢重繪幅度 */
-  strength: number
-  /** 這張圖內嵌提示詞裡的標籤，讓 AI 助手知道圖的內容（串接後由助手直接看圖） */
-  tags: string[]
-  /** 使用者貼上或拖進來的圖：瀏覽器端的預覽網址 */
-  url?: string
-}
-
-export const SLOT_STRENGTH: Record<SlotKey, number> = { style: 0.6, pose: 0.78, character: 1, outfit: 1, source: 1 }
-
-export function gallerySlot(kind: 'pose' | 'outfit', item: GallerySelection): SlotImage {
-  const url = imageUrl(item.id)
-  return { hue: 0, seed: thumb(url), ratio: item.width / item.height, label: item.name,
-    from: 'assets', url, strength: SLOT_STRENGTH[kind], tags: splitTags(item.keywords) }
-}
-
-export interface RecipeLora {
-  uid: number
-  name: string
-  on: boolean
-  weight: number
-  clip: number
-  appliedDefault?: { strength: number; clipStrength: number }
-  fromCharacter?: string
-  extendWorkflow?: boolean
-}
-
-/** 每個模型各自記住的設定：切走再切回來還在 */
-export interface ModelSettings {
-  mode: GenMode
-  /** Krea：啟用第二階段精修 */
-  stage2: boolean
-  /** Krea 2：CFG 1 時負向提示詞由 NAG 套用，這是推離負向的強度（NAG 的 phi）；沒有時用 NAG_STRENGTH */
-  negativeStrength?: number
-  refinement?: GenerateDraft['refinement']
-  steps: number
-  cfg: number
-  sampler: string
-  scheduler: string
-  width: number
-  height: number
-  denoise: number
-  guidance: number
-  referenceStrength: number
-  loras: RecipeLora[]
-  omittedDefaults?: { character: string; name: string }[]
-  omittedDefault?: { character: string; name: string }
-  /** 只有已下載的模型（settings.checkpoint）用：選的檔案（shared_models/checkpoints 底下的相對路徑） */
-  checkpoint?: string
-  /** 選檔案時記下的名稱、家族與變體；檔案之後被移除時畫面仍能說明是哪個模型 */
-  checkpointName?: string
-  family?: string
-  variant?: string | null
-  /** CLIP 跳過層數：1 表示不跳過 */
-  clipSkip?: number
-}
-
-export const BUILDER_KEYS: BuilderKey[] = ['quality', 'identity', 'appearance', 'outfit', 'expression', 'action', 'environment', 'camera', 'shot', 'lighting', 'style', 'negative']
-
-export interface Variant {
-  uid: number
-  text: string
-  count: number
-}
-
-/**
- * 用途：使用者想拿這次生成做什麼。生成方式與圖片的用法由它推導（applyIntent），做不到時退到純提示詞。
- * free 只用文字；character 指定角色；edit 修改既有的圖；reproduce 重現原圖；
- * on-image 以原圖為底修改；style 借風格；pose 借姿勢
- */
-export type IntentId = 'free' | 'character' | 'edit' | 'reproduce' | 'on-image' | 'style' | 'pose'
-/** 保真度：pixel 構圖由原圖的像素帶過去；skeleton 姿勢大致保留；approx 靠文字描述 */
-export type Fidelity = 'pixel' | 'skeleton' | 'approx'
-
-export interface Recipe {
-  sourceRecipeId?: string
-  editSourceWorkflowMissing?: boolean
-  editWorkflowOverride?: boolean
-  editSourceKey?: string
-  /** 用途；沒有這個欄位的舊對話照常運作 */
-  intent?: IntentId
-  model: ModelId
-  settings: Record<ModelId, ModelSettings>
-  characterId: string | null
-  /** 同場的其他角色（多人場景）；characterId 是主角，不重複列在這裡 */
-  castIds?: string[]
-  castOutfits?: CastOutfits
-  /** 「名稱 版本」 */
-  workflowId?: string
-  workflow: string
-  positive: string
-  negative: string
-  /** -1 為隨機 */
-  seed: number
-  batch: number
-  images: Record<SlotKey, SlotImage | null>
-  builder: Record<BuilderKey, string>
-  variants: Variant[]
-}
-
-let uid = live?Date.now()*256:1
-const nextUid = () => uid++
-
-function defaultSettings(id: ModelId): ModelSettings {
-  const settings: ModelSettings = { mode: 'text', stage2: false, ...MODELS[id].defaults, denoise: 0.65, guidance: 4.5, referenceStrength: 1, loras: [] }
-  if (id === 'checkpoint') settings.clipSkip = checkpointDefaults(null, null).clipSkip
-  return settings
-}
-
-/** 舊的對話與配方沒有已下載模型的設定：用到時補上，其餘欄位不動 */
-function ensureCheckpointSettings(r: Recipe) {
-  r.settings.checkpoint ??= defaultSettings('checkpoint')
-  return r.settings.checkpoint
-}
-
-/**
- * 選用一個已下載的模型。換到不同家族或變體時，採樣設定、尺寸與 CLIP 跳過層數換成它的建議值；
- * 同一個家族與變體之間切換時保留使用者調過的值。LoRA 組合保留，不相容的由問題清單提醒並可一鍵停用。
- */
-function selectCheckpoint(file: CheckpointFile, recipe: Recipe = ws.value.recipe) {
-  const s = ensureCheckpointSettings(recipe)
-  const same = s.checkpoint && s.family === file.family && (s.variant ?? null) === (file.variant ?? null)
-  if (!same) {
-    const d = checkpointDefaults(file.family, file.variant)
-    Object.assign(s, { steps: d.steps, cfg: d.cfg, sampler: d.sampler, scheduler: d.scheduler, width: d.width, height: d.height, clipSkip: d.clipSkip })
-  }
-  Object.assign(s, { checkpoint: file.id, checkpointName: file.name, family: file.family, variant: file.variant })
-  if (!MODELS.checkpoint.modes.includes(s.mode)) s.mode = 'text'
-  setModel('checkpoint', recipe)
-}
-
-const blankBuilder = (): Record<BuilderKey, string> => ({
-  quality: 'masterpiece, best quality',
-  identity: '',
-  appearance: '',
-  outfit: '',
-  expression: '',
-  action: '',
-  environment: '',
-  camera: '',
-  shot: '',
-  lighting: '',
-  style: '',
-  negative: '',
-})
-
-/* ---------- AI 協作 ---------- */
-export interface Assistant {
-  model?: string
-  effort?: string
-  id: string
-  name: string
-  via: 'cli' | 'api'
-  /** 指令（CLI）或端點（API） */
-  target: string
-  connected: boolean
-}
-
-/** 一版提示詞當時的參數，回復版本時一起還原 */
-export interface VersionParams {
-  model: ModelId
-  /** 已下載的模型：選的檔案與名稱（版本之間換了模型檔時列在差異裡） */
-  checkpoint?: string
-  checkpointName?: string
-  steps: number
-  cfg: number
-  sampler: string
-  scheduler: string
-  width: number
-  height: number
-  seed: number
-  /** 啟用中的 LoRA 權重 */
-  loras: Record<string, number>
-  loraStack?: RecipeLora[]
-}
-
-export interface ParamChange {
-  key: 'model' | 'size' | 'steps' | 'cfg' | 'sampler' | 'seed' | 'lora'
-  /** LoRA 名稱 */
-  name?: string
-  from: string | number
-  to: string | number
-}
-
-interface LoraSuggestion {
-  file: string
-  strength: number
-  clip: number
-  reason: string
-  previous?: { on: boolean; strength: number; clip: number }
-}
-
-interface WorkflowEvidence {
-  sha256?: string
-  inputs?: {node: string; image: unknown; toSamplers: string[]; toSavedOutput: boolean}[]
-  error?: string
-}
-
-export interface PromptVersion {
-  /** fixes：在方案卡上按過的一鍵修正，依套用順序；notes：套用助手回覆時工作站自己調整了什麼 */
-  plan?: {recipe: Recipe; fixes?: FixId[]; notes?: PlanNote[]; baseSignature?: string; workflowId?: string; graph?: WorkflowEvidence; wardrobe?: SwapOutfit; review?: string; direction?: {preserved:string; changed:string; expanded:string}}
-  loraReview?: { items: LoraSuggestion[]; status: 'pending' | 'accepted' | 'dismissed' }
-  id: number
-  /** 以哪一版為基礎；差異就是和它比 */
-  base: number | null
-  /** 助手的 id，或 'manual'（把手動配方的修改記成一版） */
-  author: string
-  positive: string[]
-  negative: string[]
-  /** 這個模型與模式會不會用到負向提示詞 */
-  usesNegative: boolean
-  /** 寫這一版時指定的角色；之後換了角色，下一版要把核心設定一起換掉 */
-  characterId: string | null
-  params: VersionParams
-  changes: ParamChange[]
-  note: string
-  createdAt: number
-}
-
-export interface RoundImage {
-  id: string
-  jobId?: string
-  jobStatus?: string
-  failure?: string
-  hue: number
-  art: number
-  seed: number
-  ratio: number
-  /** 0–1 */
-  progress: number
-  done: boolean
-  verdict: 'like' | 'dislike' | null
-  /** 已加入我的產出 */
-  kept: boolean
-}
-
-interface PendingRound {
-  token: string
-  character: string | null
-  items: Record<string, any>[]
-  round: Round
-}
-
-export interface Round {
-  reviewRequest?: string
-  reviewed?: boolean
-  id: number
-  /** 第幾輪 */
-  no: number
-  version: number | null
-  source: 'ai' | 'manual'
-  model: string
-  width: number
-  height: number
-  images: RoundImage[]
-  feedback: { open: boolean; reasons: ReasonKey[]; note: string; sent: boolean }
-}
-
-export const REASONS: ReasonKey[] = ['face', 'hands', 'composition', 'outfit', 'dark', 'style', 'expression']
-
-export type ChatItem =
-  | { id: number; kind: 'user'; text: string; chips: string[]; target: string; attach: SlotImage[] }
-  | { id: number; kind: 'ai'; assistant: string; text: string; version: number | null }
-  | { id: number; kind: 'round'; round: number }
-  | { id: number; kind: 'note'; note: 'restored' | 'manualSaved' | 'assistant' | 'setup'; value: string | number }
-
-export type Intent = 'retry' | 'keep' | 'batch'
-
-/** 工作內容：開新對話時選的預設，決定設定視窗先問什麼 */
-export const TASK_KINDS: TaskKind[] = ['character', 'style', 'pose', 'text', 'edit']
-
-/** 一場對話的設定：開始前在設定視窗填，進行中也可以再改 */
-export interface SessionSetup {
-  workflowChosen?: boolean
-  kind: TaskKind
-  characterId: string | null
-  /** 同場的其他角色；第一位（characterId）是主角 */
-  castIds?: string[]
-  castOutfits?: CastOutfits
-  workflow: string
-  style: SlotImage | null
-  pose: SlotImage | null
-  outfit?: SlotImage | null
-  /** 「拿既有的圖修改」的來源圖 */
-  source: SlotImage | null
-  assistant: string
-}
-
-/**
- * 一場對話：自己的設定、訊息、提示詞版本、各輪結果與配方，各場互不影響。
- * 沒有進行中的對話時用的草稿（state.draft）也是同一個形狀，手動配方編輯的就是它的配方。
- */
-export interface Session {
-  pendingRound?: PendingRound
-  brief?: string
-  awaitingChoice?: boolean
-  focusPlan?: number
-  referenceArt?: string
-  referencePreset?: ReferencePreset
-  originalArtwork?: {id:string; file:string; positive:string; negative:string}
-  id: string
-  /** 空字串表示還沒有標題，畫面上顯示工作內容的名稱 */
-  title: string
-  kind: TaskKind
-  /** 這一場在跟哪個助手說話 */
-  assistant: string
-  createdAt: number
-  updatedAt: number
-  recipe: Recipe
-  items: ChatItem[]
-  versions: PromptVersion[]
-  /** 目前採用的版本 */
-  current: number | null
-  rounds: Round[]
-  thinking: boolean
-}
-
-export interface AssistantRequest {
-  assistant: Assistant
-  character: Character | null
-  /** 同場的其他角色 */
-  cast: Character[]
-  workflow: string
-  model: ModelDef
-  styleRef: SlotImage | null
-  poseRef: SlotImage | null
-  /** 圖生圖的來源圖 */
-  sourceRef: SlotImage | null
-  attach: SlotImage[]
-  history: ChatItem[]
-  previous: PromptVersion | null
-  message: string
-  feedback: { reasons: ReasonKey[]; note: string; round: Round } | null
-  intent: Intent | null
-  /** 批量的張數 */
-  batch: number
-}
-
-export interface AssistantReply {
-  text: string
-  draft: { positive: string[]; negative: string[]; params: VersionParams; note: string } | null
-  generate: number
-}
-
-/* ---------- 帶入 ---------- */
-export interface CarriedPart {
-  kind: 'params' | 'lora' | 'character' | 'workflow'
-  label: string
-  /** 模型不在三種之內時：原本的模型名稱，以及改用的模型 */
-  remapped?: { from: string; to: string }
-  /** 帶入時因為不能用在這個模型而關掉的 LoRA 數量 */
-  lorasOff?: number
-  /** 原圖的模型就是已安裝的 checkpoint：改用的那個模型名稱 */
-  checkpoint?: string
-}
-
-export interface Template {
-  id: number
-  name: string
-  fields: Record<BuilderKey, string>
-}
+export {
+  type ModelId, MODEL_IDS, type GenMode, SAMPLERS, SCHEDULERS, type ModelDef, MODELS, KREA_PRESET,
+  RATIOS, type SlotKey, type PickSource, type SlotImage, SLOT_STRENGTH, type RecipeLora, type ModelSettings,
+  BUILDER_KEYS, type Variant, type IntentId, type Fidelity, type Recipe, type Assistant, type VersionParams,
+  type ParamChange, type PromptVersion, type RoundImage, type Round, REASONS, type ChatItem, type Intent,
+  TASK_KINDS, type SessionSetup, type Session, type AssistantRequest, type AssistantReply, type CarriedPart,
+  type Template, type PlanNote, type FixId, type SwapOutfit, genPrefs, DRAFT_ID,
+} from './generationState'
+export {
+  checkpointOf, modelFamilyOf, checkpointName, modelDefOf, gallerySlot, modelOfWorkflow, workflowModelName,
+  recipeLoraInfo, castOf, loraMismatch,
+} from './generationRecipe'
 
 /* ---------- 狀態 ---------- */
 const characters = useCharactersStore()
@@ -578,95 +111,8 @@ export function setRecipeCast(recipe: Recipe, ids: string[], choices = recipe.ca
 const refs = useRefsStore()
 const loras = useLorasStore()
 
-/**
- * 記在瀏覽器裡：上次用哪一種製作方式、新對話預設找哪個助手、兩個側欄的寬度與開合。
- * sideOpen 是 null 表示使用者還沒動過，由畫面寬度決定（窄的時候先收起來）。
- */
-export const genPrefs = usePersisted('generate', {
-  way: 'ai' as 'ai' | 'manual',
-  assistant: live?'codex':'claude',
-  /** null 表示使用者還沒動過，由畫面寬度決定（窄的時候先收起來） */
-  listOpen: null as boolean | null,
-  listWidth: 292,
-  sideOpen: null as boolean | null,
-  sideWidth: 348,
-})
-
-const workflowLabels = () => refs.state.library.map((w) => `${w.name} ${w.version}`)
-
-/** 已存工作流使用版本資料。內建配方與參考圖的結構名稱沿用所在配方的模型。 */
-export function modelOfWorkflow(label: string, recipe?: Recipe): { model: ModelId; mode: GenMode; stage2: boolean; checkpoint?: string } {
-  if(live&&flowModes[label])return flowModes[label]
-  if (recipe && (!label || label === recipe.workflow)) {
-    const { model, settings } = recipe
-    return { model, mode: settings[model].mode, stage2: model === 'krea' && settings.krea.stage2, ...(model === 'checkpoint' ? { checkpoint: settings.checkpoint.checkpoint } : {}) }
-  }
-  const model: ModelId = /krea/i.test(label) ? 'krea' : /moss/i.test(label) ? 'moss' : 'anima'
-  return { model, mode: model === 'anima' && /參考|参考|reference/i.test(label) ? 'reference' : 'text', stage2: /雙階段|双阶段|two.?stage/i.test(label) }
-}
-
-/** 工作流選單旁標的模型名稱：認成已下載模型的工作流標那個檔案的名稱 */
-export function workflowModelName(label: string, recipe?: Recipe) {
-  const target = modelOfWorkflow(label, recipe)
-  return target.model === 'checkpoint' ? findCheckpoint(target.checkpoint)?.name ?? MODELS.checkpoint.name : MODELS[target.model].name
-}
-
-function modelOfName(name: string): ModelId {
-  return /krea/i.test(name) ? 'krea' : /moss/i.test(name) ? 'moss' : 'anima'
-}
-
-function initialRecipe(): Recipe {
-  const labels = live?[]:workflowLabels()
-  return {
-    model: 'anima',
-    settings: { anima: defaultSettings('anima'), moss: defaultSettings('moss'), krea: defaultSettings('krea'), checkpoint: defaultSettings('checkpoint') },
-    characterId: null,
-    workflow: labels.find((l) => l.includes('v3')) ?? labels[0] ?? '',
-    positive: '',
-    negative: '',
-    seed: -1,
-    batch: 1,
-    images: { style: null, pose: null, character: null, outfit: null, source: null },
-    builder: blankBuilder(),
-    variants: [],
-  }
-}
-
-/** 草稿的 id：沒有進行中的對話時，帶入的內容與手動配方都放在草稿裡 */
-export const DRAFT_ID = 'draft'
-
 /** 示意資料用的時鐘：預先放進去的對話要有過去的時間 */
 let clock = () => Date.now()
-
-function blankSession(id: string, kind: TaskKind, assistant: string): Session {
-  const at = clock()
-  return { id, title: '', kind, assistant, createdAt: at, updatedAt: at, recipe: initialRecipe(), items: [], versions: [], current: null, rounds: [], thinking: false }
-}
-
-const state = reactive({
-  /** 對話紀錄，最近更新的排前面 */
-  sessions: [] as Session[],
-  /** 進行中的對話；null 表示停在「新對話」畫面 */
-  activeId: null as string | null,
-  draft: blankSession(DRAFT_ID, 'text', genPrefs.assistant),
-  assistants: [
-    { id: 'claude', name: 'Claude', via: 'cli', target: 'claude', connected: true },
-    { id: 'codex', name: 'Codex', via: 'cli', target: 'codex', connected: true },
-    { id: 'gemini', name: 'Gemini', via: 'cli', target: 'agy', connected: false },
-  ] as Assistant[],
-  /** target：帶進了哪一場對話（或草稿），只有在那一場才顯示提示與復原 */
-  carried: null as { parts: CarriedPart[]; before: string; target: string } | null,
-  templates: [
-    { id: 1, name: '立繪・全身', fields: { ...blankBuilder(), action: 'standing', environment: 'simple background', camera: 'straight-on', shot: 'full body', lighting: 'soft lighting', style: 'game cg' } },
-    { id: 2, name: '半身特寫・柔光', fields: { ...blankBuilder(), expression: 'gentle smile', camera: 'looking at viewer', shot: 'upper body', lighting: 'soft window light, rim light', environment: 'indoors, blurry background' } },
-    { id: 3, name: '夜景街拍', fields: { ...blankBuilder(), action: 'walking, looking back', environment: 'night street, neon signs, wet ground', camera: 'from side', shot: 'cowboy shot', lighting: 'neon lights, cinematic lighting', negative: 'daylight, overexposed' } },
-  ] as Template[],
-})
-
-/** 目前在編輯的那一份：進行中的對話，沒有就是草稿。兩種製作方式都對它操作。 */
-const ws = computed<Session>(() => state.sessions.find((session) => session.id === state.activeId) ?? state.draft)
-
-let itemId = live?Date.now()*256:1
 
 /* ---------- 標籤 ---------- */
 export { splitTags, joinTags } from './tags'
@@ -1006,20 +452,6 @@ function paramChanges(from: VersionParams, to: VersionParams): ParamChange[] {
   return out
 }
 
-const usesNegative = (recipe: Recipe) => {
-  const rule = capabilities.models[backendModel[recipe.model]].negative
-  return rule === 'always' || (rule === 'refinement' && recipe.settings[recipe.model].stage2)
-}
-/** NAG 預設強度，與 scripts/workflow.py 的 NAG_SCALE 相同 */
-export const NAG_STRENGTH = 4
-/** 內建 Krea 2 Turbo 或已下載的 Krea 2 家族檔案：CFG 1 時負向提示詞改由 NAG 套用 */
-export const usesNag = (recipe: Pick<Recipe, 'model' | 'settings'>) => recipe.model === 'krea' || modelFamilyOf(recipe) === 'krea2'
-/** 換到 Krea 2 時，負向框是空的就填入它的預設負向字串；已經寫了的不動 */
-function fillDefaultNegative(recipe: Recipe) {
-  if (!usesNag(recipe) || recipe.negative.trim()) return
-  recipe.negative = capabilities.models[backendModel.krea].promptStyle?.negativeDefault ?? ''
-}
-
 function addVersion(w: Session, author: string, positive: string[], negative: string[], params: VersionParams, note: string): PromptVersion {
   const version: PromptVersion = {
     id: nextVersionId(w),
@@ -1037,8 +469,6 @@ function addVersion(w: Session, author: string, positive: string[], negative: st
   w.versions.push(version)
   return version
 }
-
-const versionOf = (w: Session, id: number | null) => w.versions.find((v) => v.id === id) ?? null
 
 /** 版本記的是已下載的模型：配方換回那個檔案（檔案還在清單裡時一併換上名稱與家族） */
 function restoreCheckpoint(recipe: Recipe, p: VersionParams) {
@@ -1088,7 +518,7 @@ function saveManualVersion(w: Session) {
   const base = versionOf(w, version.base)
   version.changes = base ? paramChanges(base.params, version.params) : []
   w.current = version.id
-  w.items.push({ id: itemId++, kind: 'note', note: 'manualSaved', value: version.id })
+  w.items.push({ id: nextItemId(), kind: 'note', note: 'manualSaved', value: version.id })
   return version
 }
 
@@ -1125,28 +555,10 @@ function submitRound(w: Session, count: number, source: 'ai' | 'manual', instant
   })
   // 從狀態裡拿回來的才是會觸發畫面更新的那一份
   const round = w.rounds[w.rounds.length - 1]
-  w.items.push({ id: itemId++, kind: 'round', round: round.id })
+  w.items.push({ id: nextItemId(), kind: 'round', round: round.id })
   w.updatedAt = clock()
   if (!instant) simulate(w, round)
   return round
-}
-
-/** 假裝在跑：每張圖錯開一點開始，約兩三秒完成。切到別場對話也會繼續跑完。 */
-export function recipeLoraInfo(name: string) {
-  const file = loraPath(name).toLowerCase()
-  const stem = loraStem(file)
-  const loras = useLorasStore().state.loras
-  return loras.find(lora => lora.name === name ||
-    lora.versions.some(version => loraPath(version.file).toLowerCase() === file ||
-      (!file.includes('/') && loraStem(version.file).toLowerCase() === stem))) ??
-    // 參考圖帶來的名稱含別人的資料夾或分類前綴：用原始檔名比對本機已安裝的權重
-    loras.find(lora => lora.versions.some(version => [version.file, ...(version.aliases ?? [])].some(file => plainLoraName(file) === plainLoraName(name))))
-}
-
-function sameLora(a: string, b: string) {
-  if (loraKey(a) === loraKey(b)) return true
-  const match = recipeLoraInfo(a)
-  return !!match && match.id === recipeLoraInfo(b)?.id
 }
 
 /** 助手的 LoRA 建議：不在相容清單、重複、強度超出範圍或沒寫原因的只略過那一項，其餘照常；dropped 是略過的數量 */
@@ -1164,12 +576,6 @@ function validatedSuggestions(raw: unknown, recipe: Recipe): { items: LoraSugges
     items.push({file: match.file, strength: item.strength, clip: item.clip, reason: item.reason.trim()})
   }
   return { items, dropped: raw.length - items.length }
-}
-
-function proposalFile(lora: RecipeLora) {
-  const known = recipeLoraInfo(lora.name)
-  return known?.versions.find(v => v.file === lora.name)?.file ??
-    known?.versions.find(v => v.id === known.current)?.file ?? lora.name
 }
 
 function confirmLoras(w: Session, version: PromptVersion) {
@@ -1203,171 +609,7 @@ function confirmLoras(w: Session, version: PromptVersion) {
   } catch (error) { fail(error) }
 }
 
-/** 這份配方出場的角色：主角在前，其餘依加入順序，不重複 */
-export const castOf = (r: Pick<Recipe, 'characterId' | 'castIds'>) =>
-  [...new Set([r.characterId, ...(r.castIds ?? [])].filter((id): id is string => !!id))]
-
-/** 每位出場角色在 Krea 上預設要掛的 LoRA；多人場景時各角色的預設都會帶上 */
-function syncCharacterLora(r: Recipe) {
-  const settings = r.settings.krea
-  const ids = castOf(r)
-  const profiles = ids.map(id => row(id))
-  if (profiles.some(profile => !profile)) return
-  const presetsOf = new Map(ids.map((id, i) =>
-    [id, characterLoraStack(profiles[i]!.data.generationLoras?.['krea2-turbo']).filter(p => p.enabled !== false)]))
-  const active = settings.loras.filter(l => !l.fromCharacter || presetsOf.get(l.fromCharacter)?.some(p => sameLora(l.name, p.name)))
-  if (active.length !== settings.loras.length) settings.loras = active
-
-  if (settings.omittedDefault) {
-    (settings.omittedDefaults ??= []).push(settings.omittedDefault)
-    delete settings.omittedDefault
-  }
-  const omitted = (settings.omittedDefaults ?? []).filter(o => presetsOf.get(o.character)?.some(p => sameLora(p.name, o.name)))
-  if (settings.omittedDefaults && omitted.length !== settings.omittedDefaults.length) settings.omittedDefaults = omitted
-  for (const [id, presets] of presetsOf) for (const preset of presets) {
-    if (omitted.some(o => o.character === id && sameLora(o.name, preset.name))) continue
-    const existing = settings.loras.find(l => sameLora(l.name, preset.name))
-    const defaults = { strength: preset.strength, clipStrength: preset.clipStrength }
-    if (!existing) {
-      settings.loras.push({ uid: nextUid(), name: preset.name, on: true, weight: preset.strength,
-        clip: preset.clipStrength, fromCharacter: id, appliedDefault: defaults })
-    } else if (existing.fromCharacter === id) {
-      const previous = existing.appliedDefault
-      if (previous && previous.strength === defaults.strength && previous.clipStrength === defaults.clipStrength) continue
-      if (previous && existing.weight === previous.strength) existing.weight = defaults.strength
-      if (previous && existing.clip === previous.clipStrength) existing.clip = defaults.clipStrength
-      existing.appliedDefault = defaults
-    }
-  }
-}
-
 if (live) watchEffect(() => syncCharacterLora(ws.value.recipe))
-
-/**
- * 產出歸屬：單人歸該角色；多人場景沒有主角，同一部作品的角色一起出場時歸到該作品的一格，
- * 跨作品則歸到共用的「多人構圖」一格。
- */
-async function outputOwner(cast: string[]): Promise<string | null> {
-  if (cast.length <= 1) return cast[0] ?? null
-  const games = new Set(cast.map(id => String(row(id)?.data.game ?? '').trim()))
-  const [game] = games
-  return games.size === 1 && game ? await desk('workRecord', { game }) : await desk('workRecord', { mixed: true })
-}
-
-/** 目前的生成方式會送進採樣器的圖片格；規則在能力表（configs/generation-capabilities.json） */
-function generationSlots(r: Recipe): SlotKey[] {
- return inputSlots(backendModel[r.model], r.settings[r.model].mode)
-}
-
-/* ---------- 配方能不能生成：問題清單與一鍵修正 ---------- */
-/** 已下載的模型要送給排程的參數：檔案、家族與變體（排程以檔案本身為準重新判斷）、CLIP 跳過層數 */
-function checkpointParams(r: Recipe) {
-  const s = ensureCheckpointSettings(r)
-  const found = checkpointOf(r)
-  const family = found?.family ?? s.family
-  const variant = found ? found.variant : s.variant
-  return { checkpoint: s.checkpoint ?? '', ...(family ? { family } : {}), ...(variant ? { variant } : {}), clipSkip: s.clipSkip ?? checkpointDefaults(family, variant).clipSkip }
-}
-
-/** 這份配方排入時會送出的參數，檢查用；圖片只記有沒有放 */
-function draftItem(r: Recipe) {
-  const s = r.settings[r.model]
-  const item: Record<string, unknown> = {
-    baseModel: backendModel[r.model], mode: s.mode, prompt: r.positive, negative: usesNegative(r) ? r.negative : '',
-    width: s.width, height: s.height, steps: s.steps, cfg: s.cfg, denoise: s.denoise, guidance: s.guidance, reference_strength: s.referenceStrength, batch: 1,
-    loras: s.loras.map((l) => ({ name: proposalFile(l), enabled: l.on, strength: l.weight, clipStrength: l.clip })),
-  }
-  if (r.model === 'krea' && s.stage2) item.refinement = refinementOf(s)
-  if (usesNag(r)) item.negativeStrength = s.negativeStrength ?? NAG_STRENGTH
-  if (r.model === 'checkpoint') Object.assign(item, checkpointParams(r))
-  for (const key of generationSlots(r)) if (r.images[key]) item[inputParam(key as InputSlot)] = true
-  if (item.pose) item.poseDenoise = r.images.pose?.strength
-  // 選用自訂工作流時，圖是依序填進它的圖片節點；節點數由後端解析工作流時算出
-  const flow = r.workflowId ? Object.values(flowModes).find((f) => f.id === r.workflowId) : flowModes[r.workflow]
-  if (flow && Number.isFinite(flow.imageSlots)) item.workflowImageSlots = s.mode === 'img2img' && flow.canEncodeSource ? 1 : flow.imageSlots
-  return item
-}
-
-/** 配方的種子，一律當數字用。舊的草稿與對話可能存成字串；不是整數時當成隨機（-1） */
-function seedOf(r: { seed: unknown }): number {
-  const seed = typeof r.seed === 'string' && r.seed.trim() !== '' ? Number(r.seed) : r.seed
-  return typeof seed === 'number' && Number.isSafeInteger(seed) && seed >= -1 ? seed : -1
-}
-
-/** 畫面上稱呼一個 LoRA 的名字：去掉資料夾與副檔名 */
-const loraLabel = (name: string) => name.replace(/\\/g, '/').split('/').pop()!.replace(/\.safetensors$/i, '')
-
-/**
- * 這個 LoRA 為什麼不能用在這個模型；可以用時回傳 null。
- * 原則：只擋後端一定會拒絕的，後端收得下的一律不擋。目錄上記的基底只用來說明原因，不拿來當擋下的依據，
- * 因為那個欄位可能記錯。
- * wrong：基礎模型不同（例如把 SD 1.5 的 LoRA 帶進 Anima），檔案在也載不進去。
- * missing：不在這個模型已登錄的清單裡。
- */
-function loraProblem(r: Recipe, lora: RecipeLora): { kind: 'wrong'; base: string } | { kind: 'missing' } | null {
-  const model = r.model
-  const base = MODELS[model].loraBase
-  if (!base) return null
-  if (model === 'checkpoint') {
-    // 已下載的模型：LoRA 不必登錄，放在 LoRA 資料夾、家族和模型相容就能用；判斷不出家族時放行
-    const file = loraFileOf(proposalFile(lora))
-    if (file === null && live) return { kind: 'missing' }
-    const family = file?.family ?? recipeLoraInfo(lora.name)?.family
-    return compatible(modelFamilyOf(r), family) ? null : { kind: 'wrong', base: familyLabel(family) }
-  }
-  const info = recipeLoraInfo(lora.name)
-  const wrong = info?.base && info.base !== base ? ({ kind: 'wrong', base: info.base } as const) : null
-  if (live && model === 'anima') {
-    // Anima 排程時只接受已登錄的 LoRA；已登錄就能用，清單還沒載入時交給後端決定
-    const registered = animaLoraRegistered(proposalFile(lora))
-    if (registered !== false) return null
-    return wrong ?? { kind: 'missing' }
-  }
-  // Krea 2 的基底標示來自後端的登錄表，和排程時的判斷一致
-  return wrong
-}
-
-/** 手動配方的 LoRA 列：這個 LoRA 和目前的模型基底不同（不能打開，已打開的仍可關掉） */
-export function loraMismatch(r: Recipe, lora: RecipeLora) {
-  if (r.model === 'checkpoint') return loraProblem(r, lora)?.kind === 'wrong'
-  const info = recipeLoraInfo(lora.name)
-  return !!info && info.base !== MODELS[r.model].loraBase
-}
-
-/** 這份配方現在的問題：level 是 block 的會擋下生成，warn 只是提醒 */
-function recipeIssues(r: Recipe): Issue[] {
-  const issues = checkItem(draftItem(r))
-  if (r.intent === 'edit' && r.editSourceWorkflowMissing && !r.editWorkflowOverride) {
-    issues.push({ code: 'source-workflow-missing', level: 'block', params: {} })
-  }
-  // 後端不擋空白的提示詞（別的工具可能這樣送），桌面要求先寫提示詞
-  if (!r.positive.trim() && !issues.some((found) => found.code === 'prompt-empty')) issues.unshift({ code: 'prompt-empty', level: 'block', params: {} })
-  // LoRA 屬不屬於這個模型要查已安裝的目錄，共用的純檢查做不到，在這裡補上
-  const wrong: string[] = []
-  const bases = new Set<string>()
-  const missing: string[] = []
-  for (const lora of r.settings[r.model].loras) {
-    const problem = lora.on ? loraProblem(r, lora) : null
-    if (problem?.kind === 'wrong') { wrong.push(loraLabel(lora.name)); bases.add(problem.base) }
-    else if (problem) missing.push(loraLabel(lora.name))
-  }
-  // 已下載的模型：說明裡用模型的名稱與家族，不是通用的「Checkpoint」
-  const model = r.model === 'checkpoint' ? modelDefOf(r).name : backendModel[r.model]
-  // 自訂工作流裡的模型以前是照 Anima 的規則處理，家族不合的 LoRA 只是不生效、圖照樣出：只提醒，不擋下
-  const lenient = r.model === 'checkpoint' && !!r.workflowId
-  if (wrong.length) issues.push({ code: 'lora-incompatible', level: lenient ? 'warn' : 'block', params: { model, names: wrong, bases: [...bases] } })
-  if (missing.length) issues.push({ code: 'lora-missing', level: 'block', params: { model, names: missing } })
-  return issues
-}
-
-/** 套用助手回覆時，工作站調整或略過的事，顯示在方案卡上 */
-export interface PlanNote {
-  code: 'workflow-switched' | 'mode-fallback' | 'loras-dropped' | 'reissued'
-  value?: string | number
-}
-
-/** 可以一鍵套用的修正 */
-export type FixId = 'to-text' | 'style-as-source' | 'clamp' | 'disable-loras' | 'disable-unusable-loras' | 'remove-input'
 
 /** 這個問題可以怎麼修，依建議的先後；沒有可自動處理的做法時是空陣列 */
 function fixesFor(issue: Issue, r: Recipe): FixId[] {
@@ -1493,74 +735,7 @@ function fixPlan(w: Session, version: PromptVersion, fix: FixId, issue: Issue) {
   w.updatedAt = clock()
 }
 
-const submitting = reactive(new Set<string>())
-async function finishSubmission(w: Session, pending: PendingRound) {
- let ids: string[]
- try {
-   ids = await desk('queueRound', {session:w.id, submissionId:pending.token, character:pending.character, items:pending.items})
- } catch (error) {
-   if (error instanceof StudioRequestError && error.status===400 && w.pendingRound?.token===pending.token) delete w.pendingRound
-   throw error
- }
- if (!w.rounds.some(round => round.id === pending.round.id)) {
-   const round = pending.round
-   round.images = ids.map((id,i) => ({id,jobId:id,hue:0,art:0,seed:pending.items[i].seed,ratio:round.width/round.height,progress:0,done:false,verdict:null,kept:false}))
-   w.rounds.push(round)
-   w.items.push({id:itemId++,kind:'round',round:round.id})
- }
- if (w.pendingRound?.token === pending.token) delete w.pendingRound
- w.updatedAt=Date.now()
-}
-
-async function queueImages(w:Session,count:number,source:'ai'|'manual',r=w.recipe,version=w.current,review=''){
- const plan = versionOf(w, version)?.plan
- if (source !== 'ai' || !plan) syncCharacterLora(r)
- const flow=r.workflowId ? Object.values(flowModes).find(f=>f.id===r.workflowId) : flowModes[r.workflow]
- if (r.workflowId && !flow && !(source==='ai' && plan)) throw Error(extraText.value.store.workflowRemoved)
- const s=r.settings[r.model],cast=castOf(r)
- if (cast.some(id => !row(id))) throw Error(extraText.value.store.characterRemoved)
- let char=await outputOwner(cast)
- if(!r.positive.trim())throw Error(extraText.value.store.positiveRequired)
- if(!Number.isInteger(count)||count<1||count>128)throw Error(extraText.value.store.roundLimit)
- const baseModel=backendModel[r.model]
- const base:any={baseModel,mode:s.mode,width:s.width,height:s.height,steps:s.steps,cfg:s.cfg,sampler:s.sampler,scheduler:s.scheduler,negative:usesNegative(r)?r.negative:'',denoise:s.denoise,guidance:s.guidance,reference_strength:s.referenceStrength,workflowId:flow?.id,workflowLabel:r.workflow,batch:1}
- if(source==='ai' && plan){
-   if (plan.graph?.error || (plan.workflowId && !plan.graph?.sha256)) throw Error(extraText.value.store.planWorkflowUnknown)
-   base.workflowId=plan.workflowId;base.planWorkflowHash=plan.graph?.sha256;base.frozenPlan=true
- }
- if(r.model==='krea'&&s.stage2)base.refinement=refinementOf(s)
- if(usesNag(r))base.negativeStrength=s.negativeStrength??NAG_STRENGTH
- if(r.model==='checkpoint')Object.assign(base,checkpointParams(r))
- base.loras=s.loras.map(l=>({name:proposalFile(l),enabled:l.on,strength:l.weight,clipStrength:l.clip,...(l.extendWorkflow || l.fromCharacter ? {extendWorkflow: true} : {})}))
- for (const omitted of s.omittedDefaults ?? []) {
-   if (cast.includes(omitted.character) && !s.loras.some(l => sameLora(l.name, omitted.name)))
-     base.loras.push({name:omitted.name, enabled:false})
- }
- // 上傳圖片、排入之前先檢查：缺必要的圖、模型不支援的生成方式或輸入、超出範圍的數值都在這裡擋下。
- // 後端排程用同一套規則再檢查一次（backend/generation_check.py）。
- const blocked=blocking(recipeIssues(r))
- if(blocked) throw Error(issueText.value(blocked))
- // 來源圖與角色參考圖要掛在一位角色名下；沒有指定角色時用「自由創作」那一格，和這一輪的產出歸屬相同
- if(!char && generationSlots(r).some(key=>(key==='source'||key==='character')&&r.images[key])) char=await desk('generalRecord')
- for(const key of generationSlots(r)){const im=r.images[key];if(!im)continue
- const url=im.url||photo(im.seed)||'',ref=url.includes('/api/artworks/')?new URL(url,location.origin).searchParams.get('name'):null
- // 圖生圖以來源圖的原尺寸編碼：帶上模型的尺寸上限，後端在超過時先縮小一份
- const id=await desk('slot',{slot:key,id:ref?'':url.split('/').pop()?.split('?')[0],ref,name:im.label,character:char,...(key==='source'?{maxSize:modelDefOf(r).maxSize}:{})})
- if(key==='source'||key==='character'){base.reference=id;base.referenceCharacter=owner(id)||char}else base[key]=id
- if(key==='pose')base.poseDenoise=im.strength
- }
- const variants=source==='manual'&&r.variants.length?r.variants.flatMap(v=>Array(Math.max(1,v.count)*r.batch).fill(v.text)):Array(count).fill('')
- const items=variants.map((text,i)=>({...base,prompt:[r.positive,text].filter(Boolean).join(', '),seed:seedOf(r)<0?-1:seedOf(r)+i}))
- const round:Round={id:nextUid(),no:w.rounds.length+1,version,source,model:modelDefOf(r).name,width:s.width,height:s.height,feedback:{open:false,reasons:[],note:'',sent:false},images:[],reviewRequest:review}
- const pending: PendingRound = {token:crypto.randomUUID(), character:char, items, round}
- if(source==='ai') {
-   w.pendingRound=pending
-   await nextTick()
-   await flushStudioChanges()
- }
- await finishSubmission(w,pending)
-
-}
+/** 預覽版以計時器模擬每張圖的進度。 */
 function simulate(w: Session, round: Round) {
   const started = Date.now()
   const plan = round.images.map((_, i) => ({ delay: Math.min(i * 420, 2600), duration: 1900 + Math.random() * 900 }))
@@ -1583,8 +758,6 @@ function simulate(w: Session, round: Round) {
 const assistantOf = (w: Session) => state.assistants.find((a) => a.id === w.assistant && (live||a.connected)) ?? state.assistants.find((a) => a.connected) ?? state.assistants[0]
 const activeAssistant = computed(() => assistantOf(ws.value))
 
-export type SwapOutfit = 'reference' | 'character' | 'gallery'
-
 interface SendOptions {
   deepReview?: boolean
   delegatePlan?: boolean
@@ -1605,7 +778,7 @@ function pushUser(w: Session, message: string, options: SendOptions, recipe=w.re
   const disliked = feedback ? feedback.round.images.map((image, i) => (image.verdict === 'dislike' ? i + 1 : 0)).filter(Boolean) : []
 
   w.items.push({
-    id: itemId++,
+    id: nextItemId(),
     kind: 'user',
     text: message,
     chips: feedback ? feedback.reasons.map((reason) => t.round.reasons[reason]) : [],
@@ -1643,7 +816,7 @@ function deliver(w: Session, request: AssistantRequest, instant = false) {
     version = addVersion(w, request.assistant.id, reply.draft.positive, reply.draft.negative, reply.draft.params, reply.draft.note)
     adopt(w, version.id)
   }
-  w.items.push({ id: itemId++, kind: 'ai', assistant: request.assistant.id, text: reply.text, version: version?.id ?? null })
+  w.items.push({ id: nextItemId(), kind: 'ai', assistant: request.assistant.id, text: reply.text, version: version?.id ?? null })
   w.thinking = false
   w.updatedAt = clock()
   if (reply.generate) submitRound(w, reply.generate, 'ai', instant)
@@ -1677,12 +850,6 @@ async function generatePlan(w: Session, v: PromptVersion, count: number, review=
     adopt(w,v.id)
     await queueImages(w,count,'ai',copyRecipe(w.recipe),v.id,review || v.plan?.review)
   } finally { submitting.delete(w.id) }
-}
-
-function recoverSubmission(w: Session) {
-  if (!w.pendingRound || submitting.has(w.id)) return
-  submitting.add(w.id)
-  void finishSubmission(w,w.pendingRound).catch(fail).finally(() => submitting.delete(w.id))
 }
 
 function send(w: Session, message: string, options: SendOptions = {}) {
@@ -1738,11 +905,11 @@ function send(w: Session, message: string, options: SendOptions = {}) {
        }
        if (command) {
          if (!prior) {
-           w.items.push({id:itemId++,kind:'ai',assistant:cfg.id,text:extraText.value.store.noPlan,version:null})
+           w.items.push({id:nextItemId(),kind:'ai',assistant:cfg.id,text:extraText.value.store.noPlan,version:null})
          } else if (w.awaitingChoice) {
-           w.items.push({id:itemId++,kind:'ai',assistant:cfg.id,text:extraText.value.store.pickPlan,version:null})
+           w.items.push({id:nextItemId(),kind:'ai',assistant:cfg.id,text:extraText.value.store.pickPlan,version:null})
          } else if (prior.id !== w.current && (prior.plan?.baseSignature !== baseSignature || (w.current !== null && w.current > prior.id))) {
-           w.items.push({id:itemId++,kind:'ai',assistant:cfg.id,text:extraText.value.store.recipeDiffers,version:null})
+           w.items.push({id:nextItemId(),kind:'ai',assistant:cfg.id,text:extraText.value.store.recipeDiffers,version:null})
          } else {
            await generatePlan(w,prior,command.count,command.review)
          }
@@ -1804,7 +971,7 @@ function send(w: Session, message: string, options: SendOptions = {}) {
          originalArtwork:w.originalArtwork, referenceDiscussion, delegatePlan:options.delegatePlan, deepReview:options.deepReview === true,
          turnAttachments:request.attach.flatMap(im => { const input = imageInput(im, im.label); return input ? [input] : [] }),
          initialRecipe:w.versions[0]?.author==='manual' ? {positive:w.versions[0].positive,negative:w.versions[0].negative} : undefined,
-         current:{...paramsOf(recipe),positive:recipe.positive,negative:recipe.negative,usesNegative:usesNegative(recipe),mode:recipe.settings[recipe.model].mode},
+         current:{...paramsOf(recipe),positive:recipe.positive,negative:usesNegative(recipe) ? recipe.negative : '',usesNegative:usesNegative(recipe),mode:recipe.settings[recipe.model].mode},
          // 後端依模型附上能力摘要（生成方式、需要的圖、數值範圍、提示詞寫法）；purpose 是使用者選的用途與配方目前的手段
          baseModel:backendModel[recipe.model],...(recipe.model==='checkpoint'?checkpointParams(recipe):{}),
          purpose:{intent:recipe.intent,mode:recipe.settings[recipe.model].mode,fidelity:fidelityOf(recipe)??undefined,denoise:recipe.settings[recipe.model].denoise,referenceStrength:recipe.settings[recipe.model].referenceStrength},
@@ -1821,7 +988,7 @@ function send(w: Session, message: string, options: SendOptions = {}) {
        if (reply.brief) w.brief=reply.brief
        if (reply.kind==='answer' || options.reviewOnly) {
          if (reply.needsChoice) w.awaitingChoice=true
-         w.items.push({id:itemId++,kind:'ai',assistant:cfg.id,text:reply.note,version:null})
+         w.items.push({id:nextItemId(),kind:'ai',assistant:cfg.id,text:reply.note,version:null})
          return
        }
        if (swapRecipe && (reply.builtin || (reply.workflowId && reply.workflowId!==workflowId))) throw Error(extraText.value.store.swapWorkflowLocked)
@@ -1874,10 +1041,10 @@ function send(w: Session, message: string, options: SendOptions = {}) {
          if (Number.isFinite(reply.params?.denoise)) tune.denoise = reply.params.denoise
          if (Number.isFinite(reply.params?.referenceStrength)) tune.referenceStrength = reply.params.referenceStrength
        }
-       const v=addVersion(w,cfg.id,splitTags(reply.positive),splitTags(reply.negative),params,reply.note)
-       recipe.positive=reply.positive
-       recipe.negative=reply.negative
        Object.assign(recipe.settings[recipe.model],{steps:params.steps,cfg:params.cfg,width:params.width,height:params.height})
+       recipe.positive=reply.positive
+       recipe.negative=usesNegative(recipe) ? reply.negative : ''
+       const v=addVersion(w,cfg.id,splitTags(reply.positive),splitTags(recipe.negative),params,reply.note)
        for (const slot of Object.values(recipe.images)) {
          if (slot && !slot.url) slot.url=slot.artworkId ? externalUrl(slot.artworkId) : photo(slot.seed)
        }
@@ -1895,8 +1062,8 @@ function send(w: Session, message: string, options: SendOptions = {}) {
          })
          v.loraReview = {items, status: 'pending'}
        }
-       w.items.push({id:itemId++,kind:'ai',assistant:cfg.id,text:reply.note,version:v.id})
-      }catch(e){w.items.push({id:itemId++,kind:'ai',assistant:request.assistant.id,text:String(e),version:null});fail(e)}
+       w.items.push({id:nextItemId(),kind:'ai',assistant:cfg.id,text:reply.note,version:v.id})
+      }catch(e){w.items.push({id:nextItemId(),kind:'ai',assistant:request.assistant.id,text:String(e),version:null});fail(e)}
       finally{w.thinking=false;w.updatedAt=Date.now()}
     })()
     return
@@ -1911,71 +1078,6 @@ function send(w: Session, message: string, options: SendOptions = {}) {
     },
     1000 + Math.random() * 500,
   )
-}
-
-/* ---------- 模型、工作流、LoRA ---------- */
-
-/** 手動換了模型或模式之後，工作流跟著換成對得上的（原本就對得上就不動；同名的取最新版本） */
-function syncWorkflow(recipe: Recipe) {
-  const wantReference = recipe.model === 'anima' && recipe.settings.anima.mode === 'reference'
-  const fits = (label: string) => {
-    const target = modelOfWorkflow(label)
-    // 認成某個已下載模型的工作流，只配同一個檔案
-    return target.model === recipe.model && (target.mode === 'reference') === wantReference && (recipe.model !== 'checkpoint' || target.checkpoint === recipe.settings.checkpoint?.checkpoint)
-  }
-  if(live){if(recipe.workflow && !fits(recipe.workflow)){recipe.workflow="";delete recipe.workflowId}return}
-  if (fits(recipe.workflow)) return
-  const match = workflowLabels().reverse().find(fits)
-  if (match) recipe.workflow = match
-}
-
-function setModel(model: ModelId, recipe: Recipe = ws.value.recipe) {
-  if (model === 'checkpoint') ensureCheckpointSettings(recipe)
-  recipe.model = model
-  syncWorkflow(recipe)
-  fillDefaultNegative(recipe)
-}
-
-function setMode(mode: GenMode, recipe: Recipe = ws.value.recipe) {
-  recipe.settings[recipe.model].mode = mode
-  syncWorkflow(recipe)
-}
-
-function setWorkflow(label: string, recipe: Recipe = ws.value.recipe) {
-  if(live && !label){recipe.workflow="";delete recipe.workflowId;return}
-  const target = modelOfWorkflow(label, recipe)
-  recipe.workflow = label
-  if (live) recipe.workflowId = flowModes[label]?.id
-  // 認成已下載模型的工作流：先換到那個檔案（家族的建議值），再由下面套上工作流範本的值
-  const file = target.model === 'checkpoint' ? findCheckpoint(target.checkpoint) : undefined
-  if (file && file.id !== recipe.settings.checkpoint?.checkpoint) selectCheckpoint(file, recipe)
-  if (target.model === 'checkpoint') ensureCheckpointSettings(recipe)
-  if(live && flowModes[label]){const p=flowModes[label].params;recipe.positive=p.positive||recipe.positive;recipe.negative=p.negative||recipe.negative
-   const st=recipe.settings[target.model];for(const k of ['cfg','steps','width','height','sampler','scheduler'] as const)if(p[k])Object.assign(st,{[k]:p[k]})
-   st.loras=MODELS[target.model].loraBase?p.loras.map((l:any)=>({uid:nextUid(),name:l.name,on:true,weight:l.weight??1,clip:l.clip??1})):[];st.mode=target.mode
-  }
-  recipe.model = target.model
-  const s = recipe.settings[target.model]
-  if (target.model === 'anima') {
-    // 參考圖工作流切到參考圖模式；其他工作流不動圖生圖、重繪的選擇
-    if (target.mode === 'reference') s.mode = 'reference'
-    else if (s.mode === 'reference') s.mode = 'text'
-  }
-  if (target.model === 'krea') {
-    s.stage2 = target.stage2
-    delete s.refinement
-  }
-  fillDefaultNegative(recipe)
-}
-
-function addLora(name: string, weight: number, clip: number, model?: ModelId, recipe: Recipe = ws.value.recipe) {
-  const list = recipe.settings[model ?? recipe.model].loras
-  const target = recipe.settings[model ?? recipe.model]
-  if (target.omittedDefault && sameLora(target.omittedDefault.name, name)) delete target.omittedDefault
-  if (target.omittedDefaults) target.omittedDefaults = target.omittedDefaults.filter(o => !sameLora(o.name, name))
-  const existing = list.find((l) => sameLora(l.name,name))
-  if (existing) Object.assign(existing, { on: true, weight, clip })
-  else list.push({ uid: nextUid(), name, on: true, weight, clip })
 }
 
 /* ---------- 對話紀錄 ---------- */
@@ -2054,7 +1156,7 @@ function titleFrom(message: string) {
 
 /** 建立一場對話：配方從草稿複製一份（帶入的參數、手動調過的內容會跟著過去），再套上設定 */
 function createSession(setup: SessionSetup, message: string) {
-  const session = blankSession(`s${nextUid()}`, setup.kind, setup.assistant)
+  const session = blankSession(`s${nextUid()}`, setup.kind, setup.assistant, clock())
   // 從參考資源帶入的原圖：以原圖檔名當標題，原稿與參考也跟著這一場
   session.title = state.draft.title || titleFrom(message)
   if (state.draft.originalArtwork) session.originalArtwork = { ...state.draft.originalArtwork }
@@ -2086,60 +1188,6 @@ function resetDraft() {
 
 /* ---------- 帶入 ---------- */
 const snapshot = (w: Session) => JSON.stringify({ recipe: w.recipe, current: w.current })
-
-function fitSize(width: number, height: number, max: number) {
-  const scale = Math.min(1, max / Math.max(width, height))
-  const round = (value: number) => Math.max(128, Math.round((value * scale) / 16) * 16)
-  return { width: round(width), height: round(height) }
-}
-
-function refinementOf(s: ModelSettings) {
-  return { width: s.width, height: s.height, steps: s.steps, denoise: s.denoise, ...s.refinement }
-}
-
-function applyDraft(recipe: Recipe, draft: GenerateDraft): CarriedPart {
-  recipe.sourceRecipeId = draft.outputId ?? draft.artworkId
-  // 原圖的模型就是已安裝的 checkpoint：直接用它，採樣設定與 LoRA 照原圖、依它的家族判斷；否則照舊對應到內建模型
-  const installed = draft.checkpoint ? findCheckpoint(draft.checkpoint) : undefined
-  if (installed) selectCheckpoint(installed, recipe)
-  const model = installed || draft.baseModel === 'checkpoint' ? 'checkpoint' : modelOfName(draft.model)
-  if (model === 'checkpoint') {
-    const st = ensureCheckpointSettings(recipe)
-    if (!installed && draft.checkpoint) {
-      Object.assign(st, defaultSettings('checkpoint'), { checkpoint: draft.checkpoint, checkpointName: draft.checkpoint, family: 'unknown', variant: null })
-    }
-    if (draft.clipSkip != null) st.clipSkip = draft.clipSkip
-  }
-  const s = recipe.settings[model]
-  recipe.model = model
-  const def = modelDefOf(recipe)
-  Object.assign(s, { steps: draft.steps, cfg: draft.cfg, sampler: draft.sampler, scheduler: draft.scheduler, ...fitSize(draft.width, draft.height, def.maxSize) })
-  s.loras = def.loraBase ? draft.loras.map((l) => ({ uid: nextUid(), name: l.name, on: l.enabled !== false, weight: l.weight, clip: l.clip, extendWorkflow: l.extendWorkflow })) : []
-  // 原圖的模型換成工作站的模型後，它的 LoRA 不一定還能用：不能用的先關掉並留在清單裡，橫條上說明關了幾個
-  let lorasOff = 0
-  if (!draft.baseModel) for (const lora of s.loras) if (loraProblem(recipe, lora)) { lora.on = false; lorasOff++ }
-  // 帶入的只有參數，沒有來源圖：一律從文生圖開始。原圖的 denoise 小於 1 多半是兩段採樣的精修段，
-  // 不代表它是圖生圖；要以某張圖為底時，由使用者選來源圖或由方案指定。
-  s.mode = 'text'
-  // 原圖的重繪幅度小於 1 時照樣帶進來（不切換生成方式），之後使用者自己切到圖生圖時沿用
-  if (draft.baseModel ? draft.denoise >= 0 && draft.denoise <= 1 : draft.denoise > 0 && draft.denoise < 1) s.denoise = draft.denoise
-  if (draft.negativeStrength != null) s.negativeStrength = draft.negativeStrength
-  if (model === 'krea') {
-    s.refinement = draft.refinement && { ...draft.refinement }
-    s.stage2 = draft.baseModel ? !!draft.refinement : (flowModes[draft.workflow]?.stage2 ?? /雙階段|双阶段|2 段採樣/.test(draft.workflow))
-  }
-  recipe.workflow = draft.workflowId === null ? '' : draft.workflow
-  if (live) {
-    recipe.workflowId = draft.workflowId === undefined ? flowModes[draft.workflow]?.id : draft.workflowId ?? undefined
-    if (recipe.workflowId) recipe.workflow = Object.keys(flowModes).find(label => flowModes[label].id === recipe.workflowId) ?? draft.workflow
-  }
-  // 參考作品的中繼資料常把種子記成字串；不轉成數字的話，排入時加上張數序號會變成字串相接
-  recipe.seed = seedOf({ seed: draft.seed })
-  recipe.positive = draft.positive
-  recipe.negative = draft.negative
-  if (installed) return { kind: 'params', label: draft.source, checkpoint: def.name, lorasOff: lorasOff || undefined }
-  return { kind: 'params', label: draft.source, remapped: draft.model === def.name ? undefined : { from: draft.model, to: def.name }, lorasOff: lorasOff || undefined }
-}
 
 /**
  * 消化其他功能帶過來的資料；回傳有沒有帶入東西。
@@ -2441,7 +1489,6 @@ export function useGenerateStore() {
     },
     versionOf: (id: number | null) => versionOf(ws.value, id),
     usesNegative: computed(() => usesNegative(recipe.value)),
-    usesNag: computed(() => usesNag(recipe.value)),
     characterOf,
     assistantOf,
 
@@ -2527,7 +1574,7 @@ export function useGenerateStore() {
       const w = ws.value
       saveManualVersion(w)
       adopt(w, id)
-      w.items.push({ id: itemId++, kind: 'note', note: 'restored', value: id })
+      w.items.push({ id: nextItemId(), kind: 'note', note: 'restored', value: id })
       w.updatedAt = clock()
     },
     /** 這一場改找另一個助手；新對話也會預設找它 */
@@ -2537,7 +1584,7 @@ export function useGenerateStore() {
       if (assistantOf(w).id === id && w.assistant === id) return
       w.assistant = id
       const found = state.assistants.find((a) => a.id === id)
-      if (found && w.items.length) w.items.push({ id: itemId++, kind: 'note', note: 'assistant', value: found.name })
+      if (found && w.items.length) w.items.push({ id: nextItemId(), kind: 'note', note: 'assistant', value: found.name })
     },
 
     /* ----- 對話紀錄 ----- */
@@ -2570,9 +1617,9 @@ export function useGenerateStore() {
       const before = assistantOf(w)
       applySetup(w, setup)
       if (!w.items.length) return
-      w.items.push({ id: itemId++, kind: 'note', note: 'setup', value: '' })
+      w.items.push({ id: nextItemId(), kind: 'note', note: 'setup', value: '' })
       const after = assistantOf(w)
-      if (after.id !== before.id) w.items.push({ id: itemId++, kind: 'note', note: 'assistant', value: after.name })
+      if (after.id !== before.id) w.items.push({ id: nextItemId(), kind: 'note', note: 'assistant', value: after.name })
     },
     renameSession(id: string, title: string) {
       const session = state.sessions.find((item) => item.id === id)

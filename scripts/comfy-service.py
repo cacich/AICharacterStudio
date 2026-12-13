@@ -53,7 +53,8 @@ def start():
             "AnimaRef",
             "ComfyUI-KJNodes",
             "ComfyUI_UltimateSDUpscale",
-            "ComfyUI-Krea2-NAG",
+            "--disabled-nodes-config",
+            str(ROOT / "configs/disabled-guidance.json"),
             "--extra-model-paths-config",
             str(ROOT / "configs/paths.yaml"),
         ]

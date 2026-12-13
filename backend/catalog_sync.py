@@ -38,7 +38,10 @@ def versions(studio, with_files):
     result = dict(db.execute("select domain, version from catalog_revision"))
     if with_files:
         result["artFiles"] = file_version(media_files(studio.ROOT / "external_artworks", {".jpg", ".jpeg", ".png", ".webp"}))
-        result["loraFiles"] = file_version(media_files(studio.ROOT / "shared_models/loras", {".safetensors"}))
+        result["loraFiles"] = file_version([
+            *media_files(studio.ROOT / "shared_models/loras", {".safetensors"}),
+            *media_files(studio.ROOT / "shared_models/checkpoints", {".safetensors", ".sft"}),
+        ])
         gallery_paths = [*(studio.ROOT / "configs/reference-galleries").glob("*.json"),
                          *(studio.WORK / "reference-catalogs").glob("*.json")]
         for kind in ("pose", "outfit"):

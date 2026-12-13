@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRef, watch, watchEffect } from 'vue'
 import { isReducedMotion, settings } from '../../composables/useSettings'
 import { DURATION, EASE } from '../../composables/motion'
 import { useCharactersStore, type Character } from '../../data/charactersStore'
 import { messages } from '../../i18n'
 import { text } from '../../i18n/sections/characters'
 import { text as et } from '../../i18n/sections/empty'
+import RailArrow from '../../shared/components/RailArrow.vue'
+import { useRosterRail } from './useRosterRail'
 import EmptyState from '../../shared/components/EmptyState.vue'
 import { isUnsaved, portraitFit, rosterGeometry, slantedShape, useCharacterStats, type Shape } from './shared'
 
@@ -125,7 +127,34 @@ function togglePanel(next: 'works' | 'more') {
  * 全部角色都留在畫面上，沒通過篩選的只是收合起來（才有收合、展開的動畫）。
  */
 const entries = computed(() => roster.value.map((character) => ({ character, stats: statsById.value.get(character.id)!, shown: passes(character) })))
-const shownCount = computed(() => entries.value.filter((entry) => entry.shown).length)
+const shownIds = computed(() => entries.value.filter(entry => entry.shown).map(entry => entry.character.id))
+const shownCount = computed(() => shownIds.value.length)
+const { viewport, rail, row, first, slots, sideCount, overflow, moving, railStyle, move, reveal, enterEdge, leaveEdge,
+  onWheel, onPointerDown, onPointerMove, onPointerUp, onClickCapture } = useRosterRail(shownIds, toRef(props, 'active'))
+
+// 只輪替符合篩選的角色，保留每個角色原本的 DOM 與收合動畫。
+const ordered = computed(() => {
+  const list = entries.value
+  const start = first.value ? list.findIndex(e => e.character.id === shownIds.value[first.value]) : 0
+  const rotated = start > 0 ? [...list.slice(start), ...list.slice(0, start)] : list
+  let slot = 0
+  return rotated.map(entry => ({ ...entry, slot: entry.shown ? slot++ : -1 }))
+})
+
+// 左側接上上一輪的尾端。右側優先使用原本的立繪條，剩餘空間再補下一輪的開頭。
+// 補上的只有圖和名字，不增加可操作的角色或改變統計。
+const previews = computed(() => {
+  if (!overflow.value) return []
+  const list = ordered.value.filter(entry => entry.shown)
+  const result = []
+  for (let distance = 1; distance <= sideCount.value + 1; distance++) {
+    const last = list.length - 1 - (distance - 1) % list.length
+    if (distance <= sideCount.value) result.push({ side: 'left', distance, character: list[last].character })
+    const right = slots.value + distance - 1
+    if (right >= list.length) result.push({ side: 'right', distance, character: list[right % list.length].character })
+  }
+  return result
+})
 
 function toggleIn(list: string[], value: string) {
   const i = list.indexOf(value)
@@ -153,16 +182,14 @@ watchEffect(() => {
 })
 
 /* ---------- 轉場 ---------- */
-const rail = ref<HTMLElement>()
-const row = ref<HTMLElement>()
 const addEl = ref<HTMLElement>()
 
 const strip = (id: string) => row.value?.querySelector<HTMLElement>(`.chrs[data-chr="${CSS.escape(id)}"]`) ?? null
 
 /** 往哪一邊滑出、延遲多久：以轉場的主角為界，離它越遠越晚動；沒有主角時從中間分開 */
 const pivot = computed(() => {
-  const at = props.morph ? roster.value.findIndex((c) => c.id === props.morph) : -1
-  return at >= 0 ? at : (roster.value.length - 1) / 2
+  const at = props.morph ? ordered.value.find(entry => entry.character.id === props.morph)?.slot ?? -1 : -1
+  return at >= 0 ? at : (slots.value - 1) / 2
 })
 
 function flightStyle(index: number) {
@@ -181,19 +208,6 @@ function measure(id: string): Shape | null {
 /** 「新增角色」長條的形狀 */
 function measureAdd(): Shape | null {
   return addEl.value ? slantedShape(addEl.value) : null
-}
-
-/** 把某一條立繪直接捲進畫面（轉場前使用，不做動畫） */
-function reveal(id: string) {
-  const el = strip(id)
-  const box = rail.value
-  if (!el || !box) return
-  stopGlide()
-  const a = box.getBoundingClientRect()
-  const b = el.getBoundingClientRect()
-  const pad = parseFloat(getComputedStyle(box).paddingLeft) || 0
-  if (b.left < a.left + pad) box.scrollLeft += b.left - a.left - pad
-  else if (b.right > a.right - pad) box.scrollLeft += b.right - a.right + pad
 }
 
 /** 強制瀏覽器先算好目前的樣式，接下來改變的屬性才會有轉場 */
@@ -224,143 +238,9 @@ async function toggleFav(character: Character) {
   }
 }
 
-/* ---------- 平滑橫向捲動（做法同功能大廳） ---------- */
-let pos = 0
-let target = 0
-let raf = 0
-
-function maxScroll() {
-  const el = rail.value
-  return el ? Math.max(0, el.scrollWidth - el.clientWidth) : 0
-}
-
-function stopGlide() {
-  if (raf) cancelAnimationFrame(raf)
-  raf = 0
-}
-
-function glide(to: number) {
-  const el = rail.value
-  if (!el) return
-  if (!raf) pos = el.scrollLeft
-  target = Math.min(maxScroll(), Math.max(0, to))
-  if (isReducedMotion()) {
-    stopGlide()
-    el.scrollLeft = target
-    return
-  }
-  if (raf) return
-  const step = () => {
-    const diff = target - pos
-    if (Math.abs(diff) < 0.5) {
-      pos = target
-      el.scrollLeft = pos
-      raf = 0
-      return
-    }
-    pos += diff * 0.14
-    el.scrollLeft = pos
-    raf = requestAnimationFrame(step)
-  }
-  raf = requestAnimationFrame(step)
-}
-
-const current = () => (raf ? target : (rail.value?.scrollLeft ?? 0))
-
-/* 直向滾輪轉成橫向捲動 */
-function onWheel(e: WheelEvent) {
-  if (!props.active || maxScroll() <= 1) return
-  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return // 觸控板橫向手勢交給瀏覽器
-  e.preventDefault()
-  const delta = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY
-  glide(current() + delta * 1.15)
-}
-
-/* ---------- 滑鼠拖曳 ---------- */
-interface Drag {
-  x: number
-  left: number
-  moved: boolean
-  lastX: number
-  lastT: number
-  v: number
-}
-const dragging = ref(false)
-let drag: Drag | null = null
-let suppressClick = false
-
-function onPointerDown(e: PointerEvent) {
-  if (!props.active || e.pointerType !== 'mouse' || e.button !== 0) return
-  stopGlide()
-  drag = { x: e.clientX, left: rail.value!.scrollLeft, moved: false, lastX: e.clientX, lastT: e.timeStamp, v: 0 }
-}
-
-function onPointerMove(e: PointerEvent) {
-  if (!drag) return
-  const dx = e.clientX - drag.x
-  if (!drag.moved && Math.abs(dx) > 6) {
-    drag.moved = true
-    dragging.value = true
-    rail.value!.setPointerCapture(e.pointerId)
-  }
-  if (!drag.moved) return
-  rail.value!.scrollLeft = drag.left - dx
-  const dt = e.timeStamp - drag.lastT
-  if (dt > 0) drag.v = 0.7 * ((e.clientX - drag.lastX) / dt) + 0.3 * drag.v
-  drag.lastX = e.clientX
-  drag.lastT = e.timeStamp
-}
-
-function onPointerUp() {
-  if (!drag) return
-  if (drag.moved) {
-    suppressClick = true
-    setTimeout(() => (suppressClick = false), 0)
-    glide(rail.value!.scrollLeft - drag.v * 240) // 放開後帶一點慣性
-  }
-  drag = null
-  dragging.value = false
-}
-
-function onClickCapture(e: MouseEvent) {
-  if (!suppressClick) return
-  e.stopPropagation()
-  e.preventDefault()
-}
-
-/* ---------- 鍵盤：左右鍵在立繪條之間移動，像選角畫面一樣 ---------- */
-let revealTimer = 0
-
-function ensureVisible(el: HTMLElement) {
-  const box = rail.value
-  if (!box) return
-  const a = box.getBoundingClientRect()
-  const b = el.getBoundingClientRect()
-  const pad = parseFloat(getComputedStyle(box).paddingLeft) || 0
-  if (b.left < a.left + pad) glide(current() + b.left - a.left - pad)
-  else if (b.right > a.right - pad) glide(current() + b.right - a.right + pad)
-}
-
-function onKeydown(e: KeyboardEvent) {
-  if (!props.active || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return
-  const from = e.target as HTMLElement | null
-  if (from?.closest('.chrr__bar') || from && /^(INPUT|TEXTAREA|SELECT)$/.test(from.tagName)) return
-  const strips = [...(row.value?.querySelectorAll<HTMLElement>('.chrs:not(.is-out)') ?? [])]
-  if (!strips.length) return
-  const step = e.key === 'ArrowRight' ? 1 : -1
-  const at = strips.findIndex((el) => el.contains(document.activeElement))
-  const next = strips[at < 0 ? (step > 0 ? 0 : strips.length - 1) : Math.min(strips.length - 1, Math.max(0, at + step))]
-  e.preventDefault()
-  next.querySelector<HTMLElement>('.chrs__open')?.focus({ preventScroll: true })
-  // 聚焦的那一條會展開、原本那條會收合，等寬度變化結束再確認一次有沒有完整露出來
-  ensureVisible(next)
-  window.clearTimeout(revealTimer)
-  revealTimer = window.setTimeout(() => ensureVisible(next), DURATION.move + 60)
-}
-
 /** 記下一條收合立繪條的尺寸，選立繪範圍時的預覽照這個形狀畫 */
 function recordGeometry() {
-  const frame = rail.value?.querySelector<HTMLElement>('.chrs:not(:hover):not(.is-morph):not(.is-out) .chrs__frame')
+  const frame = rail.value?.querySelector<HTMLElement>('.chrs:not(:hover, :has(:focus-visible), .is-morph, .is-out) .chrs__frame')
   const art = frame?.querySelector<HTMLElement>('.chrs__art')
   if (!frame || !art || !frame.offsetHeight) return
   Object.assign(rosterGeometry, { frame: frame.offsetWidth, height: frame.offsetHeight, art: art.offsetWidth })
@@ -369,8 +249,6 @@ let geometryObserver: ResizeObserver | undefined
 let widthObserver: ResizeObserver | undefined
 
 onMounted(() => {
-  rail.value!.addEventListener('wheel', onWheel, { passive: false })
-  window.addEventListener('keydown', onKeydown)
   geometryObserver = new ResizeObserver(() => recordGeometry())
   geometryObserver.observe(rail.value!)
   widthObserver = new ResizeObserver(fitWorks)
@@ -381,12 +259,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  stopGlide()
-  window.clearTimeout(revealTimer)
-  rail.value?.removeEventListener('wheel', onWheel)
   geometryObserver?.disconnect()
   widthObserver?.disconnect()
-  window.removeEventListener('keydown', onKeydown)
 })
 </script>
 
@@ -510,11 +384,15 @@ onBeforeUnmount(() => {
     </div>
     <p class="chrr__count" aria-live="polite">{{ t.roster.count(shownCount, entries.length) }}</p>
 
-    <div class="chrr__mid">
+    <div ref="viewport" class="chrr__mid">
+      <RailArrow v-if="overflow" direction="prev" :label="t.roster.previous" :disabled="!active"
+        @pointerenter="enterEdge($event, -1)" @pointerleave="leaveEdge" @pointerdown="leaveEdge" @click="move(-1)" />
       <div
         ref="rail"
         class="chrr__rail"
-        :class="{ 'is-dragging': dragging }"
+        :style="railStyle"
+        :class="{ 'is-moving': moving, 'has-overflow': overflow }"
+        @wheel="onWheel"
         role="group"
         :aria-label="t.roster.label"
         @pointerdown="onPointerDown"
@@ -523,9 +401,18 @@ onBeforeUnmount(() => {
         @pointercancel="onPointerUp"
         @click.capture="onClickCapture"
       >
-        <div ref="row" class="chrr__row" :style="{ '--chr-n': shownCount }">
+        <div ref="row" class="chrr__row">
+          <div v-for="peek in previews" :key="peek.side + peek.distance" class="chrr__peek" inert aria-hidden="true"
+            :class="['is-' + peek.side, { 'is-work': peek.character.work, 'is-fav': peek.character.favorite }]"
+            :style="{ '--distance': peek.distance }">
+            <div class="chrs__frame">
+              <span class="chrs__art"><i class="pfit" :style="portraitFit(peek.character)" /></span>
+              <i class="chrs__shade" />
+              <span class="chrs__label">{{ peek.character.name }}</span>
+            </div>
+          </div>
           <div
-            v-for="(entry, index) in entries"
+            v-for="entry in ordered"
             :key="entry.character.id"
             class="chrs"
             :class="{
@@ -536,12 +423,12 @@ onBeforeUnmount(() => {
               'is-work': entry.character.work,
             }"
             :data-chr="entry.character.id"
-            :style="flightStyle(index)"
+            :style="flightStyle(entry.slot)"
+            :inert="!entry.shown || entry.slot >= slots"
           >
             <!-- 外框往右傾斜 10 度；裡面的圖反向擺正，只被斜切、不變形 -->
             <div class="chrs__frame">
-              <!-- 示意圖；串接後換成 <img>（object-fit: cover） -->
-              <span class="chrs__art"><i class="pfit" :style="portraitFit(entry.character)" /></span>
+              <span v-if="entry.shown && entry.slot <= slots + sideCount" class="chrs__art"><i class="pfit" :style="portraitFit(entry.character)" /></span>
               <i class="chrs__shade" />
               <span v-if="!entry.character.art" class="chrs__no-cover">{{ t.file.viewer.addPortrait }}</span>
 
@@ -590,6 +477,9 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
+
+      <RailArrow v-if="overflow" direction="next" :label="t.roster.next" :disabled="!active"
+        @pointerenter="enterEdge($event, 1)" @pointerleave="leaveEdge" @pointerdown="leaveEdge" @click="move(1)" />
 
       <!-- 一個角色都沒有：引導新增；有角色但都被篩掉：清除篩選 -->
       <EmptyState v-if="!roster.length" class="chrr__empty" :title="et.roster.title" :hint="et.roster.hint">
@@ -724,108 +614,97 @@ onBeforeUnmount(() => {
   opacity: 0.55;
 }
 
-/* ---------- 立繪列 ---------- */
+/* 中間的立繪條完整顯示，左右的相鄰角色逐漸淡出到視窗邊緣。 */
 .chrr__mid {
   position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
+  justify-content: center;
+  padding: 20px 0 18px;
 }
 
 .chrr__rail {
-  --chr-w: clamp(84px, 6.6vw, 124px); /* 收合時的寬度 */
-  --chr-min: clamp(58px, 4.4vw, 84px); /* 旁邊有人展開時，最多讓到這麼窄 */
-  --chr-wide: clamp(300px, 23vw, 400px); /* 展開時的寬度 */
-  --chr-lean: clamp(36px, 5vw, 76px); /* 斜邊在左右多佔的空間 */
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  padding: 20px calc(var(--gutter) + var(--chr-lean)) 18px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  touch-action: pan-x;
-  user-select: none;
-  cursor: grab;
-  mask-image: linear-gradient(90deg, transparent, #000 calc(var(--gutter) * 0.7), #000 calc(100% - var(--gutter) * 0.7), transparent);
-}
-
-.chrr__rail::-webkit-scrollbar {
-  display: none;
-}
-
-.chrr__rail.is-dragging {
-  cursor: grabbing;
-}
-
-/* 這一列至少要放得下「一條展開、其餘讓到最窄」，所以滑過去展開時總寬度不會變、不會把別人擠出畫面；
-   放不下就整列比畫面寬，交給外層橫向捲動。角色少的時候撐滿並置中。 */
-.chrr__row {
-  flex: none;
+  --pitch: calc(var(--chr-w) + var(--chr-gap));
+  --rest: calc(var(--chr-slots) * var(--pitch) - var(--chr-gap));
+  width: 100%;
   display: flex;
   justify-content: center;
-  width: 100%;
-  min-width: calc(var(--chr-n, 8) * (var(--chr-min) + 10px) + var(--chr-wide));
+  overflow: clip;
+  user-select: none;
 }
 
-/* 一條立繪。本身只負責佔位置，可以點的範圍是裡面那個斜的外框，
-   不然矩形的角會蓋到隔壁的斜邊。 */
+.chrr__rail.has-overflow {
+  --fade: clamp(80px, 13vw, 360px);
+  mask-image: linear-gradient(90deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
+  touch-action: pan-y pinch-zoom;
+  cursor: grab;
+}
+
+.chrr__rail.is-moving { cursor: grabbing; }
+.chrr__mid .rail-nav {
+  top: 20px;
+  bottom: 18px;
+  height: auto;
+  width: clamp(44px, 5vw, 120px);
+  translate: none;
+}
+.chrr__mid .rail-nav--prev { left: 0; }
+.chrr__mid .rail-nav--next { right: 0; }
+.chrr__mid .rail-nav:hover:not(:disabled) { translate: none; }
+.chrr.is-away .rail-nav { opacity: 0; }
+
+.chrr__row {
+  position: relative;
+  flex: none;
+  display: flex;
+  width: max(0px, var(--rest));
+  transition: width var(--dur-move) var(--ease-out);
+}
+.chrr__row:has(.chrs:hover, .chrs :focus-visible, .chrs.is-morph) {
+  width: calc(var(--rest) + var(--chr-wide) - var(--chr-w));
+}
+.chrr__peek {
+  position: absolute;
+  inset-block: 0;
+  width: var(--chr-w);
+  --offset: calc(100% + var(--distance) * var(--pitch) - var(--chr-w));
+}
+.chrr__peek.is-left { right: var(--offset); --chr-side: -1; }
+.chrr__peek.is-right { left: var(--offset); --chr-side: 1; }
+
+/* 立繪條不參與剩餘寬度分配，點擊範圍以內層斜框為準。 */
 .chrs {
   position: relative;
-  flex: 1 1 auto;
+  flex: none;
   width: var(--chr-w);
-  min-width: var(--chr-min);
-  max-width: calc(var(--chr-w) * 1.9);
-  margin-right: 10px;
+  margin-right: var(--chr-gap);
   pointer-events: none;
   transition:
-    flex-grow var(--dur-move) var(--ease-out),
     width var(--dur-move) var(--ease-out),
-    min-width var(--dur-move) var(--ease-out),
-    max-width var(--dur-move) var(--ease-out),
     margin var(--dur-move) var(--ease-out),
     opacity 0.35s,
     visibility 0s;
 }
 
-.chrs:last-child {
-  margin-right: 0;
-}
-
-/* 滑鼠移上去或鍵盤聚焦：展開 */
-.chrs:hover,
+:where(.chrr__row:not(:has(:focus-visible))) .chrs:hover,
 .chrs:has(:focus-visible),
 .chrs.is-morph {
   z-index: 2;
-  flex-grow: 3;
   width: var(--chr-wide);
-  min-width: var(--chr-wide);
-  max-width: calc(var(--chr-wide) * 1.25);
 }
 
-/* 轉場的主角直接定在展開的大小，量到的位置才準 */
+.chrr__row:has(.is-morph),
 .chrs.is-morph {
   transition: none;
 }
 
-/* 被篩掉：收合到沒有寬度 */
 .chrs.is-out {
-  flex-grow: 0;
   width: 0;
-  min-width: 0;
-  max-width: 0;
   margin-right: 0;
   opacity: 0;
   visibility: hidden;
-  transition:
-    flex-grow var(--dur-move) var(--ease-out),
-    width var(--dur-move) var(--ease-out),
-    min-width var(--dur-move) var(--ease-out),
-    max-width var(--dur-move) var(--ease-out),
-    margin var(--dur-move) var(--ease-out),
-    opacity 0.3s,
-    visibility 0s var(--dur-move);
+  transition-delay: 0s, 0s, 0s, var(--dur-move);
 }
 
 .chrs__frame {
@@ -844,11 +723,11 @@ onBeforeUnmount(() => {
     box-shadow 0.4s;
 }
 
-.chrr__rail.is-dragging .chrs__frame {
+.chrr__rail.is-moving .chrs__frame {
   pointer-events: none;
 }
 
-.chrs:hover .chrs__frame,
+:where(.chrr__row:not(:has(:focus-visible))) .chrs:hover .chrs__frame,
 .chrs:has(:focus-visible) .chrs__frame {
   box-shadow: var(--lift);
 }
@@ -863,14 +742,14 @@ onBeforeUnmount(() => {
   transition: border-color 0.25s;
 }
 
-.chrs:hover .chrs__frame::after,
+:where(.chrr__row:not(:has(:focus-visible))) .chrs:hover .chrs__frame::after,
 .chrs:has(:focus-visible) .chrs__frame::after,
 .chrs.is-morph .chrs__frame::after {
   border-color: var(--accent);
 }
 
 /* 收藏：底邊一條主色 */
-.chrs.is-fav .chrs__frame::after {
+:is(.chrs, .chrr__peek).is-fav .chrs__frame::after {
   border-bottom: 4px solid var(--accent);
 }
 
@@ -896,8 +775,8 @@ onBeforeUnmount(() => {
   transition: background-color 0.3s;
 }
 
-/* 滑過其中一條時，其餘退後 */
-.chrr__row:has(.chrs:hover) .chrs:not(:hover) .chrs__shade {
+/* 鍵盤聚焦時以焦點為準，避免游標底下的另一條也展開。 */
+.chrr__row:not(:has(:focus-visible)):has(.chrs:hover) .chrs:not(:hover) .chrs__shade {
   background-color: rgba(8, 8, 12, 0.42);
 }
 
@@ -935,7 +814,7 @@ onBeforeUnmount(() => {
     translate 0.4s var(--ease-out);
 }
 
-.chrs:hover .chrs__label,
+:where(.chrr__row:not(:has(:focus-visible))) .chrs:hover .chrs__label,
 .chrs:has(:focus-visible) .chrs__label,
 .chrs.is-morph .chrs__label {
   opacity: 0;
@@ -966,7 +845,7 @@ onBeforeUnmount(() => {
   transform: skewX(10deg);
 }
 
-.chrs:hover .chrs__go,
+:where(.chrr__row:not(:has(:focus-visible))) .chrs:hover .chrs__go,
 .chrs:has(:focus-visible) .chrs__go,
 .chrs.is-morph .chrs__go {
   opacity: 1;
@@ -997,7 +876,7 @@ onBeforeUnmount(() => {
     translate 0.4s var(--ease-out);
 }
 
-.chrs:hover .chrs__info,
+:where(.chrr__row:not(:has(:focus-visible))) .chrs:hover .chrs__info,
 .chrs:has(:focus-visible) .chrs__info,
 .chrs.is-morph .chrs__info {
   opacity: 1;
@@ -1049,7 +928,7 @@ onBeforeUnmount(() => {
   transform: skewX(-10deg);
 }
 
-.chrs.is-work .chrs__frame::before {
+:is(.chrs, .chrr__peek).is-work .chrs__frame::before {
   content: '';
   position: absolute;
   inset: 0 0 auto;
@@ -1126,7 +1005,7 @@ onBeforeUnmount(() => {
     color 0.2s;
 }
 
-.chrs:hover .chrs__fav,
+:where(.chrr__row:not(:has(:focus-visible))) .chrs:hover .chrs__fav,
 .chrs:has(:focus-visible) .chrs__fav,
 .chrs.is-morph .chrs__fav,
 .chrs__fav.is-on {
@@ -1326,7 +1205,7 @@ onBeforeUnmount(() => {
 }
 
 /* 主角以外的立繪條往兩邊滑出 */
-.chrr.is-away .chrs:not(.is-morph) .chrs__frame {
+.chrr.is-away :is(.chrs:not(.is-morph), .chrr__peek) .chrs__frame {
   translate: calc(var(--chr-side, 1) * 72vw) 0;
   opacity: 0;
 }
@@ -1336,11 +1215,8 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 900px) {
-  .chrr__rail {
-    --chr-w: 72px;
-    --chr-min: 54px;
-    --chr-wide: min(280px, 72vw);
-    --chr-lean: 30px;
+  .chrr__mid .rail-nav { top: 14px; bottom: 12px; }
+  .chrr__mid {
     padding-top: 14px;
     padding-bottom: 12px;
   }

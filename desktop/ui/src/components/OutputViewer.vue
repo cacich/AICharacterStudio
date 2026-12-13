@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { desk, fileBytes, imageUrl, row, owner, reload } from '../data/production'
+import { desk, fileBytes, imageUrl, row, owner, reload, smallUrl } from '../data/production'
+import { usePreviewSource } from '../composables/usePreviewSource'
 import { live } from '../data/workstation'
 import { handoff } from '../data/handoff'
 import { closeDialog } from '../composables/motion'
@@ -98,6 +99,12 @@ const zoomLabel = computed(() => {
 const natural = ref({ width: 0, height: 0 })
 const index = computed(() => props.images.findIndex(image => image.id === props.id))
 const current = computed(() => props.images[index.value])
+const original = computed(() => current.value && (current.value.originalUrl || imageUrl(current.value.id)))
+const thumbnail = computed(() => {
+  const url = smallUrl(original.value)
+  return url && url !== original.value ? url : undefined
+})
+const source = usePreviewSource(() => original.value, () => thumbnail.value)
 function step(delta: number) {
   const count = props.images.length
   if (count > 1) emit('select', props.images[(index.value + delta + count) % count].id)
@@ -127,7 +134,8 @@ onMounted(() => dialog.value?.showModal())
         @cancel="cancelEdit" @busy="saving = $event" @saved="leave" />
       <div v-else class="output-viewer__body">
         <ImageZoomStage ref="stage" :key="JSON.stringify([current.id, current.originalUrl])" class="output-viewer__stage"
-          :src="current.originalUrl || imageUrl(current.id)" :alt="current.file" @loaded="natural = $event" @backdrop="dismiss" />
+          :src="source" :alt="current.file" :thumbnail="thumbnail" :ratio="current.width / current.height"
+          @loaded="natural = $event" @backdrop="dismiss" />
         <template v-if="images.length > 1">
           <button type="button" class="output-viewer__nav is-prev" aria-label="上一張" title="上一張（← 或 A）" @click="step(-1)">
             <svg aria-hidden="true" viewBox="0 0 24 64" width="30" height="80" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4 4 32l16 28" /></svg>

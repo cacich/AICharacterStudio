@@ -75,6 +75,14 @@ def checkpoint_profile(item, families):
     return profile
 
 
+def uses_negative(capabilities, model, family, cfg):
+    if model == CHECKPOINT and family == "krea2":
+        model = "krea2-turbo"
+    rule = capabilities["models"][model]["negative"]
+    value = _number(cfg)
+    return rule == "always" or (value is not None and abs(value - 1) > 1e-6)
+
+
 def check(item, capabilities, models, families=None):
     """回傳問題清單，順序固定。item 是送給 enqueue 的任務參數。
     families 是 configs/model-families.json：給了才認得已下載的 checkpoint 依家族而定的尺寸上限，沒給時用模型設定的通用上限。"""
@@ -83,9 +91,9 @@ def check(item, capabilities, models, families=None):
     cap = capabilities["models"].get(model)
     if cap is None or model not in models:
         return [_issue("model-unknown", model=model)]
-    max_size = models[model]["maxSize"]
-    if model == CHECKPOINT and families:
-        max_size = checkpoint_profile(item, families).get("maxSize", max_size)
+    profile = checkpoint_profile(item, families) if model == CHECKPOINT and families else {}
+    max_size = profile.get("maxSize", models[model]["maxSize"])
+    default_cfg = profile.get("cfg", models[model].get("cfg", 1))
     mode = item.get("mode") or "text"
     mode_cap = cap["modes"].get(mode)
     if mode_cap is None:
@@ -125,7 +133,7 @@ def check(item, capabilities, models, families=None):
                                              name=lora.get("name") or ""))
 
     limits = capabilities["limits"]
-    for field in ("steps", "cfg", "width", "height", "batch", "guidance", "reference_strength", "denoise", "negativeStrength"):
+    for field in ("steps", "cfg", "width", "height", "batch", "guidance", "reference_strength", "denoise"):
         _range(issues, item, field, limits[field], max_size)
     if _present(item.get("pose")):
         _range(issues, item, "poseDenoise", limits["poseDenoise"], max_size)
@@ -140,7 +148,8 @@ def check(item, capabilities, models, families=None):
         elif isinstance(stage, dict):
             for field, limit in capabilities["refinementLimits"].items():
                 _range(issues, stage, field, limit, max_size, "refinement." + field)
-    if str(item.get("negative") or "").strip() and cap["negative"] == "refinement" and not _present(stage):
+    if str(item.get("negative") or "").strip() and not uses_negative(
+            capabilities, model, item.get("family"), item.get("cfg", default_cfg)):
         issues.append(_issue("negative-ignored", WARN, model=model))
     return issues
 
@@ -150,7 +159,6 @@ INPUT_NAMES = {"reference": "來源圖", "outfit": "服裝圖", "pose": "動作�
 FIELD_NAMES = {
     "steps": "步數", "cfg": "CFG", "width": "寬度", "height": "高度", "batch": "每批張數", "guidance": "參考引導強度",
     "reference_strength": "參考強度", "denoise": "重繪幅度", "poseDenoise": "動作重繪幅度", "clipSkip": "CLIP 跳過層數",
-    "negativeStrength": "負向強度",
     "lora.strength": "LoRA 強度", "lora.clipStrength": "LoRA 的 CLIP 強度",
     "refinement.width": "第二階段寬度", "refinement.height": "第二階段高度",
     "refinement.steps": "第二階段步數", "refinement.denoise": "第二階段重繪幅度",
@@ -189,7 +197,7 @@ def message(issue, models):
     if code == "refinement-ignored":
         return f"{label(p['model'])} 沒有第二階段精修，這項設定不會生效。"
     if code == "negative-ignored":
-        return f"{label(p['model'])} 沒有開啟第二階段時，負向提示詞不會生效。"
+        return f"{label(p['model'])} 在 CFG 1 時只使用正向提示詞。"
     return code
 
 

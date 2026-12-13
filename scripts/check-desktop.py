@@ -47,6 +47,15 @@ def check(work):
             return s.image_record(char, f, f.name, "Others", "QA")
 
     x, y = pic(a, 1), pic(b, 9)
+    for invalid in (y, "missing", b):
+        try:
+            action("character", id=a, portraitId=invalid)
+        except s.CatalogConflict:
+            pass
+        else:
+            raise AssertionError("accepted a missing or foreign portrait")
+    action("character", id=a, portraitId=x)
+    assert s.get(a)["data"]["portraitId"] == x
     for char, key in ((a, x), (b, y)):
         action(
             "review", character=char, ids=[key], status="Approved", caption="geometry"
@@ -71,7 +80,31 @@ def check(work):
     r["data"]["job"] = "1" * 32
     with s.db:
         s.update(out, r["data"], r["status"])
-    op("cull", id=out, state="trash")
+    # Single-image writes stay backward compatible. A stale tab cannot overwrite a newer choice.
+    v = op("cull", id=out, state="keep", character=a, version="", returnVersion=True)
+    for stale in (dict(character=a, version=""), dict(character=b, version=v)):
+        try:
+            op("cull", id=out, state="trash", **stale)
+        except s.CatalogConflict:
+            pass
+        else:
+            raise AssertionError("stale mark was accepted")
+    valid = dict(id=out, character=a, version=v)
+    invalid = dict(id=x, character=a, version="")
+    missing = dict(id="f" * 32, character=a, version="")
+    try:
+        op("cullBatch", items=[valid, valid], state="trash")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("duplicate mark was accepted")
+    assert s.get(out)["data"]["cullVersion"] == v
+    result = op("cullBatch", items=[valid, invalid, missing], state="trash")
+    assert [r["status"] for r in result] == ["saved", "invalid", "missing"]
+    assert s.get(out)["data"]["cullVersion"] == result[0]["version"] != v
+    assert op("cullBatch", items=[valid], state="new") == [{"id": out, "status": "conflict"}]
+    assert s.get(out)["data"]["cull"] == "trash"
+    assert op("cull", id=out, state="trash") == out
     copy = op("promote", id=out)
     assert op("promote", id=out) == copy
     # Promotion queues one WD14 job that fills the new asset's empty caption; repeating it does not queue another.
@@ -302,8 +335,18 @@ def check(work):
     ]:
         op("meta", kind=kind, id=ident, patch=patch)
         assert op("state")[kind][ident] == patch
+    assert "sessionHashes" not in op("state")
+    first = op("state", kinds=["sessions"], knownSessions={})
+    assert set(first) == {"sessions", "sessionHashes"}
+    assert "qa" in first["sessions"]
+    assert not op("state", kinds=["sessions"], knownSessions=first["sessionHashes"])["sessions"]
+    assert set(op("state", kinds=["reference", "reviewClaim"])) == {"reference"}
+    op("meta", kind="sessions", id="qa", patch={"session": {"versions": [1, 2]}})
+    second = op("state", kinds=["sessions"], knownSessions=first["sessionHashes"])
+    assert second["sessions"] == {"qa": {"session": {"versions": [1, 2]}}}
     op("removeSession", id="qa")
-    assert "qa" not in op("state")["sessions"]
+    last = op("state", kinds=["sessions"], knownSessions=second["sessionHashes"])
+    assert not last["sessions"] and "qa" not in last["sessionHashes"]
     f = next(v for v in op("loras") if v["base"] == "krea2-turbo")
     preview = op("preview", id=f["id"], character=a, prompt="still life", seed=123)
     assert len(preview["jobs"]) == 5 and {

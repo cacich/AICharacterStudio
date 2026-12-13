@@ -1,20 +1,33 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { text } from '../../i18n/sections/imageStatus'
 
 const props = defineProps<{
   src?: string
+  thumbnail?: string
+  ratio?: number
   alt: string
   placeholder?: { background: string; ratio: number }
 }>()
 const emit = defineEmits<{ loaded: [size: { width: number; height: number }]; backdrop: [] }>()
 const stage = ref<HTMLElement>()
 const natural = ref({ width: 0, height: 0 })
+const failed = ref(false)
+watch(() => props.src, () => {
+  natural.value = { width: 0, height: 0 }
+  failed.value = false
+})
+const background = computed(() => {
+  if (props.thumbnail && !natural.value.width) return 'center / contain no-repeat url(' + JSON.stringify(props.thumbnail) + ')'
+  return props.placeholder?.background
+})
 const area = ref({ width: 0, height: 0 })
 const scale = ref(1)
 const offset = ref({ x: 0, y: 0 })
 const zoomed = computed(() => scale.value > 1)
 const fitted = computed(() => {
-  const ratio = props.placeholder?.ratio || natural.value.width / natural.value.height || 1
+  const ratio = props.placeholder?.ratio || natural.value.width / natural.value.height ||
+    (props.ratio && Number.isFinite(props.ratio) && props.ratio > 0 ? props.ratio : 1)
   const width = Math.min(area.value.width, area.value.height * ratio, natural.value.width || Infinity)
   return { width, height: width / ratio }
 })
@@ -96,10 +109,11 @@ onBeforeUnmount(() => observer.disconnect())
   <div ref="stage" class="zoom-stage" @wheel.stop.prevent="wheel" @click.self="emit('backdrop')">
     <button class="zoom-surface" type="button" :aria-label="alt" :aria-pressed="zoomed"
       :class="{ zoomed, dragging }"
-      :style="{ width: fitted.width + 'px', height: fitted.height + 'px', background: placeholder?.background,
+      :style="{ width: fitted.width + 'px', height: fitted.height + 'px', background,
         transform: 'translate(' + offset.x + 'px, ' + offset.y + 'px) scale(' + scale + ')' }"
       @pointerdown="down" @pointermove="move" @pointerup="release" @lostpointercapture="release" @pointercancel="release" @click.stop="click">
-      <img v-if="src" :src="src" :alt="alt" draggable="false" @load="loaded" />
+      <img v-if="src && !failed" :key="src" :src="src" :alt="alt" draggable="false" decoding="async" fetchpriority="high" @load="loaded" @error="failed = true" />
+      <span v-if="failed" role="status">{{ text.missing }}</span>
     </button>
   </div>
 </template>
@@ -109,5 +123,6 @@ onBeforeUnmount(() => observer.disconnect())
 .zoom-stage .zoom-surface { display: block; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: zoom-in; touch-action: none; user-select: none }
 .zoom-stage .zoom-surface.zoomed { cursor: grab }
 .zoom-stage .zoom-surface.dragging { cursor: grabbing }
+.zoom-surface span { padding: 4px 8px; background: var(--card); color: var(--bad) }
 .zoom-surface img { display: block; width: 100%; height: 100%; max-width: none; max-height: none }
 </style>

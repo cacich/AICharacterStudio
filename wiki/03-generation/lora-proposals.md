@@ -28,4 +28,4 @@ keywords: [LoRA, 方案卡, 建議強度, 權重]
 
 ## 程式入口
 
-[助手回覆](../../backend/desktop_assistant.py)、[對話與配方](../../desktop/ui/src/data/generateStore.ts)、[回覆卡](../../desktop/ui/src/components/generate/GenProposal.vue)、[執行工作流](../../backend/desktop_workflow.py)。生成時的資料交接見[跨功能流程](../01-architecture/flows.md)。
+[助手回覆](../../backend/desktop_assistant.py)、[對話](../../desktop/ui/src/data/generateStore.ts)、[配方與 LoRA 對照](../../desktop/ui/src/data/generationRecipe.ts)、[回覆卡](../../desktop/ui/src/components/generate/GenProposal.vue)、[執行工作流](../../backend/desktop_workflow.py)。生成時的資料交接見[跨功能流程](../01-architecture/flows.md)。

@@ -5,6 +5,7 @@ import { isReducedMotion } from '../composables/useSettings'
 import { messages } from '../i18n'
 import { text as nav } from '../i18n/sections/nav'
 import FeatureCard from './FeatureCard.vue'
+import RailArrow from '../shared/components/RailArrow.vue'
 import BackgroundPhoto from './BackgroundPhoto.vue'
 import { album, currentImage, levels, rangePreview, useSlideTimer } from '../composables/lobbyBackground'
 
@@ -221,12 +222,8 @@ onBeforeUnmount(() => {
       />
     </div>
       <!-- 入口放不下時才出現；鍵盤用左右方向鍵 -->
-      <button v-if="!preview" v-show="canPrev && !backgroundOnly && !launchingId" class="rail-nav rail-nav--prev" type="button" data-app-tool :disabled="locked" :aria-label="nav.railPrev" :title="nav.railPrev" @click="page(-1)">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
-      </button>
-      <button v-if="!preview" v-show="canNext && !backgroundOnly && !launchingId" class="rail-nav rail-nav--next" type="button" data-app-tool :disabled="locked" :aria-label="nav.railNext" :title="nav.railNext" @click="page(1)">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
-      </button>
+      <RailArrow v-if="!preview" v-show="canPrev && !backgroundOnly && !launchingId" direction="prev" data-app-tool :disabled="locked" :label="nav.railPrev" @click="page(-1)" />
+      <RailArrow v-if="!preview" v-show="canNext && !backgroundOnly && !launchingId" direction="next" data-app-tool :disabled="locked" :label="nav.railNext" @click="page(1)" />
     </div>
 
   </main>
@@ -368,49 +365,6 @@ onBeforeUnmount(() => {
 .rail.has-launch .card:not(.is-launching) {
   opacity: 0.22;
   pointer-events: none;
-}
-
-/* 兩端的箭頭：入口放不下時出現。只有符號，沒有外框與底色 */
-.rail-nav {
-  position: absolute;
-  top: calc(50% - 9px);
-  z-index: 3;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 72px;
-  color: var(--text);
-  translate: 0 -50%;
-  transition:
-    color 0.2s,
-    translate 0.2s var(--ease-out);
-}
-
-.rail-nav svg {
-  width: 26px;
-  height: 26px;
-  /* 符號壓在卡片或背景圖上都看得清楚 */
-  filter: drop-shadow(0 0 3px var(--bg)) drop-shadow(0 0 1px var(--bg));
-}
-
-.rail-nav--prev {
-  left: calc(var(--gutter) * 0.3);
-}
-
-.rail-nav--next {
-  right: calc(var(--gutter) * 0.3);
-}
-
-.rail-nav:hover:not(:disabled) {
-  color: var(--accent);
-}
-
-.rail-nav--prev:hover:not(:disabled) {
-  translate: -3px -50%;
-}
-
-.rail-nav--next:hover:not(:disabled) {
-  translate: 3px -50%;
 }
 
 /* 窄視窗：斜邊留白收小一點；卡片維持一般的寬度，放不下就橫向捲動（不放大成佔滿畫面的一張） */

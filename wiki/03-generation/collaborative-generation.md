@@ -58,7 +58,7 @@ keywords: [AI協作, 方案卡, 批量生成, 成品檢視, 交給AI]
 - [生成對話](../../desktop/ui/src/data/generateStore.ts)建立方案快照，把正負提示詞、參數、角色、圖片槽與匯入工作流版本固定在方案中。[方案卡](../../desktop/ui/src/components/generate/GenProposal.vue)及[輪次卡](../../desktop/ui/src/components/generate/GenRound.vue)提供生成與檢視入口。
 - [命令判讀](../../desktop/ui/src/data/chatGeneration.ts)比對完整的生成指令。一般訊息走助手；助手回傳的文字與查詢不會建立 GPU 任務。[後端助手](../../backend/desktop_assistant.py)依需求摘要及回合主題選取先前對話、方案、圖片和目錄。CLI 每次獨立啟動。
 - [唯讀查詢](../../backend/assistant_evidence.py)讀取 `records` 中指定工作流、任務及圖片、`desktop_art` 參考索引、`external_artworks/` 原圖和 `workspace/jobs/<jobId>/recipe.json`。查指定匯入工作流時可比對 ComfyUI 的 `/object_info`。是否實際用了預定輸入，以任務檔為準。
-- [排程](../../backend/desktop_api.py)沿用 `queueRound`。對話保存待提交的內容及識別碼；同一識別碼重送會取回原任務 ID。[目錄同步](../../desktop/ui/src/data/catalog.ts)用 `records(kind=job)` 的結果更新對話。方案與結果也可供[任務監控](../06-operations/jobs.md)及[圖片生成](generation.md)查看。
+- [排程](../../backend/desktop_api.py)沿用 `queueRound`。對話保存待提交的內容及識別碼；[恢復送出](../../desktop/ui/src/data/generationQueue.ts)沿用同一識別碼，只取回仍保留的任務 ID。回執已清空時不重排或建立空輪次。[目錄同步](../../desktop/ui/src/data/catalog.ts)用 `records(kind=job)` 的結果更新對話。方案與結果也可供[任務監控](../06-operations/jobs.md)及[圖片生成](generation.md)查看。
 
 ## 目前限制
 
@@ -67,3 +67,7 @@ keywords: [AI協作, 方案卡, 批量生成, 成品檢視, 交給AI]
 - 節點分析追蹤 `LoadImage` 與可辨識的採樣節點到 `SaveImage` 的路徑。自訂節點內部的行為無法從這份圖推定。模型檔名的目錄比對不涵蓋 worker 的別名解析與最終執行驗證。
 
 既有對話的成品狀態隨圖片與任務紀錄更新。其他分頁新增、修改或刪除對話後，清單會跟進；同一欄位的對話編輯衝突會保存副本。同一輪自動檢視先向後端取得執行權。
+
+[對話同步](../../desktop/ui/src/data/sessionSync.ts)按 ID 監看變更，每次只序列化有變動的文件，排除可由任務及圖片重建的進度與狀態。跨頁同步以摘要比對並只傳回改變的對話。從生成結果標記保留時，同樣核對圖片角色及挑片版本。
+
+刪掉同批的一張成品仍能顯示其餘作品。全部成品永久刪除後，對應的已完成任務、結果格與空輪次一併移除。對話文字、方案及其他作品保留，已刪圖片的附件與圖片槽會解除。[刪除流程](../01-architecture/flows.md)

@@ -151,9 +151,49 @@ def check(root, url):
             browser_check(db, url, owner)
         if os.environ.get("STUDIO_TEST_GPU") == "1":
             gpu_check(root, url, owner, http)
+        if os.environ.get("STUDIO_TEST_HISTORY") == "1":
+            history_check(db, url, owner, http)
     finally:
         db.close()
         http.close()
+
+
+def history_check(db, url, owner, http):
+    """Compare the same 5,000 finished jobs and all images, including JSON decoding."""
+    job = dict(task="generate", prompt="fixture garden " * 170, negative="haze " * 80,
+               seed=42, loras=[dict(name="weight", strength=1.0)], workflowId="fixture",
+               completedNodes=[str(i) for i in range(20)], log="fixture.log")
+    with db:
+        db.executemany(
+            "insert into records values(?,?,?,?,?,?)",
+            ((f"history{i}", "job", owner, json.dumps(dict(job, result=[f"img{i+1}"])), i, "done")
+             for i in range(5000)),
+        )
+        db.execute("update records set data=json_set(data,'$.parameters',json('{}'),"
+                   "'$.job','history'||(cast(substr(id,4) as integer)-1)) where kind='image'")
+    timings = {False: [], True: []}
+    sizes = {}
+    for sample in range(6):
+        brief = bool(sample % 2)
+        params = {"sync": "1", "scope": "all"}
+        if brief:
+            params["jobs"] = "summary"
+        t0 = perf_counter()
+        res = http.get(url + "/api/records", params=params, timeout=30)
+        res.raise_for_status()
+        records = res.json()["records"]
+        timings[brief].append((perf_counter() - t0) * 1000)
+        sizes[brief] = len(res.content)
+        jobs = [r["data"] for r in records if r["id"].startswith("history")]
+        assert len(jobs) == 5000 and all(bool(j.get("_catalogSummary")) == brief for j in jobs)
+        assert all(j["result"] and j["workflowId"] == "fixture" and j["loras"] for j in jobs)
+        assert all(("prompt" not in j if brief else j["prompt"] == job["prompt"]) for j in jobs)
+    assert sizes[True] < sizes[False] * 0.55
+    detail = http.get(url + "/api/records", params={"scope": "job", "id": "history1"}, timeout=10)
+    detail.raise_for_status()
+    assert detail.json()[0]["data"]["prompt"] == job["prompt"]
+    print(f"5,000 jobs + catalog, median full {sizes[False]:,} bytes / {median(timings[False]):.1f} ms, "
+          f"summary {sizes[True]:,} bytes / {median(timings[True]):.1f} ms")
 
 
 def gpu_check(root, url, owner, http):

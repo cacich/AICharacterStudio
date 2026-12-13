@@ -16,19 +16,13 @@ keywords: [已知問題, 待確認, 限制, 量測]
 
 關閉桌面版會停止本機服務；有任務在排隊或執行時，外殼會隱藏視窗、每 3 秒查一次 `active`，任務全部完成才停止。沒有任務時的關閉已實測，有任務時的等待、從系統匣叫回取消關閉，以及等待中又有瀏覽器排入新任務的情況還沒實際操作過。需要排一個任務後關閉視窗，確認系統匣圖示、任務完成後服務停止與程式結束都正常。[桌面設定、導覽與圖片檢視](../02-interfaces/settings.md)
 
-## Krea 2 的 NAG 負向提示詞尚未實測的組合
-
-NAG 已在內建 Krea 2 Turbo（fp8、無 LoRA、單階段）實際出圖確認有效；匯入的自訂工作流（帶畫風 LoRA 的單階段、`KSamplerAdvanced` 兩段採樣加放大）執行時插入 NAG 也已實際出圖成功，每張多花約 80% 時間。以下組合只驗證了節點圖的接法，還沒實際出圖：已下載的 Krea 2 家族檔案（本機有 nvfp4 版本）、內建配方疊上 K2 LoRA、內建配方開啟第二階段精修。需要各跑一組同種子的有無負向對照，確認負向有作用、畫風沒有被 LoRA 疊加影響，並記下耗時。
-
-NAG 強度 4 是套件預設，是否調整仍待更多樣本：用既有作品的長負向字串（文字、浮水印、多餘肢體等）重跑同種子對照時，原圖本來就沒有那些問題，看不出抑制效果，反而構圖與細節改變，偶有新的小瑕疵（多出的飄浮物、緞帶末端變尖）。需要挑原圖確實出現負向內容的案例，比較強度 2、4、6 的效果。[Krea 2 的負向提示詞](../03-generation/generation.md)
-
 ## 交給 Gemini 的剪貼簿在 Windows 版是否可寫入
 
 「交給 Gemini」用瀏覽器剪貼簿 API 複製 PNG 與提示詞。在開發用的預覽瀏覽器裡寫入被拒，已改為下載圖片、選取提示詞的退路；Windows 版的 WebView2 是否允許直接寫入，需要在 app 內實際按一次「複製」並貼到 Gemini 確認。若不允許，可考慮由桌面外殼提供原生剪貼簿。[交給 Gemini 精修](../03-generation/gemini-handoff.md)
 
-## 生成成品沒有縮圖
+## 既有資料中的失效立繪
 
-上傳的角色圖與參考作品會建立最大 400 × 400 的縮圖，生成任務的成品目前沒有。工作流卡片、詳情主視覺與作品牆都直接載入原圖，4K PNG 第一次顯示約需 70 毫秒解碼。工作流詳情已改為點開前先解碼，以避免轉場掉格；作品很多時，作品牆仍會一次解碼多張原圖。需要決定是否在生成完成時建立較大尺寸的預覽圖，以及刪除、搬移時一併清理。[工作流管理](../03-generation/workflows.md) · [資料表與儲存](../01-architecture/storage.md)
+舊資料已失去指定的圖片紀錄時，無法從現況判斷當時是刪除、搬移或匯入遺漏。要追查來源需異動前後的目錄及操作紀錄。現行介面會提示並提供重新指定，讀取時保留原設定。現在刪除或移動指定圖會一併清除立繪與取景。[角色管理](../04-assets-and-refs/characters.md)
 
 ## LoRA Manager 節點的移除結果
 
@@ -72,6 +66,6 @@ NAG 強度 4 是套件預設，是否調整仍待更多樣本：用既有作品�
 
 **仍寫死在元件裡的介面文字**：`GenComposer`、`MaskEditor`、`GeminiHandoff`、`ImageAnnotationEditor`、動作／服飾一覽，以及圖片生成的方案卡、輪次、對話串、手動配方、配方側欄、改編工具、選圖器、燈箱、助手設定與資料層的錯誤訊息都已搬進 i18n。下列元件仍有寫死的中文，切換語言時不會跟著換：`OutputViewer.vue`（符合視窗、原始大小、放大、上一張、下一張、標記、交給 Gemini）、`AnnotationColorPicker.vue`、`JobRow.vue`、`LoraDetail.vue`、`SnapshotRecovery.vue`、`OutputsView.vue`、`WflDetail.vue`；`ImageContextMenu.vue` 與 `SettingsPanel.vue` 各自帶一份四語對照表。需要決定是否全部搬進 `i18n/sections`。刻意維持中文的有：`GeminiHandoff` 送給 Gemini 的提示詞範本、送給助手的圖片標籤，以及 `GenThread.vue` 辨識「批量」「再試一次」的多語比對字樣。[介面用語](../02-interfaces/glossary.md)
 
-**跨頁同步測試在短檔名的暫存路徑下會失敗**：[test-catalog-sync.py](../../scripts/test-catalog-sync.py) 一開始比對 `studio.WORK.parent == root`；`TEMP` 是 8.3 短檔名路徑（例如 `C:\Users\ABCDEF~1\...`）時，後端解析成長路徑，兩者不相等而中止。把 `TEMP`、`TMP` 設成長路徑後測試可完整通過。需要決定是否在測試裡先把暫存路徑解析成長路徑。[建置與驗證腳本](operations.md)
+**不同裝置與模型的延遲**　合成圖庫可重現大量繪製與操作負載，無法代表每台電腦的磁碟與圖片解碼速度。要判斷特定模型首次載入的瓶頸，需記錄模型、解析度、服務是否已啟動、快取狀態、實際視窗與 GPU 負載，並分開量測首次和連續生成。[效能驗證](desktop-performance.md)
 
 工作流與快照的清理條件、參考索引更新及助手提案確認，分別見[工作流](../03-generation/workflows.md)、[資料集快照](../05-training/datasets.md)、[參考資源](../04-assets-and-refs/references.md)與[AI 協作助手](../03-generation/assistants.md)。

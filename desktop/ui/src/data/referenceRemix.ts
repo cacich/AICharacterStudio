@@ -11,10 +11,14 @@ export const endReference = '[/Studio Reference]'
 export function outputDraft(id: string): GenerateDraft | undefined {
   const image = row(id)?.data
   const p = image?.parameters ?? (image?.job && row(image.job)?.data)
-  if (!p || !['anima', 'moss-heal', 'krea2-turbo', 'checkpoint'].includes(p.baseModel)) return
+  return recipeDraft(p, image?.name, id)
+}
+
+export function recipeDraft(p: Record<string, any> | undefined, source: string, outputId?: string): GenerateDraft | undefined {
+  if (!p || p._catalogSummary || !['anima', 'moss-heal', 'krea2-turbo', 'checkpoint'].includes(p.baseModel)) return
   return {
-    outputId: id, source: image!.name, model: p.baseModel, baseModel: p.baseModel, checkpoint: p.checkpoint, clipSkip: p.clipSkip,
-    workflow: p.workflowLabel ?? '', workflowId: p.workflowId || null, refinement: p.refinement, negativeStrength: p.negativeStrength,
+    outputId, source, model: p.baseModel, baseModel: p.baseModel, checkpoint: p.checkpoint, clipSkip: p.clipSkip,
+    workflow: p.workflowLabel ?? '', workflowId: p.workflowId || null, refinement: p.refinement,
     loras: (p.loras ?? []).map((l: { name: string; strength?: number; clipStrength?: number; enabled?: boolean; extendWorkflow?: boolean }) =>
       ({ name: l.name, weight: l.strength ?? 1, clip: l.clipStrength ?? 1, enabled: l.enabled, extendWorkflow: l.extendWorkflow })),
     sampler: p.sampler, scheduler: p.scheduler || 'simple', steps: p.steps, cfg: p.cfg,

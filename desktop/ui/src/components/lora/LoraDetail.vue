@@ -4,7 +4,7 @@ import { loraStem } from '../../data/loraNames'
 import { splitTags } from '../../data/tags'
 
 import {live} from '../../data/workstation'
-import {metadata,rows,desk,row} from '../../data/production'
+import {metadata,rows,desk,row,smallUrl} from '../../data/production'
 import { computed, reactive, ref, watch } from 'vue'
 import { LORA_BASES, LORA_TYPES, useLorasStore, type Lora, type LoraSample, type LoraType } from '../../data/lorasStore'
 import { text as coverText } from '../../i18n/sections/loraCover'
@@ -576,7 +576,7 @@ function day(ms: number) {
               <figure v-for="(s,index) in lora.preview.strengths" :key="s" :class="{ 'is-rec': s === recommended }">
                 <button type="button" :aria-label="lora.name + ' · ' + s" :disabled="!previewImage(index)" :data-image-zoom="previewImage(index) ? '' : undefined" class="ld__shot">
                   <!-- 示意：強度越高，疊上去的畫面越明顯 -->
-                  <img v-if="live && previewImage(index)" :src="previewImage(index)" style="width:100%;height:100%;object-fit:contain" /><span v-else-if="live">{{ row((lora.preview as any).jobs?.[index])?.status }}</span>
+                  <img v-if="live && previewImage(index)" :src="smallUrl(previewImage(index))" loading="lazy" decoding="async" alt="" style="width:100%;height:100%;object-fit:contain" /><span v-else-if="live">{{ row((lora.preview as any).jobs?.[index])?.status }}</span>
                   <i v-if="!live" :style="{ background: artwork((lora.hue + 150) % 360, lora.preview.seed % 997) }" />
                   <i v-if="!live" :style="{ background: artwork(lora.hue, lora.seed), opacity: Math.min(1, s / 1.1) }" />
                 </button>

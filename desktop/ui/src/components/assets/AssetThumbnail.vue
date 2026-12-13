@@ -4,7 +4,7 @@ import type { OutputImage } from '../../data/assetsStore'
 import { photo } from '../../data/production'
 import { artwork } from '../refs/art'
 
-const props = defineProps<{ image: Pick<OutputImage, 'art' | 'hue' | 'thumbnailUrl'> }>()
+const props = defineProps<{ image: Pick<OutputImage, 'art' | 'hue' | 'thumbnailUrl'>; preload?: boolean }>()
 const failed = ref<string>()
 const src = computed(() => {
   const thumbnail = props.image.thumbnailUrl
@@ -13,6 +13,6 @@ const src = computed(() => {
 </script>
 
 <template>
-  <img v-if="src" :src="src" loading="lazy" decoding="async" alt="" draggable="false" @error="failed = image.thumbnailUrl" />
+  <img v-if="src" :src="src" :loading="preload && src === image.thumbnailUrl ? 'eager' : 'lazy'" decoding="async" alt="" draggable="false" @error="failed = image.thumbnailUrl" />
   <i v-else :style="{ background: artwork(image.hue, image.art, 'cover') }" />
 </template>

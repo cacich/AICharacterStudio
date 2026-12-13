@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { travel } from '../../composables/subRoute'
-import {live} from '../../data/workstation'
+import { live, read, type RecordRow } from '../../data/workstation'
+import { recipeDraft } from '../../data/referenceRemix'
+import { text as statusText } from '../../i18n/sections/imageStatus'
 import OutputViewer, { type ViewerImage } from '../OutputViewer.vue'
 import {fail, imageUrl, row} from '../../data/production'
 import { computed, nextTick, ref, watch } from 'vue'
@@ -23,6 +25,28 @@ const emit = defineEmits<{
 
 const m = messages
 const viewing = ref('')
+const detail = ref<RecordRow['data']>()
+const retry = ref(0)
+const failed = ref(false)
+const record = computed(() => row(props.job.id))
+const parameters = computed(() => record.value?.data._catalogSummary ? detail.value : record.value?.data)
+const waiting = computed(() => !!record.value?.data._catalogSummary && !detail.value)
+watch([() => props.open, record, retry], async ([open, current], _, cleanup) => {
+  detail.value = undefined
+  failed.value = false
+  if (!live || !open || !current?.data._catalogSummary) return
+  const controller = new AbortController()
+  cleanup(() => controller.abort())
+  try {
+    const rows = await read<RecordRow[]>('/api/records?scope=job&id=' + encodeURIComponent(current.id), { signal: controller.signal })
+    if (controller.signal.aborted) return
+    const full = rows.find(r => r.kind === 'job' && r.id === current.id && r.character === current.character)
+    if (!full || full.data._catalogSummary) throw Error(statusText.value.detailError)
+    detail.value = full.data
+  } catch {
+    if (!controller.signal.aborted) failed.value = true
+  }
+}, { immediate: true })
 const outputs = computed<ViewerImage[]>(() => {
   const result = row(props.job.id)?.data.result
   if (props.job.type !== 'generate' || !Array.isArray(result)) return []
@@ -62,6 +86,7 @@ watch(logOpen, async (open) => {
 
 /** 示意的日誌內容；串接後改成向後端取這個任務的實際輸出 */
 const realLog=ref('')
+watch(() => props.open, open => { if (!open) logOpen.value = false })
 watch([logOpen,()=>props.job.id], ([open,id],_,cleanup)=>{
   if (!live || !open) return
   const controller = new AbortController()
@@ -142,8 +167,10 @@ async function copyLog() {
 function reuse() {
   const job = props.job
   const [sampler, scheduler = 'simple'] = job.sampler.split(' / ')
-  handoff.generate = {
-    source: `${job.character} · ${timestamp(job.createdAt)}`,
+  if (waiting.value) return
+  const source = `${job.character} · ${timestamp(job.createdAt)}`
+  handoff.generate = recipeDraft(parameters.value, source) ?? {
+    source,
     model: job.model,
     workflow: job.workflow,
     loras: job.loras.map((l) => ({ name: l.name, weight: l.weight, clip: l.weight })),
@@ -156,7 +183,7 @@ function reuse() {
     width: job.width,
     height: job.height,
     positive: job.prompt,
-    negative:live?row(job.id)?.data.negative||'':'',
+    negative: parameters.value?.negative || '',
   }
   travel(['generate'], m.value.features.jobs.title)
 }
@@ -268,11 +295,15 @@ function onKey(e: KeyboardEvent) {
         </button>
       </div>
 
-      <p v-if="job.prompt" class="jrow__prompt"><b>{{ m.jobs.prompt }}</b>{{ job.prompt }}</p>
+      <p v-if="waiting" class="jrow__prompt" role="status">
+        {{ failed ? statusText.detailError : statusText.detail }}
+        <button v-if="failed" type="button" class="btn" @click="retry++"><span>{{ statusText.retry }}</span></button>
+      </p>
+      <p v-else-if="parameters?.prompt || job.prompt" class="jrow__prompt"><b>{{ m.jobs.prompt }}</b>{{ parameters?.prompt || job.prompt }}</p>
 
       <div class="jrow__actions">
         <button class="btn btn--solid" type="button" @click="emit('rerun')"><span>{{ m.jobs.rerun }}</span></button>
-        <button v-if="job.type === 'generate'" class="btn" type="button" @click="reuse"><span>{{ m.jobs.reuse }}</span></button>
+        <button v-if="job.type === 'generate'" class="btn" type="button" :disabled="waiting" @click="reuse"><span>{{ m.jobs.reuse }}</span></button>
         <button class="btn" type="button" :class="{ 'btn--solid': logOpen }" :aria-expanded="logOpen" @click="logOpen = !logOpen">
           <span>{{ m.jobs.log }}</span>
         </button>
@@ -375,6 +406,7 @@ function onKey(e: KeyboardEvent) {
 
 .jrow__main {
   display: grid;
+  height: calc(var(--history-row, 64px) - 1px);
   grid-template-columns: 38px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;

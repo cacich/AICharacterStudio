@@ -177,6 +177,11 @@ def check_material_fade(browser):
             expect(frost).to_be_checked(checked=frosted)
             page.get_by_role("button", name="完成", exact=True).click()
             page.mouse.move(0, 0)
+            # The settings drawer and the grey filter on its parent have their own exit
+            # transitions. Sampling through either one measures the overlay, not the card.
+            expect(form).to_be_hidden()
+            lobby.evaluate("el => Promise.allSettled(el.closest('.shell').getAnimations().map(a => a.finished))")
+            expect(lobby).to_have_css("--wallpaper-tint", "rgb(40 84 219)")
             card = lobby.locator(".card").first
             expect(card).to_have_css("backdrop-filter", "blur(14px)" if frosted else "none")
             card.evaluate("e => Promise.all(e.getAnimations().map(a => a.finished))")

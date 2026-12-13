@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { Job, JobStatus, JobType } from '../../data/jobsStore'
 import { messages } from '../../i18n'
 import FilterMenu from '../../shared/components/FilterMenu.vue'
@@ -39,39 +39,28 @@ const pick: Record<FilterKey, (job: Job) => string[]> = {
 }
 const KEYS = Object.keys(pick) as FilterKey[]
 
-/** 任務是否通過篩選；skip 可略過其中一個面向 */
-function passes(job: Job, skip?: FilterKey) {
-  return KEYS.every((key) => {
-    const chosen: string[] = filters[key]
-    return key === skip || !chosen.length || pick[key](job).some((v) => chosen.includes(v))
-  })
-}
-
-const filtered = computed(() => props.history.filter((job) => passes(job)))
-
-/**
- * 某個面向各選項的數量：套用「其他」面向的條件後再統計，
- * 所以先選了角色，模型選單上的數字就是該角色用過各模型的任務數。
- */
-function facet(key: FilterKey) {
-  const tally = new Map<string, number>()
+/** 每筆任務只讀一次篩選欄位。各面向統計時仍忽略自己的勾選條件。 */
+const matches = computed(() => {
+  const result: Job[] = []
+  const tally = Object.fromEntries(KEYS.map(k => [k, new Map<string, number>()])) as Record<FilterKey, Map<string, number>>
+  const chosen = Object.fromEntries(KEYS.map(k => [k, new Set<string>(filters[k])])) as Record<FilterKey, Set<string>>
   for (const job of props.history) {
-    if (!passes(job, key)) continue
-    for (const v of pick[key](job)) tally.set(v, (tally.get(v) ?? 0) + 1)
+    const values = KEYS.map(k => pick[k](job))
+    const missed = KEYS.filter((k, i) => chosen[k].size && !values[i].some(v => chosen[k].has(v)))
+    if (!missed.length) result.push(job)
+    KEYS.forEach((k, i) => {
+      const count = !missed.length || (missed.length === 1 && missed[0] === k) ? 1 : 0
+      for (const value of values[i]) tally[k].set(value, (tally[k].get(value) ?? 0) + count)
+    })
   }
-  return tally
-}
-
-const counts = computed(() => ({ status: facet('status'), type: facet('type') }))
-
+  return { result, tally }
+})
+const filtered = computed(() => matches.value.result)
+const counts = computed(() => matches.value.tally)
 const options = computed(() => {
   const out = {} as Record<DeepKey, { value: string; count: number }[]>
   for (const key of DEEP) {
-    const tally = facet(key)
-    // 全部出現過的值都列出來；目前條件下沒有的顯示 0
-    const all = new Set(props.history.flatMap((job) => pick[key](job)))
-    out[key] = [...all]
-      .map((value) => ({ value, count: tally.get(value) ?? 0 }))
+    out[key] = [...counts.value[key]].map(([value, count]) => ({ value, count }))
       .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value))
   }
   return out
@@ -102,6 +91,48 @@ function warnMissing() {
 onBeforeUnmount(() => window.clearTimeout(warningTimer))
 
 const expanded = ref<string | null>(null)
+
+// 收合的列等高。展開的那一列保留在 DOM，日誌和詳情載入後只調整其後的座標。
+const ROW = 64
+const list = ref<HTMLElement>()
+const top = ref(0)
+const height = ref(0)
+const extra = ref(0)
+const opened = computed(() => expanded.value ? filtered.value.findIndex(job => job.id === expanded.value) : -1)
+const content = computed(() => ({ height: (filtered.value.length * ROW + extra.value) + 'px', '--history-row': ROW + 'px' }))
+function indexAt(y: number) {
+  if (opened.value >= 0 && y > opened.value * ROW) y = Math.max(opened.value * ROW, y - extra.value)
+  return Math.floor(y / ROW)
+}
+const visible = computed(() => {
+  const rows = filtered.value
+  const start = Math.max(0, indexAt(top.value) - 6)
+  const end = Math.min(rows.length, indexAt(top.value + height.value) + 7)
+  const indices: number[] = []
+  if (opened.value >= 0 && opened.value < start) indices.push(opened.value)
+  for (let i = start; i < end; i++) indices.push(i)
+  if (opened.value >= end) indices.push(opened.value)
+  return indices.map(i => ({
+    job: rows[i], y: i * ROW + (opened.value >= 0 && i > opened.value ? extra.value : 0),
+  }))
+})
+function scroll() { top.value = list.value?.scrollTop ?? 0 }
+watch(filters, () => {
+  if (list.value) list.value.scrollTop = 0
+  scroll()
+})
+const resize = new ResizeObserver(() => { height.value = list.value?.clientHeight ?? 0 })
+onMounted(() => { if (list.value) resize.observe(list.value) })
+onBeforeUnmount(() => resize.disconnect())
+watch([opened, expanded], (_, __, cleanup) => {
+  const article = list.value?.querySelector<HTMLElement>('.jrow.is-open')
+  if (!article) { extra.value = 0; return }
+  const measure = () => { extra.value = Math.max(0, article.offsetHeight - ROW) }
+  const observer = new ResizeObserver(measure)
+  observer.observe(article)
+  measure()
+  cleanup(() => observer.disconnect())
+}, { flush: 'post' })
 
 /** Esc：先收起展開的那一筆。有東西可收時回傳 true */
 function dismiss() {
@@ -188,10 +219,12 @@ defineExpose({ dismiss })
       </div>
     </div>
 
-    <div class="hist__list">
+    <div ref="list" class="hist__list" @scroll.passive="scroll">
+      <div v-if="filtered.length" class="hist__rows" :style="content">
       <JobRow
-        v-for="job in filtered"
+        v-for="{ job, y } in visible"
         :key="job.id"
+        :style="{ top: y + 'px' }"
         :job="job"
         :open="expanded === job.id"
         @missing-image="warnMissing"
@@ -199,6 +232,7 @@ defineExpose({ dismiss })
         @rerun="emit('rerun', job)"
         @filter="(key, value) => toggleIn(filters[key], value)"
       />
+      </div>
       <!-- 一筆紀錄都沒有；有紀錄但都被篩掉：清除篩選 -->
       <EmptyState v-if="!history.length" compact :title="et.history.title" />
       <EmptyState v-else-if="!filtered.length" compact :title="m.jobs.empty">
@@ -343,7 +377,10 @@ defineExpose({ dismiss })
   border-color: var(--accent);
 }
 
+.hist__rows { position: relative }
+.hist__rows > .jrow { position: absolute; left: 0; right: 0 }
 .hist__list {
+  overflow-anchor: none;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

@@ -21,7 +21,7 @@ keywords: [首頁, 功能大廳, 導覽, 功能卡]
 
 ## 資料與其他功能的關聯
 
-`features.ts` 決定七個入口與順序，語系檔提供名稱。正式介面啟動時，`catalog.ts` 以 `GET /api/records?scope=all` 取得 `records`，另以 `POST /api/desktop` 的 `loras`、`references`、`flowList` 載入已安裝權重、外部作品和工作流，據此更新各張卡片的數量。大廳本身沒有獨立資料表或寫入 API。
+`features.ts` 決定七個入口與順序，語系檔提供名稱。正式介面啟動時，`catalog.ts` 以 `GET /api/records?scope=all&sync=1` 取得 `records` 與同步游標，另以 `POST /api/desktop` 的 `loras`、`references`、`flowList` 載入已安裝權重、外部作品和工作流，據此更新各張卡片的數量。大廳本身沒有獨立資料表或寫入 API。
 
 ## 限制與已知問題
 
@@ -29,4 +29,4 @@ keywords: [首頁, 功能大廳, 導覽, 功能卡]
 
 ## 程式入口
 
-[App.vue](../../desktop/ui/src/App.vue)、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)、[LobbyView.vue](../../desktop/ui/src/components/LobbyView.vue)、[FeatureCard.vue](../../desktop/ui/src/components/FeatureCard.vue)、[features.ts](../../desktop/ui/src/data/features.ts)、[workstation.ts](../../desktop/ui/src/data/workstation.ts)、[subRoute.ts](../../desktop/ui/src/composables/subRoute.ts)。
+[App.vue](../../desktop/ui/src/App.vue)、[SubPage.vue](../../desktop/ui/src/components/SubPage.vue)、[LobbyView.vue](../../desktop/ui/src/components/LobbyView.vue)、[RailArrow.vue](../../desktop/ui/src/shared/components/RailArrow.vue)（與角色陣容共用箭頭，入口列維持首尾邊界）、[FeatureCard.vue](../../desktop/ui/src/components/FeatureCard.vue)、[features.ts](../../desktop/ui/src/data/features.ts)、[workstation.ts](../../desktop/ui/src/data/workstation.ts)、[subRoute.ts](../../desktop/ui/src/composables/subRoute.ts)。

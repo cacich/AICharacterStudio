@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import '../../shared/controls.css'
 import '../../shared/assetTiles.css'
+import { useGridWindow } from '../../shared/useGridWindow'
 import { splitTags } from '../../data/tags'
 
 import AssetDetailsPanel from "./AssetDetailsPanel.vue"
@@ -20,7 +21,8 @@ import {
   type TrainAsset,
 } from '../../data/assetsStore'
 import { messages } from '../../i18n'
-import { artwork, mockPicture } from '../refs/art'
+import AssetPreview from './AssetPreview.vue'
+import { mockPicture } from '../refs/art'
 import OutputViewer, { type ViewerImage } from '../OutputViewer.vue'
 import AssetConfirm from './AssetConfirm.vue'
 import AssetThumbnail from './AssetThumbnail.vue'
@@ -167,6 +169,10 @@ async function editCaption(id: string) {
   captionField.value?.focus()
 }
 const focusId = ref<string | null>(null)
+const { scroller, grid, visible, space, reset, windowed } = useGridWindow(filtered,
+  () => focusId.value ? filtered.value.findIndex(asset => asset.id === focusId.value) : -1)
+watch(filters, reset)
+watch(currentKey, reset)
 
 // 從我的產出跳過來：選中剛加入的那一張。實際模式要等目錄同步到這張圖，所以先記著，圖出現了才選
 const pendingFocus = ref<string | null>(null)
@@ -180,7 +186,6 @@ watch([pendingFocus, () => mine.value.length], () => {
   if (!id || !mine.value.some((asset) => asset.id === id)) return
   pendingFocus.value = null
   focusId.value = id
-  void nextTick(() => document.querySelector('.ta .otile.is-selected')?.scrollIntoView({ block: 'nearest' }))
 }, { immediate: true })
 const focus = computed(() => state.assets.find((asset) => asset.id === focusId.value) ?? null)
 /** 第一下選取並打開右側審核欄，再點同一張或點審核欄的圖才放大檢視 */
@@ -278,9 +283,10 @@ const checkedAdoptable = computed(() => checkedAssets.value.filter((a) => !a.cap
 
 /* ---------- 多選與批次操作 ---------- */
 const checked = ref<string[]>([])
-const checkedAssets = computed(() => state.assets.filter((asset) => checked.value.includes(asset.id)))
+const checkedSet = computed(() => new Set(checked.value))
+const checkedAssets = computed(() => state.assets.filter(asset => checkedSet.value.has(asset.id)))
 /** 目前篩選出來的圖都勾了：全選按鈕顯示為填滿，再按一次就清除 */
-const allChecked = computed(() => filtered.value.length > 0 && filtered.value.every((a) => checked.value.includes(a.id)))
+const allChecked = computed(() => filtered.value.length > 0 && filtered.value.every(a => checkedSet.value.has(a.id)))
 function toggleAll() {
   checked.value = allChecked.value ? [] : [...new Set([...checked.value, ...filtered.value.map((a) => a.id)])]
 }
@@ -289,7 +295,10 @@ function toggleAll() {
 const moving = ref<string[]>([])
 /** 生成產出屬於生成任務，要先加入素材才能移動 */
 const isGenerated = (asset: TrainAsset) => live && !!row(asset.id)?.data.job
-const movingAssets = computed(() => state.assets.filter((a) => moving.value.includes(a.id) && !isGenerated(a)))
+const movingAssets = computed(() => {
+  const ids = new Set(moving.value)
+  return state.assets.filter(a => ids.has(a.id) && !isGenerated(a))
+})
 const movingSkipped = computed(() => moving.value.length - movingAssets.value.length)
 async function confirmMove(target: string, source: AssetSource | undefined) {
   const ids = movingAssets.value.map((a) => a.id)
@@ -313,7 +322,10 @@ function bulkStatus(status: AssetStatus) {
 
 /* ---------- 刪除 ---------- */
 const deleting = ref<string[]>([])
-const deletingAssets = computed(() => state.assets.filter((asset) => deleting.value.includes(asset.id)))
+const deletingAssets = computed(() => {
+  const ids = new Set(deleting.value)
+  return state.assets.filter(asset => ids.has(asset.id))
+})
 
 function confirmDelete() {
   const ids = deleting.value
@@ -479,16 +491,16 @@ defineExpose({ dismiss })
         </div>
       </div>
 
-      <div class="ao__scroll" @scroll.passive="captionTip = null">
-        <div class="ao__tiles">
+      <div ref="scroller" class="ao__scroll" @scroll.passive="captionTip = null">
+        <div ref="grid" class="ao__tiles" :style="space">
           <div
-            v-for="asset in filtered"
+            v-for="asset in visible"
             :key="asset.id"
             class="otile ttile"
-            :class="[`is-${asset.status}`, { 'is-selected': asset.id === focusId, 'is-checked': checked.includes(asset.id) }]"
+            :class="[`is-${asset.status}`, { 'is-selected': asset.id === focusId, 'is-checked': checkedSet.has(asset.id) }]"
           >
             <button class="otile__open" type="button" :aria-label="asset.file" :aria-pressed="asset.id === focusId" @click="pick(asset)">
-              <AssetThumbnail :image="asset" :data-asset-id="asset.id" />
+              <AssetThumbnail :image="asset" :preload="windowed" :data-asset-id="asset.id" />
             </button>
             <span class="ttile__source" :class="`is-${asset.source}`">{{ m.assets.sources[asset.source] }}</span>
             <span class="ttile__status"><i />{{ m.assets.statuses[asset.status] }}</span>
@@ -545,7 +557,7 @@ defineExpose({ dismiss })
       </header>
       <div class="ao__panelbody">
         <button type="button" :aria-label="m.refs.actions.zoom" :title="m.refs.actions.zoom" class="ao__shot" :style="{ '--ar': focus.width / focus.height }" @click="viewing = true">
-          <i :style="{ background: artwork(focus.hue, focus.art) }" />
+          <AssetPreview :image="focus" :covered="viewing" />
         </button>
 
         <p class="ta__meta">

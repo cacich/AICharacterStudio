@@ -67,6 +67,8 @@ export interface WfShot {
 
 /** library 以外、管理介面自己需要的資料 */
 export interface WfExtra {
+  /** 已存版本須略過停用節點時，匯出此副本，原檔留給歷史任務核對 */
+  exportJson?: string
   /** 所屬的工作流（同名的版本是同一組）；改名後不變，拿來當網址 */
   group: string
   format: WfFormat

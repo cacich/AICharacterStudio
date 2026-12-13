@@ -17,9 +17,9 @@ export function onCatalogChange(listener: (domains: Domains, refreshedLocally: b
 }
 const writes: Record<string, string[]> = {
   installReferenceModel:['artFiles','download'], cancelDownload:['download'], clearDownloads:['download'], downloadsSweep:['download'],
-  cull:['image'], review:['image'], import:['image'], character:['character'], promote:['image'],
+  cull:['image'], cullBatch:['image'], review:['image'], import:['image'], character:['character'], promote:['image'],
   moveImages:['image','character','job'], moveOutputs:['image','character','job'],
-  deleteImages:['image','job'], removeCharacter:['character','image','job','snapshot','model','meta.sessions'],
+  deleteImages:['image','job','character','meta.sessions','meta.characterTest','meta.lora'], removeCharacter:['character','image','job','snapshot','model','meta.sessions'],
   snapshot:['snapshot','diagnostics'], cleanSnapshot:['diagnostics'], workflow:['workflow'],
   workflowEdit:['workflow'], workflowSave:['workflow'], workflowStripLoras:['workflow'], workRecord:['character'], register:['lora','loraFiles'], checkpointModel:['model','loraFiles'],
   registerCheckpoint:['model','loraFiles'], installReferenceLora:['loraFiles','meta.lora','lora','reference','download'], deleteLora:['loraFiles','meta.lora','lora'],
@@ -47,10 +47,15 @@ export function published(op: string, data: Record<string,unknown> = {}, refresh
  * 由呼叫端判斷是否算斷線。事件連線一中斷就立刻補探測，讓斷線能在數秒內被察覺。
  * 回傳的停止函式另帶 `retry()`：立刻重新探測，事件連線已關閉時也立刻重連。
  */
-export function monitorCatalog(onJobs: (active: number, hasVersions: boolean) => void, connection?: (reachable: boolean, error?: unknown) => void) {
-  let closed = false, reading = false, again = false, lastFiles = 0
+export function monitorCatalog(
+  onJobs: (active: number, hasVersions: boolean) => void,
+  connection?: (reachable: boolean, error?: unknown) => void,
+  initial?: Record<string, string | number>,
+) {
+  let closed = false, reading = false, again = false, lastFiles = initial ? Date.now() : 0
   let socket: WebSocket, retry = 0, disconnected = false
-  const known: Record<string,string | number> = {}
+  // 初次讀目錄前取得的版本是基準。啟動途中有寫入，第一次心跳仍會發現。
+  const known: Record<string,string | number> = { ...initial }
   let frames = 0
   function accept(versions:Record<string,string | number>) {
     const changed = Object.keys(versions).filter(key => known[key] !== versions[key])

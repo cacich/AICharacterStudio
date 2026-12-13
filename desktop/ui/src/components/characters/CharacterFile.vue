@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { fieldDraft } from '../../shared/fieldDraft' 
+import { fieldDraft } from '../../shared/fieldDraft'
 import {live,act} from '../../data/workstation'
 import {photo,row,appearanceMap,imageUrl} from '../../data/production'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
@@ -9,6 +9,7 @@ import SlantText from './SlantText.vue'
 import UiSelect from '../../shared/components/UiSelect.vue'
 import CharacterAutofill, { type CharacterProfile, type FillMode } from './CharacterAutofill.vue'
 import CharacterTestTab from './CharacterTestTab.vue'
+import { text as imageText } from '../../i18n/sections/imageStatus'
 import { text as testText } from '../../i18n/sections/charTest'
 import type { TestField } from '../../data/characterTest'
 import { APPEARANCE_KEYS, selectedOutfit, useCharactersStore, type AppearanceKey, type Character, type PortraitFocus } from '../../data/charactersStore'
@@ -100,16 +101,27 @@ const testDraft = computed(() => outfit.value
   ? { ...draft, appearance: { ...draft.appearance, outfit: outfit.value.prompt } } : draft)
 const dirty = computed(() => JSON.stringify(draft) !== JSON.stringify(snapshot(props.character)))
 const roleFields=fieldDraft()
+const missingPortrait = computed(() => {
+  const id = live && row(props.character.id)?.data.portraitId
+  if (!id) return false
+  const image = row(id)
+  return image?.kind !== 'image' || image.character !== props.character.id
+})
+function portraitBaseline() {
+  const data = row(props.character.id)?.data
+  return { portraitId: data?.portraitId ?? null, portraitFocus: data?.portraitFocus ?? null }
+}
+function choosePortrait() {
+  tab.value = 'works'
+  void nextTick(() => works.value?.focusFirst())
+}
 function rolePayload(form:ReturnType<typeof snapshot>) {
   const details=Object.fromEntries(Object.entries(appearanceMap).map(([k,v])=>[v,form.appearance[k as AppearanceKey]]))
   const generationLoras={...row(props.character.id)?.data.generationLoras}
   if (form.kreaLoras.length) generationLoras['krea2-turbo']=form.kreaLoras
   else delete generationLoras['krea2-turbo']
-  const shown=photo(form.art)?.split('/').pop()
   return {...details, generationLoras, game:form.game.trim(),name:form.name.trim(),trigger:form.trigger.trim(),
-    tags:form.tags,core:form.corePrompt,negative:form.negative,source:form.source,outfitPresets:form.outfitPresets,
-    portraitId:shown ? decodeURIComponent(shown) : row(props.character.id)?.data.portraitId,
-    portraitFocus:form.portraitFocus}
+    tags:form.tags,core:form.corePrompt,negative:form.negative,source:form.source,outfitPresets:form.outfitPresets}
 }
 function updateRoleBaseline(reset=false) {
   roleFields.update(rolePayload(draft), rolePayload(snapshot(props.character)),row(props.character.id)?.data||{},reset)
@@ -292,6 +304,7 @@ interface Framing {
   stageRatio: number
   /** 換一張新圖，或只是調整目前這張 */
   replace: boolean
+  expectedFields: ReturnType<typeof portraitBaseline>
 }
 const framing = ref<Framing>()
 
@@ -310,6 +323,7 @@ function setPortrait(image: { id: string; hue: number; art: number; width: numbe
     focus: image.art === draft.art ? draft.portraitFocus : undefined,
     stageRatio: stageRatio(),
     replace: true,
+    expectedFields: portraitBaseline(),
   }
 }
 
@@ -322,6 +336,7 @@ function adjustPortrait() {
     focus: draft.portraitFocus,
     stageRatio: stageRatio(),
     replace: false,
+    expectedFields: portraitBaseline(),
   }
 }
 
@@ -330,22 +345,19 @@ async function applyPortrait(focus: PortraitFocus) {
   framing.value = undefined
   if (!f) return
   const c = props.character
-  const next = { hue: f.hue, art: f.art, portraitRatio: f.ratio, portraitFocus: focus }
-  Object.assign(draft, next, { portraitFocus: { ...focus } })
-  if (f.replace && !isWork.value) tab.value = 'settings'
-  // 新角色還沒存檔，跟著「儲存角色」一起寫入
-  if (isNew.value) return emit('notify', t.value.file.viewer.portraitSet)
-  Object.assign(c, next, { portraitFocus: { ...focus } })
-  if (live) {
-    const data = row(c.id)?.data ?? {}
-    const portraitId = f.id ?? data.portraitId ?? decodeURIComponent(photo(f.art)?.split('/').pop() ?? '')
+  if (live && !isNew.value) {
+    const portraitId = f.id ?? decodeURIComponent(photo(f.art)?.split('/').pop() ?? '')
     try {
-      await act('character', { id: c.id, portraitId, portraitFocus: focus, expectedFields:{portraitId:data.portraitId??null,portraitFocus:data.portraitFocus??null} })
-      window.dispatchEvent(new Event('studio-refresh'))
+      await act('character', { id: c.id, portraitId, portraitFocus: focus, expectedFields: f.expectedFields })
     } catch (error) {
       return emit('notify', String(error))
     }
+    if (c.id !== props.character.id) return
   }
+  const next = { hue: f.hue, art: f.art, portraitRatio: f.ratio }
+  Object.assign(draft, next, { portraitFocus: { ...focus } })
+  if (!isNew.value) Object.assign(props.character, next, { portraitFocus: { ...focus } })
+  if (f.replace && !isWork.value) tab.value = 'settings'
   emit('notify', t.value.file.viewer.portraitSet)
 }
 
@@ -512,6 +524,10 @@ onBeforeUnmount(() => {
         <span class="chrf__shot"><i class="pfit" :style="portraitFit(draft)" /></span>
       </div>
       <i class="chrf__edge" aria-hidden="true" />
+      <div v-if="missingPortrait && tab !== 'test'" class="chrf__auto" role="status">
+        <span>{{ draft.art ? imageText.auto : imageText.noPortrait }}</span>
+        <button type="button" class="btn" @click="choosePortrait"><span>{{ imageText.reassign }}</span></button>
+      </div>
       <button v-if="draft.art" type="button" class="btn chrf__framing" @click="adjustPortrait"><span>{{ t.file.viewer.adjust }}</span></button>
     </section>
 
@@ -766,6 +782,25 @@ onBeforeUnmount(() => {
   inset: 0;
   container-type: size;
 }
+
+.chrf__auto {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  max-width: calc(100% - 70px);
+  padding: 9px 16px;
+  color: white;
+  background: rgb(10 10 14 / 0.8);
+  border-left: 3px solid var(--accent);
+  font-size: 13px;
+}
+.chrf__auto .btn { color: white; background: transparent; border-color: rgb(255 255 255 / 0.55) }
+.chrf__auto .btn:is(:hover,:focus-visible) { background: var(--accent) }
 
 /* 調整顯示範圍：立繪欄左下角 */
 .chrf__framing {

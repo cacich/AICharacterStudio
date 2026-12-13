@@ -16,6 +16,8 @@ export interface SnapshotText {
   selectShown: (n: number) => string
   clear: string
   selected: string
+  prevPage: string
+  nextPage: string
   noCaption: string
   asValidation: string
   empty: string
@@ -28,6 +30,7 @@ export interface SnapshotText {
 
 export const text = defineSection<SnapshotText>({
   'zh-TW': {
+    prevPage: '上一頁', nextPage: '下一頁',
     title: '建立資料集快照',
     note: '已核准的訓練素材都可以選，挑出這次要用的圖',
     target: '訓練對象',
@@ -57,6 +60,7 @@ export const text = defineSection<SnapshotText>({
     },
   },
   'zh-CN': {
+    prevPage: '上一页', nextPage: '下一页',
     title: '新建数据集快照',
     note: '已核准的训练素材都可以选，挑出这次要用的图',
     target: '训练对象',
@@ -86,6 +90,7 @@ export const text = defineSection<SnapshotText>({
     },
   },
   en: {
+    prevPage: 'Previous page', nextPage: 'Next page',
     title: 'New dataset snapshot',
     note: 'Any approved training asset can be picked. Choose the images for this run.',
     target: 'Training target',
@@ -115,6 +120,7 @@ export const text = defineSection<SnapshotText>({
     },
   },
   ja: {
+    prevPage: '前のページ', nextPage: '次のページ',
     title: 'データセットスナップショットを作成',
     note: '承認済みの学習素材はすべて選べます。今回使う画像を選んでください。',
     target: '学習対象',

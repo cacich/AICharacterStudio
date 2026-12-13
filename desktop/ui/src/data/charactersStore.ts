@@ -1,5 +1,7 @@
 import { live, act } from './workstation'
 import { desk, row } from './production'
+import { flushStudioChanges } from './studioChanges'
+import { state as generation } from './generationState'
 /** 角色管理與生成共用的角色狀態。 */
 import { reactive } from 'vue'
 
@@ -366,11 +368,9 @@ export function useCharactersStore() {
     },
     async remove(id: string) {
       if (live && row(id)) {
-        const { flushStudioChanges } = await import('./catalog')
-        const { useGenerateStore } = await import('./generateStore')
         await flushStudioChanges()
         const result = await desk('removeCharacter', { id })
-        const g = useGenerateStore().state
+        const g = generation
         for (const session of [g.draft, ...g.sessions]) {
           const updated = result.sessions?.[session.id]
           if (updated) Object.assign(session, updated)

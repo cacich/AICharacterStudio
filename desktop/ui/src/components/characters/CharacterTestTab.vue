@@ -393,7 +393,7 @@ async function start() {
     if (list.length) await nextTick()
     if (!prompt.value.trim()) throw new Error(t.value.actions.noPrompt)
     state.value = await queueTest(props.character.id, {
-      prompt: prompt.value, negative: props.draft.negative, fields: currentFields(), newSeed: newSeed.value,
+      prompt: prompt.value, negative: '', fields: currentFields(), newSeed: newSeed.value,
       ...(list.length && r ? {
         applied: { round: r.id, issues: list.map((x) => x.i) },
         changes: list.map((x) => ({ field: x.issue.field, text: x.issue.change || x.issue.problem })),

@@ -22,6 +22,10 @@ keywords: [資料集, 快照, manifest, ZIP]
 
 桌面快照建立器可用右上角關閉、取消或 Esc 返回工作台。送出建立後會等待結果，建立成功即收起並選用新快照，失敗時保留選圖，在建立器內顯示錯誤供重試。[桌面彈窗退場](../02-interfaces/motion.md)
 
+快照建立器只繪製可見縮圖及附近列。全選、訓練／驗證分組及建立前的檢查涵蓋完整選取範圍。相近圖片與低解析度清單每頁顯示 60 筆，其他頁的衝突一樣會阻止建立。
+
+前端先按 SHA-256、lineage 與 64 位元 dHash 的六個互斥區段找候選，再計算實際位元距離。距離不大於 5 時至少有一段相同。當 dHash 缺少時仍檢查另外兩項。送出後由後端獨立複核。[相似度計算](../../desktop/ui/src/shared/imageSimilarity.ts) · [完整比對測試](../../desktop/ui/scripts/check-image-similarity.mjs)
+
 ## 資料與其他功能的關聯
 
 `records(kind=snapshot)` 連到 `workspace/characters/<char>/datasets/<snapshot>/manifest.json`，包含 `imageIds`、驗證清單、trigger、權重及 manifest 雜湊。明確選圖的快照可混合角色，manifest 保留每張來源角色。訓練 worker 逐項核對照片與 caption。

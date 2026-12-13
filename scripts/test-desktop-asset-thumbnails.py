@@ -93,12 +93,70 @@ def check_sweep(page, side, returning):
     expect(page.locator(".assets__fly")).to_have_count(0)
 
 
+def check_cull(page, records):
+    launch = page.locator(".ao__cull")
+    strip = page.locator(".cm__strip button")
+    expect(launch.locator("b")).to_have_text("30")
+    launch.click()
+    expect(strip).to_have_count(30)
+    expect(page.locator(".cm__tally .is-keep b")).to_have_text("2")
+    expect(page.locator(".cm__tally .is-trash b")).to_have_text("1")
+    expect(page.locator(".cm__tally .is-new b")).to_have_text("27")
+    expect(page.locator(".cm__strip .is-on")).to_have_attribute("aria-label", "output-0.jpg")
+    expect(strip.first.locator("img")).to_have_js_property("naturalWidth", 400)
+    expect(strip.last.locator("img")).to_have_count(0)
+    strip.last.click()
+    expect(strip.last.locator("img")).to_have_js_property("naturalWidth", 400)
+    page.keyboard.press("Escape")
+    keep = page.locator(".ao__row--facets .tchip.is-keep")
+    keep.click()
+    expect(launch.locator("b")).to_have_text("2")
+    launch.click()
+    expect(strip).to_have_count(2)
+    expect(page.locator(".cm__finished")).to_have_count(0)
+    page.keyboard.press("x")
+    expect(page.locator(".cm__tally .is-keep b")).to_have_text("1")
+    expect(strip).to_have_count(2)
+    page.locator(".cm__top .btn--solid").click()
+    expect(launch.locator("b")).to_have_text("1")
+    keep.click()
+    page.locator(".otile__open").first.click()
+    page.locator(".ao__batchbtns button").first.click()
+    expect(strip).to_have_count(4)
+    page.locator(".sub__back").click()
+    expect(page.locator(".cm")).to_have_count(0)
+    page.evaluate("location.hash = '#/assets/outputs/cull'")
+    expect(strip).to_have_count(30)
+    page.reload()
+    expect(strip).to_have_count(30)
+    expect(page.locator(".cm__tally .is-keep b")).to_have_text("1")
+    # 模擬其他分頁永久刪掉目前圖之前的圖，以及整份清單被移除。
+    old = records.copy()
+    strip.nth(2).click()
+    records[:] = [r for r in records if r["id"] != "output-0"]
+    page.evaluate("window.dispatchEvent(new Event('studio-refresh'))")
+    expect(strip).to_have_count(29)
+    expect(strip.nth(1)).to_have_attribute("aria-current", "true")
+    expect(strip.nth(1)).to_have_attribute("aria-label", "output-2.jpg")
+    records[:] = [r for r in records if not r["data"].get("job")]
+    page.evaluate("window.dispatchEvent(new Event('studio-refresh'))")
+    expect(page.locator(".cm")).to_have_count(0)
+    expect(launch).to_be_disabled()
+    page.evaluate("location.hash = '#/assets/outputs/cull'")
+    page.wait_for_url("**/#/assets/outputs")
+    records[:] = old
+    page.evaluate("window.dispatchEvent(new Event('studio-refresh'))")
+    expect(launch.locator("b")).to_have_text("30")
+    print("PASS cull all statuses, lazy thumbnails, keep-only, stable selection, batch, direct URL and deletion")
+
+
 def main():
     original, thumbnail = jpeg((1920, 1080)), jpeg((400, 225))
     records = [dict(id="character", kind="character", character="", created=1, status="", data={"name": "Fixture"})]
     for i in range(30):
         records.append(dict(id=f"output-{i}", kind="image", character="character", created=2, status="new",
-                            data=dict(name=f"output-{i}.jpg", job="batch", thumb=f"thumbs/{i}.jpg",
+                            data=dict(name=f"output-{i}.jpg", job="first" if i < 4 else "batch", thumb=f"thumbs/{i}.jpg",
+                                      cull="keep" if i in (0, 2) else "trash" if i == 3 else "new",
                                       width=1920, height=1080)))
     for key in ("training", "legacy", "missing"):
         data = dict(name=key, width=1920, height=1080, source="Official")
@@ -125,6 +183,15 @@ def main():
             return route.fulfill(json=[] if params.get("scope") == ["activeJobs"] else records)
         if url.path == "/api/desktop":
             op = route.request.post_data_json["op"]
+            if op == "cullBatch":
+                change = route.request.post_data_json
+                result = []
+                for item in change["items"]:
+                    data = next(r for r in records if r["id"] == item["id"])["data"]
+                    assert item["version"] == data.get("cullVersion", "")
+                    data.update(cull=change["state"], cullVersion="fixture-version")
+                    result.append(dict(id=item["id"], status="saved", version=data["cullVersion"]))
+                return route.fulfill(json={"result": result})
             return route.fulfill(json={"result": {} if op in ("state", "hardware") else []})
         if url.path.startswith("/desktop/"):
             file = DIST / (url.path.removeprefix("/desktop/") or "index.html")
@@ -175,6 +242,7 @@ def main():
         expect(page.locator("dialog.output-viewer[open] img")).to_have_js_property("naturalWidth", 1920)
         assert {key for key, small in requests if key.startswith("output-") and not small} == {"output-29"}
         page.keyboard.press("Escape")
+        check_cull(page, records)
         page.evaluate("location.hash = '#/assets/training'")
         for key, width in (("training", 400), ("legacy", 1920), ("missing", 1920)):
             tile = page.locator(".ttile").get_by_role("button", name=key, exact=True)

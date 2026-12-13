@@ -46,7 +46,6 @@ export const text = defineSection<GenerationIssueText>({
       steps: '步數', cfg: 'CFG', width: '寬度', height: '高度', batch: '每批張數', guidance: '參考引導強度',
       reference_strength: '參考強度', denoise: '重繪幅度', poseDenoise: '動作重繪幅度',
       'lora.strength': 'LoRA 強度', 'lora.clipStrength': 'LoRA 的 CLIP 強度',
-      negativeStrength: '負向強度',
       'refinement.width': '第二階段寬度', 'refinement.height': '第二階段高度',
       'refinement.steps': '第二階段步數', 'refinement.denoise': '第二階段重繪幅度',
     },
@@ -71,7 +70,7 @@ export const text = defineSection<GenerationIssueText>({
     outOfRange: (field, min, max) => `${field}超出範圍 ${min}–${max}。`,
     loraOutOfRange: (name, field, min, max) => `「${name}」的${field}超出範圍 ${min}–${max}。`,
     refinementIgnored: (model) => `${model} 沒有第二階段精修，這項設定不會生效。`,
-    negativeIgnored: (model) => `${model} 沒有開啟第二階段時，負向提示詞不會生效。`,
+    negativeIgnored: (model) => `${model} 在 CFG 1 時只使用正向提示詞。`,
   },
   'zh-CN': {
     modes: { text: '文生图', reference: '参考图生成', img2img: '图生图', inpaint: '局部重绘' },
@@ -80,7 +79,6 @@ export const text = defineSection<GenerationIssueText>({
       steps: '步数', cfg: 'CFG', width: '宽度', height: '高度', batch: '每批张数', guidance: '参考引导强度',
       reference_strength: '参考强度', denoise: '重绘幅度', poseDenoise: '动作重绘幅度',
       'lora.strength': 'LoRA 强度', 'lora.clipStrength': 'LoRA 的 CLIP 强度',
-      negativeStrength: '负向强度',
       'refinement.width': '第二阶段宽度', 'refinement.height': '第二阶段高度',
       'refinement.steps': '第二阶段步数', 'refinement.denoise': '第二阶段重绘幅度',
     },
@@ -105,7 +103,7 @@ export const text = defineSection<GenerationIssueText>({
     outOfRange: (field, min, max) => `${field}超出范围 ${min}–${max}。`,
     loraOutOfRange: (name, field, min, max) => `“${name}”的${field}超出范围 ${min}–${max}。`,
     refinementIgnored: (model) => `${model} 没有第二阶段精修，这项设置不会生效。`,
-    negativeIgnored: (model) => `${model} 没有开启第二阶段时，负向提示词不会生效。`,
+    negativeIgnored: (model) => `${model} 在 CFG 1 时只使用正向提示词。`,
   },
   en: {
     modes: { text: 'Text to image', reference: 'Reference image', img2img: 'Image to image', inpaint: 'Inpaint' },
@@ -114,7 +112,6 @@ export const text = defineSection<GenerationIssueText>({
       steps: 'Steps', cfg: 'CFG', width: 'Width', height: 'Height', batch: 'Batch size', guidance: 'Reference guidance',
       reference_strength: 'Reference strength', denoise: 'Denoise', poseDenoise: 'Pose denoise',
       'lora.strength': 'LoRA strength', 'lora.clipStrength': 'LoRA CLIP strength',
-      negativeStrength: 'Negative strength',
       'refinement.width': 'Second-stage width', 'refinement.height': 'Second-stage height',
       'refinement.steps': 'Second-stage steps', 'refinement.denoise': 'Second-stage denoise',
     },
@@ -139,7 +136,7 @@ export const text = defineSection<GenerationIssueText>({
     outOfRange: (field, min, max) => `${field} is outside ${min}–${max}.`,
     loraOutOfRange: (name, field, min, max) => `${field} of “${name}” is outside ${min}–${max}.`,
     refinementIgnored: (model) => `${model} has no second-stage refinement, so this setting has no effect.`,
-    negativeIgnored: (model) => `${model} ignores the negative prompt unless the second stage is on.`,
+    negativeIgnored: (model) => `${model} uses only the positive prompt at CFG 1.`,
   },
   ja: {
     modes: { text: 'テキストから生成', reference: '参照画像で生成', img2img: '画像から生成', inpaint: '部分描き直し' },
@@ -148,7 +145,6 @@ export const text = defineSection<GenerationIssueText>({
       steps: 'ステップ数', cfg: 'CFG', width: '幅', height: '高さ', batch: 'バッチ枚数', guidance: '参照ガイダンス',
       reference_strength: '参照の強さ', denoise: '描き直しの強さ', poseDenoise: 'ポーズの描き直しの強さ',
       'lora.strength': 'LoRA の強さ', 'lora.clipStrength': 'LoRA の CLIP 強度',
-      negativeStrength: 'ネガティブの強さ',
       'refinement.width': '第 2 段階の幅', 'refinement.height': '第 2 段階の高さ',
       'refinement.steps': '第 2 段階のステップ数', 'refinement.denoise': '第 2 段階の描き直しの強さ',
     },
@@ -173,7 +169,7 @@ export const text = defineSection<GenerationIssueText>({
     outOfRange: (field, min, max) => `${field}が範囲 ${min}–${max} を超えています。`,
     loraOutOfRange: (name, field, min, max) => `「${name}」の${field}が範囲 ${min}–${max} を超えています。`,
     refinementIgnored: (model) => `${model} には第 2 段階の仕上げがないため、この設定は反映されません。`,
-    negativeIgnored: (model) => `${model} は第 2 段階がオフのとき、ネガティブプロンプトを使いません。`,
+    negativeIgnored: (model) => `${model} はCFG が 1 の場合、ポジティブプロンプトのみ使います。`,
   },
 })
 

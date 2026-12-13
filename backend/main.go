@@ -66,6 +66,10 @@ func records(w http.ResponseWriter, r *http.Request) {
 		query = "SELECT id,kind,character,data,created,status FROM records ORDER BY created DESC"
 		args = nil
 	}
+	if r.URL.Query().Get("scope") == "job" {
+		query = "SELECT id,kind,character,data,created,status FROM records WHERE kind='job' AND id=?"
+		args = []any{r.URL.Query().Get("id")}
+	}
 	if r.URL.Query().Get("scope") == "activeJobs" {
 		query = `SELECT id,kind,character,data,created,status FROM records WHERE kind='job' AND status IN ('queued','running')
             UNION ALL SELECT id,kind,character,data,created,status FROM records WHERE id=? AND kind='job' AND status NOT IN ('queued','running')
@@ -174,6 +178,12 @@ func api(w http.ResponseWriter, r *http.Request) {
 	if desktopOp == "references" {
 		go warmArtworkThumbs()
 	}
+	if name == "enqueue" || name == "retry" || name == "desktop" && queuesWork(desktopOp) {
+		select {
+		case queueWake <- struct{}{}:
+		default:
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(output)
 }
@@ -206,12 +216,29 @@ func serveFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.ServeFile(w, r, filepath.Join(root, "workspace", rel))
 }
+
+// A successful HTTP submission wakes the worker. The timer also discovers external writers.
+var queueWake = make(chan struct{}, 1)
+
+func queuesWork(op string) bool {
+	switch op {
+	case "queueRound", "upscale", "preview", "characterTest", "promote", "importRefined":
+		return true
+	}
+	return false
+}
+
 func work(ctx context.Context) {
 	for ctx.Err() == nil {
 		var id string
 		e := db.QueryRow("UPDATE records SET status='running' WHERE id=(SELECT id FROM records WHERE kind='job' AND status='queued' ORDER BY created LIMIT 1) RETURNING id").Scan(&id)
 		if e == sql.ErrNoRows {
-			time.Sleep(500 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				return
+			case <-queueWake:
+			case <-time.After(500 * time.Millisecond):
+			}
 			continue
 		}
 		if e != nil {

@@ -66,10 +66,12 @@ func TestCatalogIntegration(t *testing.T) {
 	defer db.Close()
 	defer func() {
 		// Closing stdin lets each test-owned interpreter exit normally.
-		for len(idleCatalog) > 0 {
-			worker := <-idleCatalog
-			worker.input.Close()
-			worker.cmd.Wait()
+		for _, pool := range []chan *catalogProcess{idleCatalog, idleIndex} {
+			for len(pool) > 0 {
+				worker := <-pool
+				worker.input.Close()
+				worker.cmd.Wait()
+			}
 		}
 		fileCache.value = nil
 		fileCache.until = time.Time{}
@@ -81,7 +83,16 @@ func TestCatalogIntegration(t *testing.T) {
 	mux.HandleFunc("GET /events", catalogEvents)
 	mux.HandleFunc("POST /api/{op}", api)
 	mux.HandleFunc("GET /files/{id}", serveFile)
-	mux.Handle("/desktop/", http.StripPrefix("/desktop/", http.FileServer(http.Dir(filepath.Join(project, "Windows版", "web")))))
+	web := filepath.Join(project, "Windows版", "web")
+	if os.Getenv("STUDIO_TEST_DIST") == "1" {
+		web = filepath.Join(project, "desktop", "ui", "dist")
+	}
+	if os.Getenv("STUDIO_TEST_BROWSER") == "1" {
+		if _, err := os.Stat(filepath.Join(web, "index.html")); err != nil {
+			t.Fatalf("Missing desktop build in %s: %v", web, err)
+		}
+	}
+	mux.Handle("/desktop/", http.StripPrefix("/desktop/", http.FileServer(http.Dir(web))))
 	mux.Handle("GET /{$}", http.RedirectHandler("/desktop/", http.StatusFound))
 	server := httptest.NewServer(mux)
 	defer server.Close()

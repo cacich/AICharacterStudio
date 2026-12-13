@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useGridWindow } from '../shared/useGridWindow'
 import { useRefsStore } from '../data/refsStore'
 import { externalUrl, imageUrl, rows } from '../data/production'
 import { addImages, backgroundError } from '../composables/lobbyBackground'
@@ -38,6 +39,8 @@ const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
   return items.value.filter(item => (item.name + ' ' + item.group).toLowerCase().includes(q))
 })
+const { scroller, grid, visible, space, reset } = useGridWindow(filtered)
+watch([search, source], reset)
 const order = computed(() => new Map(selection.value.map((item, i) => [item.url, i + 1])))
 function toggle(item: Choice) {
   if (order.value.has(item.url)) selection.value = selection.value.filter(other => other.url !== item.url)
@@ -74,13 +77,15 @@ async function apply() {
         :class="{ 'is-on': source === key }" :aria-pressed="source === key" @click="source = key"><span>{{ t[key] }}</span></button>
     </div>
     <input v-model="search" type="search" :placeholder="t.search" :aria-label="t.search" />
-    <div class="bg-library__grid" :key="source">
+    <div ref="scroller" class="bg-library__scroll">
+    <div ref="grid" class="bg-library__grid" :style="space">
       <p v-if="!filtered.length">{{ gen.picker.empty }}</p>
-      <button v-for="item in filtered" :key="item.url" type="button" :aria-label="item.name" :title="[item.group, item.name].filter(Boolean).join(' / ')"
+      <button v-for="item in visible" :key="item.url" type="button" :aria-label="item.name" :title="[item.group, item.name].filter(Boolean).join(' / ')"
         :aria-pressed="order.has(item.url)" :disabled="busy" @click="toggle(item)">
         <img :src="item.thumb" loading="lazy" decoding="async" alt="" />
         <b v-if="order.has(item.url)">{{ order.get(item.url) }}</b><span>{{ item.name }}</span>
       </button>
+    </div>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
     <footer>
@@ -111,10 +116,11 @@ async function apply() {
 h2 { margin: 0; font-size: clamp(24px, 1.5vw, 36px); transform: skewX(var(--studio-slant)); }
 .bg-library .seg__btn, .bg-library .btn { font-size: inherit; height: clamp(42px, 4dvh, 54px); }
 input { font: inherit; background: var(--card); border: 1px solid var(--line-strong); color: var(--text); padding: 8px 12px; }
+.bg-library__scroll { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; padding: 4px; }
 .bg-library__grid {
-  flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start;
+  display: grid; align-content: start;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(180px, 14vw, 310px)), 1fr));
-  gap: clamp(10px, 1vw, 18px); padding: 4px;
+  gap: clamp(10px, 1vw, 18px);
 }
 .bg-library__grid p { grid-column: 1/-1; color: var(--text-3); }
 .bg-library__grid button { position: relative; border: 1px solid var(--line); min-width: 0; text-align: start; background: var(--card); }

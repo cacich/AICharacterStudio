@@ -248,12 +248,11 @@ def backend_checks(root):
     assert chain[0]["inputs"]["clip"] == [api_key(api, nodes["CLIPSetLastLayer"]), 0]
     assert nodes["VAEDecode"]["inputs"]["vae"] == [api_key(api, nodes["VAELoader"]), 0]
     assert all(item in verified[-1] for item in helpers)
-    # Krea 2 negatives: at CFG 1 a NAG node patches the model and the sampler's negative is zeroed; other CFGs use plain CFG
+    # Even old recipes with a strength must keep the model chain intact.
     api, nodes, chain = run(**dict(req, negative="bad hands", cfg=1, negativeStrength=6))
-    nag = nodes["Krea2NormalizedAttentionGuidance"]["inputs"]
-    assert nag["phi"] == 6 and nag["model"] == [api_key(api, chain[-1]), 0], nag
-    assert api[nag["nag_negative"][0]]["inputs"]["text"] == "bad hands"
-    assert nodes["KSampler"]["inputs"]["model"] == [api_key(api, nodes["Krea2NormalizedAttentionGuidance"]), 0]
+    assert "Krea2NormalizedAttentionGuidance" not in nodes
+    assert nodes["KSampler"]["inputs"]["model"] == [api_key(api, chain[-1]), 0]
+    assert all(n["inputs"].get("text") != "bad hands" for n in api.values())
     assert api[nodes["KSampler"]["inputs"]["negative"][0]]["class_type"] == "ConditioningZeroOut"
     api, nodes, _ = run(**dict(req, negative="bad hands", cfg=3))
     assert "Krea2NormalizedAttentionGuidance" not in nodes
@@ -266,12 +265,11 @@ def backend_checks(root):
         api, _ = workflow.build(prompt="p", base_model="krea2-turbo", negative="bad hands", cfg=1, steps=8, sampler="euler",
                                 width=1024, height=1024, refinement=refinement)
         samplers = [n["inputs"] for n in api.values() if n["class_type"] == "KSampler"]
-        nag_key = next(k for k, n in api.items() if n["class_type"] == "Krea2NormalizedAttentionGuidance")
-        assert len(samplers) == (2 if refinement else 1) and api[nag_key]["inputs"]["phi"] == workflow.NAG_SCALE
-        assert all(s["model"] == [nag_key, 0] and api[s["negative"][0]]["class_type"] == "ConditioningZeroOut" for s in samplers)
-    api, _ = workflow.build(prompt="p", base_model="krea2-turbo", negative="bad hands", cfg=1, nag_scale=0)
-    assert not any(n["class_type"] == "Krea2NormalizedAttentionGuidance" for n in api.values())
-    print("PASS Krea 2 negatives use NAG at CFG 1 (both stages), plain CFG otherwise, and nothing when empty or strength 0")
+        assert len(samplers) == (2 if refinement else 1)
+        assert all(n["inputs"].get("text") != "bad hands" for n in api.values())
+        assert all(api[s["model"][0]]["class_type"] == "UNETLoader" for s in samplers)
+        assert all(api[s["negative"][0]]["class_type"] == "ConditioningZeroOut" for s in samplers)
+    print("PASS Krea 2 uses only the positive at CFG 1 in both stages and supports plain CFG otherwise")
     for embedded in ({"text_encoders.qwen3vl_4b.transformer.fixture": [4]}, {"vae.decoder.fixture": [4]},
                      {"text_encoders.qwen3vl_4b.transformer.fixture": [4], "vae.decoder.fixture": [4]}):
         safetensors(weights, {**signature, **embedded})
@@ -568,6 +566,21 @@ def ui_checks(root, desktop):
         old.locator(".gman__models").first.get_by_role("radio", name="Anima Base v1.0").click()
         expect(old.locator(".gman__submit b")).to_contain_text("Anima")
         print("PASS an old saved conversation without checkpoint settings loads and switches between built-in and downloaded models")
+
+        old.locator(".gman__models").first.get_by_role("radio", name="Krea 2 Turbo").click()
+        expect(old.locator(".gman__negoff")).to_contain_text("CFG")
+        expect(old.locator(".gman__neg")).to_have_count(0)
+        old.locator(".gman__stage2").click()
+        expect(old.locator(".gman__neg")).to_have_count(0)
+        cfg = old.get_by_role("spinbutton", name="CFG", exact=True)
+        cfg.fill("3")
+        cfg.blur()
+        expect(old.locator(".gman__neg")).to_be_visible()
+        cfg.fill("1")
+        cfg.blur()
+        expect(old.locator(".gman__neg")).to_have_count(0)
+        expect(old.get_by_text("負向強度")).to_have_count(0)
+        print("PASS Krea 2 negative UI follows CFG across both stages")
 
         assert not script_errors, script_errors
         assert not errors, errors

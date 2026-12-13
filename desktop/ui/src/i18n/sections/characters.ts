@@ -8,6 +8,8 @@ import { defineSection } from '../section'
 export interface CharactersText {
   roster: {
     label: string
+    previous: string
+    next: string
     search: string
     favOnly: string
     games: string
@@ -137,6 +139,8 @@ export const text = defineSection<CharactersText>({
   'zh-TW': {
     roster: {
       label: '角色陣容',
+      previous: '上一個角色',
+      next: '下一個角色',
       search: '搜尋名稱、作品、Trigger、標籤',
       favOnly: '只看收藏',
       games: '作品',
@@ -276,6 +280,8 @@ export const text = defineSection<CharactersText>({
   'zh-CN': {
     roster: {
       label: '角色阵容',
+      previous: '上一个角色',
+      next: '下一个角色',
       search: '搜索名称、作品、Trigger、标签',
       favOnly: '只看收藏',
       games: '作品',
@@ -415,6 +421,8 @@ export const text = defineSection<CharactersText>({
   en: {
     roster: {
       label: 'Character roster',
+      previous: 'Previous character',
+      next: 'Next character',
       search: 'Search name, work title, trigger, tag',
       favOnly: 'Favorites only',
       games: 'Work',
@@ -554,6 +562,8 @@ export const text = defineSection<CharactersText>({
   ja: {
     roster: {
       label: 'キャラクター一覧',
+      previous: '前のキャラクター',
+      next: '次のキャラクター',
       search: '名前・作品・Trigger・タグで検索',
       favOnly: 'お気に入りのみ',
       games: '作品',

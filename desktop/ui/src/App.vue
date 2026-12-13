@@ -11,7 +11,7 @@ import TaskToasts from './components/TaskToasts.vue'
 import ConnectionBanner from './components/ConnectionBanner.vue'
 import { startTaskNotifications } from './data/taskNotify'
 import { live } from './data/workstation'
-import { useGenerateStore } from './data/generateStore'
+import { state as generation } from './data/generationState'
 import { flushStudioChanges, refreshCatalog } from './data/catalog'
 import { fail } from './data/production'
 import { subBar } from './composables/subRoute'
@@ -89,7 +89,6 @@ function resetPresentation() {
 const refreshState = ref<'idle' | 'busy' | 'done'>('idle')
 let refreshTimer: number
 const resumeChatKey = 'studio.refresh.chat'
-const generation = useGenerateStore()
 
 function uiAssets(doc: Document) {
   const entry = doc.querySelector('script[type="module"][src]')?.getAttribute('src')
@@ -105,7 +104,7 @@ async function hasNewInterface() {
 }
 
 function pendingReply() {
-  return generation.state.sessions.some(session => session.thinking) || generation.state.draft.thinking
+  return generation.sessions.some(session => session.thinking) || generation.draft.thinking
 }
 async function refreshPage() {
   if (refreshState.value === 'busy') return
@@ -119,7 +118,7 @@ async function refreshPage() {
       })
       await nextTick()
       await flushStudioChanges()
-      if (generation.state.activeId) sessionStorage.setItem(resumeChatKey, generation.state.activeId)
+      if (generation.activeId) sessionStorage.setItem(resumeChatKey, generation.activeId)
       location.reload()
       return
     }
@@ -448,7 +447,7 @@ onMounted(() => {
   const resume = sessionStorage.getItem(resumeChatKey)
   if (resume) {
     sessionStorage.removeItem(resumeChatKey)
-    if (generation.state.sessions.some(session => session.id === resume)) generation.openSession(resume)
+    if (generation.sessions.some(session => session.id === resume)) generation.activeId = resume
   }
   window.addEventListener('hashchange', onRoute)
   window.addEventListener('keydown', onKeydown)

@@ -30,7 +30,7 @@ with isolated_catalog(s) as tmp:
         assert d["baseModel"] == "krea2-turbo" and d["seed"] == run["seed"] and (d["width"], d["height"]) == (w, h)
         assert d["prompt"].startswith("alpha_t, silver hair, green eyes, ") and "simple white background" in d["prompt"]
         assert "slim build" in d["prompt"], "draft body description should be applied"
-        assert d["negative"] == "short hair"
+        assert d["negative"] == run["negative"] == ""
     print("prompt:", jobs[0]["data"]["prompt"][:120])
     # 表單裡改過的身材描述（未儲存）用在試產；第二輪沿用 seed
     second = op("characterTest", character=char, action="queue", prompt="alpha_t, silver hair", fields=dict(fields, body="tall athletic build"),

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {live} from '../../data/workstation'
-import {setOutputState, useAssetsStore} from '../../data/assetsStore'
+import {outputMarks, setOutputState} from '../../data/assetsStore'
 import { computed, ref } from 'vue'
 import { motionMs } from '../../composables/motion'
 import { REASONS, useGenerateStore, type Round, type RoundImage } from '../../data/generateStore'
@@ -42,8 +42,7 @@ async function keep(image: RoundImage) {
   notify(t.value.round.kept)
 }
 
-const keptIds = computed(() => new Set(useAssetsStore().allOutputs().filter(im => im.state === 'keep').map(im => im.id)))
-const kept = (image: RoundImage) => live ? keptIds.value.has(image.id) : image.kept
+const kept = (image: RoundImage) => live ? outputMarks.byId.value.get(image.id)?.state === 'keep' : image.kept
 
 function toggleReason(reason: ReasonKey) {
   const list = props.round.feedback.reasons

@@ -144,26 +144,11 @@ keywords: [圖片生成, 圖生圖, 文生圖, 遮罩, 多人場景]
 
 ### Krea 2 的負向提示詞
 
-Krea 2 Turbo 蒸餾成 CFG 1，CFG 1 時 KSampler 不計算負向分支，負向文字直接接上沒有作用。工作站改用 [ComfyUI-Krea2-NAG](https://github.com/iljung1106/ComfyUI-Krea2-NAG) 的 `Krea2NormalizedAttentionGuidance`（Normalized Attention Guidance）節點，在注意力層把畫面推離負向文字。規則在 [workflow.py](../../scripts/workflow.py) 的 `_krea_negative()`，內建 Krea 2 Turbo 與已下載的 Krea 2 家族檔案共用：
+內建 Krea 2 Turbo 預設 CFG 為 1。內建模型和已下載的 Krea 2 家族模型在 CFG 1 時只使用正向文字。手動配方與 Prompt Builder 隱藏負向欄，助手方案的負向文字留空。角色試產也固定使用 CFG 1。
 
-| 情況 | 節點圖 |
-| --- | --- |
-| CFG 1、有負向文字、負向強度大於 0 | LoRA 串之後插入 NAG 節點，負向文字接到 `nag_negative`；KSampler 的負向接 `ConditioningZeroOut`。第二階段精修吃同一條模型，兩段都套用 |
-| CFG 不是 1、有負向文字 | 不用 NAG，負向文字照一般 CFG 接到 KSampler |
-| 沒有負向文字，或負向強度為 0 | 負向條件歸零 |
+[workflow.py](../../scripts/workflow.py) 的 `_krea_negative()` 在 CFG 1 或負向為空時，以 `ConditioningZeroOut` 提供採樣器所需的空條件。啟用第二階段精修時沿用相同接線。其他 CFG 值若有負向文字，會使用一般 CFG 的文字編碼。
 
-負向強度是 NAG 的 `phi`，預設 4、範圍 0–20，其餘參數用套件預設（`tau` 2.5、`alpha` 0.25、全程套用）。手動配方在 CFG 1 時顯示「負向強度」滑桿，送出的參數是 `negativeStrength`。換到 Krea 2 時，負向框若是空的，會自動填入能力表裡 Krea 2 的預設負向字串（解剖、手部、臉部常見錯誤），每張圖需要時再自行追加；已經寫了內容的不會被覆蓋。
-
-實測（本機、1024²、8 步）：同一個種子下，負向「big wings」讓翅膀明顯縮小、「black hair, brown hair」讓髮色變淺；每張多花約 50% 時間（約 15 秒變約 23 秒）。
-
-匯入的自訂工作流在執行時套用同一套做法，規則在 [desktop_workflow.py](../../backend/desktop_workflow.py) 的 `attach_nag()`，於 `bind()` 補接 LoRA 之後呼叫：
-
-- 只處理 Krea 2 工作流：配方底模是 Krea 2 Turbo，或節點圖有 `type` 為 `krea2` 的 `CLIPLoader`。配方沒有負向文字或負向強度為 0 時不動節點圖。
-- 找出 CFG 為 1 的採樣器（有 `model` 與 `latent_image` 輸入的節點）與 `BasicGuider`，在它們的模型輸入前插入 NAG。同一個模型來源的多個採樣階段共用一個 NAG，負向文字用正向那一路的 CLIP 另外編碼。採樣器原本的負向（多半是 `ConditioningZeroOut`）保持不變。CFG 不是 1 的工作流不插入，負向照一般 CFG 運作。
-- 工作流本身已經有 NAG 節點時不再插入，只把配方的負向文字與強度填進它。
-- ComfyUI 沒有載入 NAG 節點時，任務直接失敗並提示安裝，不會默默忽略負向。
-
-這些接線只存在該次任務的節點圖，匯入的 JSON 保留原樣，之後新匯入的 Krea 2 工作流也會自動套用。手動配方選用工作流時的「負向強度」滑桿同樣有效。
+[自訂工作流](workflows.md)保留原本的條件接線，CFG 1 時不填入負向文字。執行舊配方會忽略過去的負向強度，使用模型與 LoRA 的原始接線。
 
 ### 生成方式需要的圖
 
@@ -181,12 +166,14 @@ Krea 2 Turbo 蒸餾成 CFG 1，CFG 1 時 KSampler 不計算負向分支，負向
 
 `worker.py` 從模型清單與角色紀錄產生 `workspace/jobs/<jobId>/recipe.json`，以 `image.data.job`、`parameters` 和 `job.data.result` 連回歷史和我的產出。匯入的自訂工作流另經 `desktop_workflow.bind` 與本機節點清單驗證。
 
+[排程與恢復](../../desktop/ui/src/data/generationQueue.ts)先保存送出識別碼，後端建立任務後通知佇列。一般生成會同時啟動服務及[核對模型](../06-operations/model-memory.md)，等兩者完成才送出。最後一張成品永久刪除時，一併清除已完成的生成歷史與配方，保留對話文字。[清理規則](../01-architecture/flows.md)
+
 ## 限制與已知問題
 
 模型清單名稱、ComfyUI 可載入檔名及節點安裝狀態都影響排程。錯誤若列出節點 ID 和資源名，應逐項對照；單憑截圖不能判定只差路徑。工作流百分比按節點加權估算，預覽須等 ComfyUI 傳回畫面。
 
 ## 程式入口
 
-[GenerateView.vue](../../desktop/ui/src/views/GenerateView.vue)、[GenManual.vue](../../desktop/ui/src/components/generate/GenManual.vue)、[GenThread.vue](../../desktop/ui/src/components/generate/GenThread.vue)、[GenNewChat.vue](../../desktop/ui/src/components/generate/GenNewChat.vue)、[unsent.ts](../../desktop/ui/src/components/generate/unsent.ts)、[GenAiStudio.vue](../../desktop/ui/src/components/generate/GenAiStudio.vue)（對話紀錄側欄、刪除對話確認）、[GenSessions.vue](../../desktop/ui/src/components/generate/GenSessions.vue)、[GenSummaryLine.vue](../../desktop/ui/src/components/generate/GenSummaryLine.vue)、[GenTaskDialog.vue](../../desktop/ui/src/components/generate/GenTaskDialog.vue)、[generateSummary.ts](../../desktop/ui/src/i18n/sections/generateSummary.ts)、[generateStore.ts](../../desktop/ui/src/data/generateStore.ts)、[production.ts](../../desktop/ui/src/data/production.ts)、[workflow.py](../../scripts/workflow.py)、[desktop_workflow.py](../../backend/desktop_workflow.py)、[worker.py](../../backend/worker.py)。
+[GenerateView.vue](../../desktop/ui/src/views/GenerateView.vue)、[GenManual.vue](../../desktop/ui/src/components/generate/GenManual.vue)、[GenThread.vue](../../desktop/ui/src/components/generate/GenThread.vue)、[GenNewChat.vue](../../desktop/ui/src/components/generate/GenNewChat.vue)、[unsent.ts](../../desktop/ui/src/components/generate/unsent.ts)、[GenAiStudio.vue](../../desktop/ui/src/components/generate/GenAiStudio.vue)（對話紀錄側欄、刪除對話確認）、[GenSessions.vue](../../desktop/ui/src/components/generate/GenSessions.vue)、[GenSummaryLine.vue](../../desktop/ui/src/components/generate/GenSummaryLine.vue)、[GenTaskDialog.vue](../../desktop/ui/src/components/generate/GenTaskDialog.vue)、[generateSummary.ts](../../desktop/ui/src/i18n/sections/generateSummary.ts)、[對話與助手](../../desktop/ui/src/data/generateStore.ts)、[對話狀態](../../desktop/ui/src/data/generationState.ts)、[配方轉換](../../desktop/ui/src/data/generationRecipe.ts)、[對話同步](../../desktop/ui/src/data/sessionSync.ts)、[production.ts](../../desktop/ui/src/data/production.ts)、[workflow.py](../../scripts/workflow.py)、[desktop_workflow.py](../../backend/desktop_workflow.py)、[worker.py](../../backend/worker.py)。
 
 桌面介面與 worker 依 `configs/generation-models.json` 讀取模型顯示名稱、採樣預設及尺寸上限。各模型有哪些生成方式、每種方式顯示哪些圖片格，則從 `configs/generation-capabilities.json` 推導。桌面既有對話仍可使用原本的模型簡稱，提交任務時轉成後端模型 ID。

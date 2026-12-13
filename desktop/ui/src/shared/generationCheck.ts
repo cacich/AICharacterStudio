@@ -26,12 +26,11 @@ export interface ModeCapability {
   ignores?: string[]
 }
 export interface ModelCapability {
-  negative: 'always' | 'refinement'
+  negative: 'always' | 'cfg'
   refinement: boolean
   lora: { strength?: number[]; clipStrength?: number[] } | null
   modes: Record<string, ModeCapability>
   /** 提示詞寫法；這裡只讀預設的負向字串 */
-  promptStyle?: { negativeDefault?: string }
 }
 export interface Capabilities {
   limits: Record<string, Limit>
@@ -110,6 +109,12 @@ function range(issues: Issue[], source: Record<string, unknown>, field: string, 
 
 export const CHECKPOINT = 'checkpoint'
 
+export function usesNegativePrompt(capabilities: Capabilities, model: string, family: unknown, cfg: unknown = 1) {
+  const key = model === CHECKPOINT && family === 'krea2' ? 'krea2-turbo' : model
+  const value = numberOf(cfg)
+  return capabilities.models[key].negative === 'always' || (value !== null && Math.abs(value - 1) > 1e-6)
+}
+
 /** configs/model-families.json 的形狀：這裡只用到 checkpoint 的預設值 */
 export interface FamilyTable {
   families: Record<string, { checkpoint?: Record<string, unknown>; variants?: Record<string, { like?: string; checkpoint?: Record<string, unknown> }> }>
@@ -142,13 +147,14 @@ export function checkpointProfile(item: GenerationItem, families: FamilyTable | 
  * 回傳問題清單，順序固定。
  * families 是 configs/model-families.json：給了才認得已下載的 checkpoint 依家族而定的尺寸上限，沒給時用模型設定的通用上限。
  */
-export function checkGeneration(item: GenerationItem, capabilities: Capabilities, models: Record<string, { maxSize: number }>, families?: FamilyTable | null): Issue[] {
+export function checkGeneration(item: GenerationItem, capabilities: Capabilities, models: Record<string, { maxSize: number; cfg?: number }>, families?: FamilyTable | null): Issue[] {
   const issues: Issue[] = []
   const model = (item.baseModel as string) || 'anima'
   const cap = capabilities.models[model]
   if (!cap || !models[model]) return [issue('model-unknown', { model })]
-  let maxSize = models[model].maxSize
-  if (model === CHECKPOINT && families) maxSize = checkpointProfile(item, families).maxSize ?? maxSize
+  const profile = model === CHECKPOINT && families ? checkpointProfile(item, families) : models[model]
+  const maxSize = profile.maxSize ?? models[model].maxSize
+  const cfg = item.cfg === undefined ? profile.cfg ?? models[model].cfg : item.cfg
   const mode = (item.mode as string) || 'text'
   const modeCap = cap.modes[mode]
   if (!modeCap) return [issue('mode-unsupported', { model, mode, modes: Object.keys(cap.modes) })]
@@ -183,7 +189,7 @@ export function checkGeneration(item: GenerationItem, capabilities: Capabilities
           issues.push(issue('out-of-range', { field: 'lora.' + field, min: bounds[0], max: bounds[1], name: lora.name || '' }))
       }
 
-  for (const field of ['steps', 'cfg', 'width', 'height', 'batch', 'guidance', 'reference_strength', 'denoise', 'negativeStrength'])
+  for (const field of ['steps', 'cfg', 'width', 'height', 'batch', 'guidance', 'reference_strength', 'denoise'])
     range(issues, item, field, capabilities.limits[field], maxSize)
   if (present(item.pose)) range(issues, item, 'poseDenoise', capabilities.limits.poseDenoise, maxSize)
   // CLIP 跳過層數只有 checkpoint 會用；其他模型帶這個欄位照舊不理會
@@ -196,7 +202,7 @@ export function checkGeneration(item: GenerationItem, capabilities: Capabilities
       for (const [field, limit] of Object.entries(capabilities.refinementLimits))
         range(issues, stage as Record<string, unknown>, field, limit, maxSize, 'refinement.' + field)
   }
-  if (String(item.negative || '').trim() && cap.negative === 'refinement' && !present(stage)) issues.push(issue('negative-ignored', { model }, 'warn'))
+  if (String(item.negative || '').trim() && !usesNegativePrompt(capabilities, model, item.family, cfg)) issues.push(issue('negative-ignored', { model }, 'warn'))
   return issues
 }
 

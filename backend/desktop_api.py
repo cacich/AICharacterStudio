@@ -108,11 +108,16 @@ def structure(doc):
     )
 
 
-def prune_reference_index(s):
+def prune_reference_index(s, seen=()):
+    # Skip paths just checked by ref_index. Recheck only missing entries under the
+    # writer lock so another scan cannot lose a newly discovered file.
+    candidates = {row[0] for row in s.db.execute("select id from desktop_art")}.difference(seen)
+    if not candidates:
+        return
     root = (s.ROOT / "external_artworks").resolve()
     with s.db:
         s.db.execute("begin immediate")
-        for (key,) in s.db.execute("select id from desktop_art").fetchall():
+        for key in candidates:
             path = root / key
             try:
                 resolved = path.resolve(strict=True)
@@ -159,6 +164,7 @@ def prune_reference_thumbs(s, keep):
 
 def ref_index(s):
     root = s.ROOT / "external_artworks"
+    resolved_root = root.resolve()
     thumbs = s.ROOT / "runtime" / "cache" / "artwork-thumbs"
     keep = set()
     items = []
@@ -176,7 +182,7 @@ def ref_index(s):
                 ".jpeg",
                 ".png",
                 ".webp",
-            ) or not path.resolve().is_relative_to(root.resolve()):
+            ) or not path.resolve().is_relative_to(resolved_root):
                 continue
             key = path.relative_to(root).as_posix()
             try:
@@ -242,7 +248,7 @@ def ref_index(s):
     from reference_resources import attach_resources
     from lora_aliases import alias_map
 
-    prune_reference_index(s)
+    prune_reference_index(s, (item["id"] for item in items))
     prune_reference_thumbs(s, keep)
     checkpoints = [json.loads(raw) for (raw,) in s.db.execute("select data from desktop_meta where kind='civitaiCheckpoint'")]
     attach_resources(s.ROOT, items, aliases=alias_map(s.db), checkpoints=checkpoints)
@@ -325,8 +331,10 @@ def lora_files(s):
     except (OSError, KeyError, ValueError):
         anima_ready = None
     from model_families import file_family
+    resolved_root = root.resolve()
+    hashes = []
     for f in root.rglob("*.safetensors"):
-        if not f.resolve().is_relative_to(root.resolve()):
+        if not f.resolve().is_relative_to(resolved_root):
             continue
         name = f.relative_to(root).as_posix()
         if "ref_adapter" in name.lower():
@@ -343,10 +351,10 @@ def lora_files(s):
                 sha = cached[0]
             else:
                 sha = s.digest(f)
-                s.db.execute(
-                    "insert or replace into desktop_hash values(?,?,?,?)",
-                    (name, st.st_size, st.st_mtime_ns, sha),
-                )
+                after = f.stat()
+                if (st.st_size, st.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+                    raise ValueError("讀取期間 LoRA 檔案已變更，請重新整理")
+                hashes.append((name, st.st_size, st.st_mtime_ns, sha))
         out.append(
             dict(
                 official=bool(profile),
@@ -364,6 +372,9 @@ def lora_files(s):
                 family=file_family(s.db, s.ROOT, f, "lora", "loras/" + name)[0],
             )
         )
+    # Keep large file reads outside a write transaction on a normal inventory scan.
+    if hashes:
+        s.db.executemany("insert or replace into desktop_hash values(?,?,?,?)", hashes)
     return out
 
 
@@ -413,6 +424,51 @@ def fit_source(path, limit, folder):
     return target
 
 
+def mark_outputs(s, p):
+    """Apply all marks under the caller's write lock, checking each original owner and version."""
+    state = p.get("state")
+    if state not in ("new", "keep", "trash"):
+        raise ValueError("整理狀態無效")
+    batch = p["op"] == "cullBatch"
+    items = p.get("items") if batch else [p]
+    if not isinstance(items, list) or not items:
+        raise ValueError("請選擇生成產出")
+    results = []
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"]:
+            raise ValueError("圖片識別碼無效")
+        key = item["id"]
+        if key in seen or (batch and not all(isinstance(item.get(field), str) for field in ("character", "version"))):
+            raise ValueError("圖片重複或缺少歸屬、整理版本")
+        seen.add(key)
+        try:
+            row = s.get(key, "image")
+        except ValueError:
+            if not batch:
+                raise
+            results.append(dict(id=key, status="missing"))
+            continue
+        data = row["data"]
+        if not data.get("job"):
+            if not batch:
+                raise ValueError("請選擇生成產出")
+            results.append(dict(id=key, status="invalid"))
+            continue
+        if (("character" in item and item["character"] != row["character"])
+                or ("version" in item and item["version"] != data.get("cullVersion", ""))):
+            if not batch:
+                raise CatalogConflict("圖片歸屬或整理狀態已變更")
+            results.append(dict(id=key, status="conflict"))
+            continue
+        version = uuid.uuid4().hex
+        s.update(key, dict(data, cull=state, cullVersion=version), row["status"])
+        results.append(dict(id=key, status="saved", version=version))
+    if batch:
+        return results
+    return results[0]["version" if p.get("returnVersion") else "id"]
+
+
 def dispatch(p, s):
     db = s.db
     op = p.get("op")
@@ -436,22 +492,25 @@ def dispatch(p, s):
         from catalog_sync import versions
         return versions(s, p.get("files", False))
     if op == "state":
-        return {
-            kind: {
-                r[0]: json.loads(r[1])
-                for r in db.execute(
-                    "select id,data from desktop_meta where kind=?", (kind,)
-                )
-            }
-            for kind in (
-                "reference",
-                "family",
-                "lora",
-                "sessions",
-                "assistants",
-                "templates",
-            )
-        }
+        kinds = ("reference", "family", "lora", "sessions", "assistants", "templates")
+        requested = p.get("kinds")
+        known_sessions = p.get("knownSessions")
+        result = {}
+        for kind in kinds:
+            if isinstance(requested, list) and kind not in requested:
+                continue
+            data = result[kind] = {}
+            incremental = kind == "sessions" and isinstance(known_sessions, dict)
+            if incremental:
+                result["sessionHashes"] = {}
+            for key, raw in db.execute("select id,data from desktop_meta where kind=?", (kind,)):
+                if incremental:
+                    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+                    result["sessionHashes"][key] = digest
+                    if known_sessions.get(key) == digest:
+                        continue
+                data[key] = json.loads(raw)
+        return result
     if op == "searchReferences":
         words = str(p.get("q", "")).casefold().split()
         labels = " ".join(str(v) for v in words)
@@ -626,8 +685,12 @@ def dispatch(p, s):
     if op in ("inspectFlow", "flowList"):
 
         def flow(doc):
+            from desktop_workflow import strip_guidance
+            changed = strip_guidance(doc)
             graph = canvas_graph(doc) if isinstance(doc.get("nodes"), list) else doc
             info = structure(doc)
+            if changed:
+                info["exportJson"] = json.dumps(doc, ensure_ascii=False, indent=2)
             parsed = dict(
                 positive=[],
                 negative=[],
@@ -846,14 +909,8 @@ def dispatch(p, s):
                 "checkpointModel",
                 dict(character=parent["character"], id=parent["id"], file=p["file"]),
             )
-        if op == "cull":
-            row = s.get(p["id"], "image")
-            if not row["data"].get("job"):
-                raise ValueError("請選擇生成產出")
-            if p["state"] not in ("new", "keep", "trash"):
-                raise ValueError("整理狀態無效")
-            s.update(row["id"], dict(row["data"], cull=p["state"], cullVersion=uuid.uuid4().hex), row["status"])
-            return s.get(row["id"])["data"]["cullVersion"] if p.get("returnVersion") else row["id"]
+        if op in ("cull", "cullBatch"):
+            return mark_outputs(s, p)
         if op == "promote":
             row = s.get(p["id"], "image")
             d = row["data"]
@@ -952,7 +1009,10 @@ def dispatch(p, s):
                 source = s.get(p["id"], "workflow")
                 raw, origin = s.inside(source["data"]["path"]).read_text("utf8"), source["data"].get("origin", "import")
                 p = dict(p, name=source["data"]["name"])
+            from desktop_workflow import strip_guidance
             doc = json.loads(raw)
+            if strip_guidance(doc):
+                raw = json.dumps(doc, ensure_ascii=False, indent=2)
             if p.get("dropLoras"):
                 doc, removed = strip_loras(doc, p["dropLoras"])
                 if not removed and op == "workflowStripLoras":

@@ -26,6 +26,10 @@ keywords: [LoRA一覽, 觸發詞, 強度, 效果預覽, 封面]
 
 檔案枚舉從 `shared_models/loras/**/*.safetensors` 取得，略過檔名含 `ref_adapter` 的項目。`model/lora` 紀錄保存註冊檔或訓練來源；桌面自訂資料與預覽 jobs 存 `desktop_meta(lora)`；指定的封面存為 `cover`（圖片紀錄 ID，空字串為自動），後端確認該 ID 是現存的 `image` 或 `reference` 紀錄。上傳的封面走 `upload` 存成附件圖片（`records(kind=reference)`）。指定的圖被刪除後自動改回第一張效果圖。基底識別依官方清單、K2 登錄及檔案資訊；手動登錄的 Krea 2 權重寫入 `downloaded_k2`（`path`、`sha256`、`architecture`、`strength`、`clipStrength`、`source`）。Krea 2 權重儲存資料或下載安裝時，以 SHA-256 向 Civitai 查原始發布檔名，存成 `aliases`（瀏覽器下載會把中文檔名編碼、使用者會改名）；參考圖比對已安裝、帶入生成時都會比對別名。自製 LoRA 的「訓練紀錄」從訓練設定讀取 loss，訓練器存成 `[step, loss]`，沒有 loss 時最終 loss 顯示「—」。
 
+列出檔案時，沒有已知 SHA-256 的權重以路徑、大小和修改時間比對 `desktop_hash`。首次計算時再確認檔案未被替換，掃描完才寫入摘要。啟動生成另由 worker 驗證，規則見[模型記憶體](../06-operations/model-memory.md)。
+
+永久刪除效果圖時會解除對應封面。沒有剩餘成品的已完成預覽任務會和對應強度一起移除，其他強度仍對應原來的任務。整組清空才移除預覽設定。
+
 索引與 Civitai 的 K2 安裝共用路徑、SHA-256 及 safetensors 檢查。同名同雜湊的權重跨來源重裝時，沿用已存別名、自訂來源與強度（包含 0）。若原檔在驗證後遭刪除或替換，安裝會提示重試。同名異檔會回報衝突並保留原檔。刪除會以 Windows 相對路徑比對訓練紀錄、任務與角色預設。使用次數依生成任務去重，Krea 2 配方可省略 `K2/` 與副檔名。[參考資源](../04-assets-and-refs/references.md)
 
 ## 限制與已知問題

@@ -233,14 +233,30 @@ async function saveNote() {
 
 /* ---------- 匯出、複製 ---------- */
 function exportJson(version: WfVersion = current.value) {
-  // 示意：串接後由後端回傳檔案下載
   const stem = `${props.group.name}_${version.entry.version}`.replace(/\s+/g, '_')
-  if(live){const a=document.createElement('a');a.href=imageUrl(version.entry.id);a.download=stem+'.json';a.click()}
+  if (live) {
+    const a = document.createElement('a')
+    const json = version.extra.exportJson
+    a.href = json ? URL.createObjectURL(new Blob([json], { type: 'application/json' })) : imageUrl(version.entry.id)
+    a.download = stem + '.json'
+    a.click()
+    if (json) URL.revokeObjectURL(a.href)
+  }
   emit('notify', t.value.feedback.exported(`${stem}${version.extra.format === 'api' ? '_api' : ''}.json`))
 }
 
 async function copyApi() {
-  if(live){const res=await fetch(imageUrl(current.value.entry.id));if(!res.ok)throw Error(await res.text());if(current.value.extra.format==="api")await navigator.clipboard.writeText(await res.text());else throw Error("此版本僅附畫布 JSON，可使用匯出 JSON");return}
+  if (live) {
+    if (current.value.extra.format !== 'api') throw Error("此版本僅附畫布 JSON，可使用匯出 JSON")
+    let json = current.value.extra.exportJson
+    if (!json) {
+      const res = await fetch(imageUrl(current.value.entry.id))
+      if (!res.ok) throw Error(await res.text())
+      json = await res.text()
+    }
+    await navigator.clipboard.writeText(json)
+    return
+  }
   try {
     await navigator.clipboard.writeText(apiJsonOf(graph.value))
   } catch {

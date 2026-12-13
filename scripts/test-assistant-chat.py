@@ -226,11 +226,15 @@ class CollaborationTests(unittest.TestCase):
         self.assertIn("A text-only model cannot take any image input", sent[0])
         # a plan without the three card rows is still a plan when deep review is off
         self.assertEqual((result["kind"], result["direction"], result["reissued"]), ("plan", None, False))
-        _, sent = self.collaborate([{"kind":"plan","positive":"a quiet shore"}], baseModel="krea2-turbo")
+        result, sent = self.collaborate([{"kind":"plan","positive":"a quiet shore","negative":"legacy"}], baseModel="krea2-turbo")
+        self.assertEqual(result["negative"], "")
         krea = json.loads(sent[0].splitlines()[-1])["capability"]
         self.assertFalse(krea["textOnly"])
         self.assertEqual(krea["modes"]["img2img"]["requires"], ["source image"])
-        self.assertEqual(krea["negativePrompt"], "used")
+        self.assertEqual(krea["negativePrompt"], "not used")
+        self.assertEqual(krea["promptStyle"]["negativeDefault"], "")
+        _, sent = self.collaborate([{"kind":"plan","positive":"a quiet shore"}], baseModel="krea2-turbo", current={"cfg":3})
+        self.assertEqual(json.loads(sent[0].splitlines()[-1])["capability"]["negativePrompt"], "used")
         # without a model the request is unchanged: no capability, no extra rules
         _, plain = self.collaborate([{"kind":"answer","note":"ok"}], baseModel=None)
         self.assertNotIn("capability", json.loads(plain[0].splitlines()[-1]))

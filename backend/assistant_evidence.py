@@ -33,7 +33,9 @@ def graph_evidence(graph):
 
 def workflow_info(studio, key, *, style_context=False, find_example=False):
     data = studio.get(key, "workflow")["data"]
+    from desktop_workflow import strip_guidance
     doc = json.loads(studio.inside(data["path"]).read_text("utf8"))
+    strip_guidance(doc)
     graph = canvas_graph(doc) if isinstance(doc.get("nodes"), list) else doc
     info = {"name": data.get("name"), "version": data.get("version"), "sha256": data.get("sha256"),
             "models": {k: {field: value for field, value in n.get("inputs", {}).items()

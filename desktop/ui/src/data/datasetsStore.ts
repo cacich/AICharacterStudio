@@ -1,5 +1,6 @@
 import { live } from './workstation'
 import { row } from './production'
+import { compareImages } from '../shared/imageSimilarity'
 /** 訓練工作台的快照狀態，包含選圖、分割與抽樣次數。 */
 import { reactive } from 'vue'
 import type { AssetSource, TrainAsset } from './assetsStore'
@@ -47,6 +48,8 @@ const stamp = () => {
 export const selectable = (asset: TrainAsset) => asset.status === 'approved' && !asset.coreError
 
 export interface DatasetCheck {
+  pairCount: number
+  blocked: boolean
   /** 近似的成對圖片；crossSplit 表示一張在訓練集、一張在驗證集，會擋下建立 */
   pairs: { a: TrainAsset; b: TrainAsset; distance: number; crossSplit: boolean }[]
   /** 較短邊小於 512 px 的圖 */
@@ -57,25 +60,21 @@ export interface DatasetCheck {
  * 對挑選的圖做資料檢查。
  * 示意：同一批匯入、編號相鄰的圖有機會被判成近似圖；實際要由後端比對雜湊與感知雜湊。
  */
-export function checkSelection(assets: TrainAsset[], validation: Set<string>): DatasetCheck {
-  if(live){
-    const pairs:DatasetCheck['pairs']=[]
-    const images = assets.flatMap(asset => {
+export function checkSelection(assets: TrainAsset[], validation: Set<string>, offset = 0, limit = Infinity): DatasetCheck {
+  if (live) {
+    const pairs: DatasetCheck['pairs'] = []
+    let pairCount = 0
+    let blocked = false
+    const signatures = assets.map(asset => {
       const data = row(asset.id)?.data
-      return data ? [{asset, data, hash: /^[0-9a-f]{1,16}$/i.test(data.dhash) ? BigInt('0x'+data.dhash) : null}] : []
+      return { dhash: data?.dhash, sha256: data?.sha256, lineage: data?.lineage, validation: validation.has(asset.id) }
     })
-    for (let i = 0; i < images.length; i++) {
-      const a = images[i]
-      for (let j = i + 1; j < images.length; j++) {
-        const b = images[j]
-        const distance = a.hash === null || b.hash === null ? Infinity : (a.hash ^ b.hash).toString(2).replaceAll('0','').length
-        const identical = !!a.data.sha256 && a.data.sha256 === b.data.sha256
-        if (distance <= 5 || identical || a.data.lineage?.some((key:string)=>b.data.lineage?.includes(key))) {
-          pairs.push({a:a.asset, b:b.asset, distance, crossSplit:identical || validation.has(a.asset.id)!==validation.has(b.asset.id)})
-        }
-      }
-    }
-    return {pairs,lowRes:assets.filter(a=>Math.min(a.width,a.height)<512)}
+    compareImages(signatures, (a, b, distance, crossSplit) => {
+      if (pairCount >= offset && pairCount < offset + limit) pairs.push({ a: assets[a], b: assets[b], distance, crossSplit })
+      pairCount++
+      if (crossSplit) blocked = true
+    })
+    return { pairs, pairCount, blocked, lowRes: assets.filter(a => Math.min(a.width, a.height) < 512) }
   }
   const key = (asset: TrainAsset) => /^(.*)_(\d+)\./.exec(asset.file)
   const sorted = [...assets].sort((x, y) => x.file.localeCompare(y.file))
@@ -89,7 +88,7 @@ export function checkSelection(assets: TrainAsset[], validation: Set<string>): D
     if ((a.art + b.art) % 5 !== 0) continue
     pairs.push({ a, b, distance: ((a.art + b.art) % 4) + 2, crossSplit: validation.has(a.id) !== validation.has(b.id) })
   }
-  return { pairs, lowRes: assets.filter((asset) => Math.min(asset.width, asset.height) < 512) }
+  return { pairs: pairs.slice(offset, offset + limit), pairCount: pairs.length, blocked: pairs.some(p => p.crossSplit), lowRes: assets.filter((asset) => Math.min(asset.width, asset.height) < 512) }
 }
 
 export function useDatasetsStore() {

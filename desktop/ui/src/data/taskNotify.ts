@@ -1,7 +1,7 @@
-import { reactive, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import { settings } from '../composables/useSettings'
 import { text } from '../i18n/sections/notify'
-import { useGenerateStore } from './generateStore'
+import { state as g } from './generationState'
 import { useJobsStore, type Job } from './jobsStore'
 
 /**
@@ -93,7 +93,6 @@ function scanJobs(list: Job[]) {
 /* ---------- 生成對話：助手回覆完成 ---------- */
 const thinking = new Map<string, boolean>()
 function scanSessions() {
-  const g = useGenerateStore().state
   for (const session of [...g.sessions, g.draft].filter(Boolean)) {
     const was = thinking.get(session.id)
     thinking.set(session.id, session.thinking)
@@ -117,12 +116,19 @@ export function startTaskNotifications() {
   if (started) return
   started = true
   const jobs = useJobsStore().state
+  const history = computed(() => jobs.history.map(job => job.id + ':' + job.status).join(','))
   watch(
-    () => [jobs.running, ...jobs.queue, ...jobs.history].filter((job): job is Job => !!job).map((job) => `${job.id}:${job.status}`).join(','),
-    () => scanJobs([jobs.running, ...jobs.queue, ...jobs.history].filter((job): job is Job => !!job)),
+    [() => jobs.running?.id, () => jobs.queue.map(job => job.id).join(','), history],
+    ([, , next], [, , previous]) => {
+      const list = [jobs.running, ...jobs.queue, ...jobs.history].filter((job): job is Job => !!job)
+      if (next !== previous && seen.size) {
+        const present = new Set(list.map(job => job.id))
+        for (const id of seen.keys()) if (!present.has(id)) { seen.delete(id); handled.delete(id) }
+      }
+      scanJobs(list)
+    },
     { immediate: true },
   )
-  const g = useGenerateStore().state
   watch(
     () => [...g.sessions, g.draft].filter(Boolean).map((session) => `${session.id}:${session.thinking}`).join(','),
     scanSessions,

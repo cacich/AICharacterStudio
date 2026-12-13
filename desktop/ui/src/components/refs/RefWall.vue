@@ -45,36 +45,19 @@ const emit = defineEmits<{
 
 const m = messages
 const et = emptyText
-import { wallRows } from './wallRows'
+import { wallLayout, visibleRows } from './wallRows'
 
 /* ---------- 等高排列：每列塞到滿寬，再把整列等比縮到剛好 ---------- */
 const host = ref<HTMLElement>()
 const inner = ref<HTMLElement>()
 const width = ref(0)
-const GAP = 6
-/** 畫面上下各多畫這麼多，捲動時不會先看到空白 */
-const MARGIN = 600
 
 /**
  * 每張縮圖直接算出座標，以作品 ID 為鍵放在同一層。
  * 詳情欄開關讓牆變寬變窄、重新分列時，縮圖只換位置，不會被拆掉重建（重建時圖片要重畫，整面牆會閃）。
  */
 const sections = computed(() =>
-  props.groups.map((group) => {
-    let y = 0
-    const rows = wallRows(group.arts, width.value, props.rowHeight).map((row) => {
-      let x = 0
-      const cells = row.cells.map(({ art, w }) => {
-        const cell = { art, x, w }
-        x += w + GAP
-        return cell
-      })
-      const placed = { y, h: row.h, cells }
-      y += row.h + GAP
-      return placed
-    })
-    return { group, rows, height: Math.max(0, y - GAP) }
-  }),
+  props.groups.map(group => ({ group, ...wallLayout(group.arts, width.value, props.rowHeight) })),
 )
 
 /* ---------- 只畫畫面附近的縮圖 ---------- */
@@ -104,8 +87,7 @@ function onScroll() {
 const shown = computed(() =>
   sections.value.map(({ rows }, i) => {
     const top = bodyTops.value[i] ?? 0
-    return rows
-      .filter((row) => top + row.y + row.h > view.top - MARGIN && top + row.y < view.bottom + MARGIN)
+    return visibleRows(rows, view.top - top, view.bottom - top)
       .flatMap((row) => row.cells.map((cell) => ({ ...cell, y: row.y, h: row.h })))
   }),
 )

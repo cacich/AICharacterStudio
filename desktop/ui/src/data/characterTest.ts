@@ -52,7 +52,7 @@ export interface QueuePayload {
 export const VIEWS: TestView[] = ['portrait', 'front', 'angle']
 export const MAX_REFS = 4
 /** 會進到試產提示詞的欄位；髮型、眼睛、臉型只是描述，不影響試產 */
-export const RENDER_FIELDS: TestField[] = ['core', 'negative', 'body', 'outfit', 'items']
+export const RENDER_FIELDS: TestField[] = ['core', 'body', 'outfit', 'items']
 
 /* ---------- 預覽模式：記憶體裡的假資料 ---------- */
 const mock = reactive(new Map<string, TestState>())

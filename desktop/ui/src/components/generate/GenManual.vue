@@ -8,7 +8,7 @@ import {live} from "../../data/workstation"
 import { fail } from "../../data/production"
 import { computed, ref, watch } from 'vue'
 import { motionMs } from '../../composables/motion'
-import { castOf, checkpointName, loraMismatch, MODELS, NAG_STRENGTH, MODEL_IDS, RATIOS, SAMPLERS, SCHEDULERS, SLOT_STRENGTH, joinTags, recipeLoraInfo, workflowModelName, splitTags, useGenerateStore, type GenMode, type ModelId, type RecipeLora, type SlotImage, type SlotKey } from '../../data/generateStore'
+import { castOf, checkpointName, loraMismatch, MODELS, MODEL_IDS, RATIOS, SAMPLERS, SCHEDULERS, SLOT_STRENGTH, joinTags, recipeLoraInfo, workflowModelName, splitTags, useGenerateStore, type GenMode, type ModelId, type RecipeLora, type SlotImage, type SlotKey } from '../../data/generateStore'
 import { checkpointDefaults, variantLabel } from '../../shared/modelFamilies'
 import { text as checkpointText } from '../../i18n/sections/checkpointModels'
 import { capabilities } from '../../shared/generationCapabilities'
@@ -483,8 +483,6 @@ const drawerMs = computed(() => motionMs('slide'))
           <GenSlider v-model="s.height" :min="128" :max="gen.model.value.maxSize" :step="16" :label="t.manual.height" />
           <GenSlider v-model="s.steps" :min="1" :max="150" :step="1" label="Steps" />
           <GenSlider v-model="s.cfg" :min="0" :max="30" :step="0.1" label="CFG" />
-          <!-- Krea 2 在 CFG 1 時以 NAG 套用負向提示詞；其他 CFG 照一般方式使用，不需要這個強度 -->
-          <GenSlider v-if="gen.usesNag.value && Math.abs(s.cfg - 1) < 1e-6" :model-value="s.negativeStrength ?? NAG_STRENGTH" :min="0" :max="20" :step="0.1" :label="t.manual.negativeStrength" :title="t.manual.negativeStrengthHint" @update:model-value="(value: number) => (s.negativeStrength = value)" />
           <GenSlider v-if="isCheckpoint" :model-value="s.clipSkip ?? 1" :min="1" :max="12" :step="1" :label="ck.clipSkip" :title="ck.clipSkipHint" @update:model-value="(value: number) => (s.clipSkip = value)" />
           <GenSlider v-if="usesDenoise" v-model="s.denoise" :min="0" :max="1" :step="0.01" label="Denoise" />
           <template v-if="s.mode === 'reference'">
